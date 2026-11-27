@@ -633,15 +633,19 @@ func profileFilename(name string) string {
 			b.WriteByte('_')
 		}
 	}
-	return "GoSpot_Profile_" + strings.Trim(b.String(), "_.") + ".json"
+	base := strings.Trim(b.String(), "_.")
+	if base == "" {
+		base = "profile"
+	}
+	return "GoSpot_Profile_" + base + ".json"
 }
 
-func activeView(now string) any {
+func activeView(stamp string) any {
 	st := readActiveProfile()
 	if st == nil {
 		return nil
 	}
-	return map[string]any{"id": st.ID, "name": st.Name, "appliedAt": st.AppliedAt, "modified": st.Stamp != now}
+	return map[string]any{"id": st.ID, "name": st.Name, "appliedAt": st.AppliedAt, "modified": st.Stamp != stamp}
 }
 
 // serveProfiles: /manage/api/profiles (GET list, POST actions) and

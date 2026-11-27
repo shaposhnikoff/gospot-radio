@@ -558,8 +558,18 @@ def exercise_profiles(v, stand, origin, original, folder):
     def profiles_page():
         # From Configuration through its Profiles link, as an operator does.
         configuration()
-        v.js("[...document.querySelectorAll('.header a')].find(a => a.textContent.trim() === 'Profiles').click()")
-        wait("profiles page", lambda: v.js("return !!document.querySelector('[data-testid=profile-list]')"), timeout=15)
+        for attempt in (1, 2):
+            v.js("[...document.querySelectorAll('.header a')].find(a => a.textContent.trim() === 'Profiles').click()")
+            wait("profiles page", lambda: v.js("return !!document.querySelector('[data-testid=profile-list], [data-testid=profile-error]')"), timeout=15)
+            err = v.js("return document.querySelector('[data-testid=profile-error]')?.innerText || ''")
+            if not err:
+                return
+            # The host's Docker networks change while other stands start
+            # (net::ERR_NETWORK_CHANGED); the page reports it honestly. Retry once.
+            if attempt == 2 or err != "No response from the board":
+                raise AssertionError("profiles page: " + err)
+            print("profiles page: no response from the board (network change); retrying once", flush=True)
+            configuration()
 
     def message():
         wait("profile result", lambda: v.js("return !!document.querySelector('[data-testid=profile-message], [data-testid=profile-error]')"), timeout=40)
@@ -587,8 +597,12 @@ def exercise_profiles(v, stand, origin, original, folder):
                 out[p["name"]] = p
         return out
 
+    def row(name):
+        wait(f"profile row {name}", lambda: v.js("return !!document.querySelector(`tr[data-profile=\"${arguments[0]}\"]`)", name), timeout=15)
+
     def preview(name):
         profiles_page()
+        row(name)
         v.js("document.querySelector(`tr[data-profile=\"${arguments[0]}\"] input[value=Apply]`).click()", name)
         wait("difference shown", lambda: v.js("return !!document.querySelector('[data-testid=profile-preview]')"), timeout=20)
         text = v.js("return document.querySelector('[data-testid=profile-preview]').innerText")
@@ -760,10 +774,19 @@ def exercise_profiles(v, stand, origin, original, folder):
 
     # 9. Export, import under another name, rename, delete.
     profiles_page()
+    row("BM DMR 438.800")
     saved = folder / "GoSpot_Profile_BM_DMR_438.800.json"
     saved.unlink(missing_ok=True)
-    v.js("document.querySelector('tr[data-profile=\"BM DMR 438.800\"] a.export').click()")
-    wait("browser download of the profile", lambda: saved.exists() and saved.stat().st_size > 0, timeout=15)
+    status, body = v.command('/execute/async', {'script': """const done = arguments[arguments.length - 1];
+      fetch(document.querySelector('tr[data-profile="BM DMR 438.800"] a.export').href).then(async r =>
+        done([r.status, r.headers.get('Content-Disposition') + '\\n' + await r.text()]))""", 'args': []})
+    equal("export response", (status, body.split("\n", 1)[0]), (200, f'attachment; filename="{saved.name}"'))
+    v.click('tr[data-profile="BM DMR 438.800"] a.export')
+    try:
+        wait("browser download of the profile", lambda: saved.exists() and saved.stat().st_size > 0, timeout=15)
+    except AssertionError:
+        print("DEBUG downloads:", sorted(p.name for p in folder.iterdir()), flush=True)
+        raise
     exported = json.loads(saved.read_text())
     equal("export format", sorted(exported), ["description", "gospotProfile", "name", "values"])
     equal("export values", exported["values"], a["values"])
@@ -780,12 +803,14 @@ def exercise_profiles(v, stand, origin, original, folder):
     equal("import with an unknown control", status, 422)
     assert "confCallsign" in body, body
     profiles_page()
+    row("Imported A")
     v.js("document.querySelector('tr[data-profile=\"Imported A\"] input[value=Rename]').click()")
     v.type_into('input[aria-label="New name"]', "Imported A2")
     v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Save').click()")
     ok, err = message()
     if err or "renamed" not in ok:
         raise AssertionError("rename: " + (err or ok))
+    row("Imported A2")
     v.js("window.confirm = () => true; document.querySelector('tr[data-profile=\"Imported A2\"] input[value=Delete]').click()")
     ok, err = message()
     if err or "deleted" not in ok:

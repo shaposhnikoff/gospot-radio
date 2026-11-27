@@ -55,9 +55,9 @@
     if (bad) { error = bad; return; }
     const d = await post<{ profile: ProfileSummary }>({ action: 'save', name: newName, description: newDescription });
     if (!d) return;
-    message = `Profile ${d.profile.name} saved (${d.profile.controls} settings).`;
     newName = ''; newDescription = '';
     await load();
+    message = `Profile ${d.profile.name} saved (${d.profile.controls} settings).`;
   });
 
   const rename = () => run(async () => {
@@ -67,17 +67,17 @@
     if (bad) { error = bad; return; }
     const d = await post<{ profile: ProfileSummary }>({ action: 'rename', id: editing.id, name: editing.name, description: editing.description });
     if (!d) return;
-    message = `Profile renamed to ${d.profile.name}.`;
     editing = null;
     await load();
+    message = `Profile renamed to ${d.profile.name}.`;
   });
 
   const remove = (p: ProfileSummary) => run(async () => {
     if (!confirm(`Delete the profile ${p.name}?\n\nThe radio settings are not changed.`)) return;
     if (!await post({ action: 'delete', id: p.id })) return;
-    message = `Profile ${p.name} deleted.`;
     if (pending?.profile.id === p.id) pending = null;
     await load();
+    message = `Profile ${p.name} deleted.`;
   });
 
   const preview = (p: ProfileSummary) => run(async () => {
@@ -92,11 +92,11 @@
     const d = await post<{ changed: string[]; restarted: string[]; warning?: string }>({ action: 'apply', id: profile.id, revision: pv.revision });
     pending = null;
     if (!d) return;
+    await load();
     message = `Profile ${profile.name} applied. ` + (d.changed.length
       ? `Changed: ${d.changed.join(', ')}.` + (d.restarted.length ? ` Restarted: ${d.restarted.join(', ')}.` : '')
       : 'The settings already matched; nothing was written.');
     if (d.warning) error = d.warning;
-    await load();
   });
 
   const importProfile = () => run(async () => {
@@ -111,11 +111,11 @@
       action: 'import', profile: { gospotProfile: 1, name, description: parsed.description ?? '', values: parsed.values },
     });
     if (!d) return;
-    message = `Profile ${d.profile.name} imported (${d.profile.controls} settings).`;
     importName = ''; importFile = null;
     const input = document.getElementById('profile-import-file') as HTMLInputElement | null;
     if (input) input.value = '';
     await load();
+    message = `Profile ${d.profile.name} imported (${d.profile.controls} settings).`;
   });
 
   const when = (iso: string) => {
@@ -160,7 +160,7 @@
                     <input type="button" value="Apply" disabled={busy} onclick={() => preview(p)} />
                     <input type="button" value="Rename" disabled={busy} onclick={() => { editing = { id: p.id, name: p.name, description: p.description }; }} />
                     <input type="button" value="Delete" disabled={busy} onclick={() => remove(p)} />
-                    <a class="export" href={'/manage/api/profiles/export?id=' + encodeURIComponent(p.id)} download>Export</a>
+                    <a class="export" href={'/manage/api/profiles/export?id=' + encodeURIComponent(p.id)}>Export</a>
                   </td>
                 {/if}
               </tr>

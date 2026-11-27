@@ -519,6 +519,18 @@ func TestProfileAPI(t *testing.T) {
 	}
 }
 
+func TestProfileFilename(t *testing.T) {
+	for name, want := range map[string]string{
+		"BM DMR 438.800": "GoSpot_Profile_BM_DMR_438.800.json",
+		"Я":              "GoSpot_Profile_profile.json",
+		`a"b/c\d`:        "GoSpot_Profile_a_b_c_d.json",
+	} {
+		if got := profileFilename(name); got != want {
+			t.Errorf("%q: %q, want %q", name, got, want)
+		}
+	}
+}
+
 func mapsEqual(a, b map[string]string) bool {
 	if len(a) != len(b) {
 		return false
