@@ -1,0 +1,28 @@
+$ image/boot-test.sh image_2026-11-27-gospot-trixie-armhf.img.xz   # 2026-11-27T19:49:04Z
+Image: /var/tmp/gospot-trixie-armhf-build.egJlVX53E9/pi-gen/deploy/image_2026-11-27-gospot-trixie-armhf.img.xz
+PASS the image is armhf
+PASS the image is trixie
+PASS gospot installed
+PASS gospot-radio installed
+PASS gospot-panel.service enabled
+PASS gospot-wizard.service enabled
+PASS gospot-stage.service enabled
+PASS gospot-hostfiles.timer enabled
+PASS gospot-firstboot.service enabled
+PASS mmdvmhost.service not enabled
+PASS no management credentials yet
+PASS no SSH host keys yet
+  gospot-firstboot: created this board's management TLS key and certificate; admin password reset to the factory default
+PASS first boot wrote the admin password
+PASS first boot wrote a valid TLS key pair
+PASS first boot marked itself done
+PASS status API answers
+PASS operator UI answers
+PASS kiosk answers
+PASS the operator page is the dashboard
+PASS management without credentials is refused
+PASS management with the wrong password is refused
+PASS management with the first-boot password works
+PASS the management API answers
+23/23 checks passed
+exit code: 0

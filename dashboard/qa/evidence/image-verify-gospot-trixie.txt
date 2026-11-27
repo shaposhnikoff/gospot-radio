@@ -1,0 +1,86 @@
+$ image/verify-artifact.sh image_2026-11-27-gospot-trixie-armhf.img.xz gospot-radio_0.2.0-2 gospot_0.2.0-2   # 2026-11-27T18:32:06Z
+Image: /var/tmp/gospot-trixie-armhf-build.egJlVX53E9/pi-gen/deploy/image_2026-11-27-gospot-trixie-armhf.img.xz
+Image SHA-256: fd40f654b3428b9917a7c1f0dd22fd2dc847b540cd69332da834958a34b2e51d
+PASS gospot-radio 0.2.0-2 installed
+PASS gospot-radio files match its md5sums
+PASS gospot 0.2.0-2 installed
+PASS gospot files match its md5sums
+PASS gospot-panel.service enabled
+PASS gospot-wizard.service enabled
+PASS gospot-stage.service enabled
+PASS gospot-hostfiles.timer enabled
+PASS gospot-firstboot.service enabled
+PASS ssh.service enabled
+PASS gospot-radio ships radio units (25)
+PASS radio unit aprsgateway.service not enabled
+PASS radio unit dapnetgateway.service not enabled
+PASS radio unit dgidgateway.service not enabled
+PASS radio unit dmr2nxdn.service not enabled
+PASS radio unit dmr2ysf.service not enabled
+PASS radio unit dmrgateway.service not enabled
+PASS radio unit dstarrepeater.service not enabled
+PASS radio unit gospot-remote.service not enabled
+PASS radio unit gospot-watchdog.service not enabled
+PASS radio unit ircddbgateway.service not enabled
+PASS radio unit m17gateway.service not enabled
+PASS radio unit mmdvmhost.service not enabled
+PASS radio unit mobilegps.service not enabled
+PASS radio unit nxdn2dmr.service not enabled
+PASS radio unit nxdngateway.service not enabled
+PASS radio unit nxdnparrot.service not enabled
+PASS radio unit p25gateway.service not enabled
+PASS radio unit p25parrot.service not enabled
+PASS radio unit timercontrol.service not enabled
+PASS radio unit timeserver.service not enabled
+PASS radio unit ysf2dmr.service not enabled
+PASS radio unit ysf2nxdn.service not enabled
+PASS radio unit ysf2p25.service not enabled
+PASS radio unit ysfgateway.service not enabled
+PASS radio unit ysfparrot.service not enabled
+PASS serial-getty@ttyAMA0.service masked (modem UART)
+PASS serial-getty@serial0.service masked (modem UART)
+PASS no PHP/web server packages
+PASS no PHP, nginx or php-fpm files
+PASS no classic dashboard docroot
+PASS no Pi-Star name in the installed file names
+PASS Pi-Star mentioned only in the files allowed to
+PASS no management credentials (created on first boot)
+PASS first boot not yet run (no /var/lib/gospot-firstboot/done)
+PASS no SSH host keys (generated on first boot)
+PASS no private keys under /etc, /home, /root, /var/lib
+PASS apt sources without the build mirror
+PASS machine-id uninitialised
+PASS /etc/gospot/gospot.conf identical to the repository copy
+PASS /etc/gospot/gospot.conf root-owned and not group/world-writable
+PASS sudoers parse (visudo -c in the image)
+PASS the dashboard ships sudoers files (1)
+PASS /etc/sudoers.d/gospot parses
+PASS first boot unit runs /usr/local/sbin/gospot-firstboot once, before gospot-wizard.service
+PASS first boot condition on its marker
+PASS gospot-wizard.service requires and follows the first boot
+PASS first boot script installed and executable
+PASS first boot script reads /etc/gospot/gospot.conf
+PASS credentials helper /usr/lib/gospot/gospot-wizard-secrets of the dashboard package present
+PASS hostname gospot
+PASS first user gospot (uid 1000) with a password
+PASS first boot user rename disabled
+PASS SSH host keys regenerated on first boot (regenerate_ssh_host_keys or cloud-init)
+PASS GOSPOT_BIN_DIR /usr/local/bin is a directory
+PASS GOSPOT_SBIN_DIR /usr/local/sbin is a directory
+PASS GOSPOT_HOSTS_DIR /usr/local/etc is a directory
+PASS GOSPOT_LOG_DIR /var/log/gospot is a directory
+PASS DSTAR_IRCDDB_DATA_DIR /usr/local/etc/ircddbgateway is a directory
+PASS DSTAR_REPEATER_DATA_DIR /usr/local/etc/dstarrepeater is a directory
+PASS RADIO_SHARE_DIR /usr/share/gospot-radio is a directory
+PASS DASHBOARD_LIB_DIR /usr/lib/gospot is a directory
+PASS DASHBOARD_UI_DIR /usr/share/gospot/ui is a directory
+PASS WIZARD_CONFIG_DIR /etc/gospot/wizard is a directory
+PASS /var/log/gospot mode 775
+PASS /etc/gospot-release present
+PASS radio configurations seeded from config_clean.zip (16)
+PASS the radio package's programs in /usr/local/bin are executable (32)
+PASS all ELF programs in /usr/local/bin resolve their libraries
+PASS enable_uart=1 in /boot/firmware/config.txt
+PASS no serial console in /boot/firmware/cmdline.txt
+81/81 checks passed
+exit code: 0
