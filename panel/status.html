@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="15">
+<title>{{or .Radio.Callsign .Node}} · Digital Voice Dashboard</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px 8px;background:#e1e3e4;color:#172025;font:13px Verdana,Arial,sans-serif}
+.frame{max-width:960px;margin:auto;background:white;border-radius:10px;overflow:hidden;border:1px solid #a7aaac}
+header,footer{background:#bb3c2d;color:white}header{padding:6px 14px}.meta,nav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11px}
+h1{margin:13px 0 12px;text-align:center;font-size:clamp(18px,3vw,26px)}nav{justify-content:flex-end}nav a{color:white}
+.layout{display:grid;grid-template-columns:190px minmax(0,1fr)}aside{background:#242d31;color:white;padding:8px}main{padding:10px;min-width:0}
+h2{margin:0;background:#bb3c2d;color:white;text-align:center;font:bold 14px/1.35 Verdana,Arial,sans-serif;padding:5px}
+section{border:1px solid #626a6d;margin:0 0 12px}section:last-child{margin-bottom:0}
+aside section{background:#fafafa;color:#192025}dl{margin:0}dt,dd{padding:4px;text-align:center}dt{background:#d5d8da;font-size:11px}dd{margin:0;font-weight:bold;overflow-wrap:anywhere}
+.modes{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;padding:6px}.mode,.badge{padding:3px 6px;display:inline-block;font-weight:bold}.mode{border:1px solid #849097;background:#e1e6e9}
+.up{background:#a2dea1;color:#12380f}.down{background:#f4b0a8;color:#581710}.unknown{background:#e3e5e7;color:#373f43}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:5px;text-align:center;border:1px solid #b5b8ba}th{background:#e0e2e3}tbody tr:nth-child(even){background:#f2f3f3}.empty{padding:14px;color:#555;text-align:center}
+.notes{padding:6px;font-size:11px}.notes p{margin:3px}.notes code{overflow-wrap:anywhere}
+footer{text-align:center;padding:8px;font-size:11px}
+@media(max-width:660px){body{padding:0}.frame{border-radius:0}.layout{display:flex;flex-direction:column}aside{display:grid;grid-template-columns:1fr 1fr;gap:6px}aside section{margin:0}main{padding:6px}th,td{padding:4px}h2{font-size:13px}}
+</style></head><body><div class="frame">
+<header><div class="meta"><span>Узел: <b>{{.Node}}</b></span><span>MMDVM-Host / DMRGateway</span></div>
+<h1>GoSpot · Digital Voice Dashboard{{with .Radio.Callsign}} · {{.}}{{end}}</h1>
+<nav><a href="/">Статус</a><a href="#heard">Last Heard</a><a href="/api/status">JSON</a><a id="settings" hidden>Настройки</a></nav>
+</header><div class="layout"><aside aria-label="Параметры радиостанции">
+<section><h2>Радиостанция</h2><dl><dt>Позывной / DMR ID</dt><dd>{{or .Radio.Callsign "—"}} / {{or .Radio.ID "—"}}</dd>
+<dt>Режим узла</dt><dd>{{or .Radio.Operation "—"}}</dd><dt>RX / TX, МГц</dt><dd>{{or .Radio.RX "—"}} / {{or .Radio.TX "—"}}</dd></dl></section>
+<section><h2>Режимы RF</h2><div class="modes">{{range .Radio.Modes}}<span class="mode">{{.}}</span>{{else}}—{{end}}</div><dl>
+<dt>DMR Color Code</dt><dd>{{or .Radio.CC "—"}}</dd><dt>Сетевые слоты</dt><dd>{{or .Radio.Slots "—"}}</dd></dl></section>
+</aside><main><section><h2>Состояние узла</h2><div class="scroll"><table><thead><tr><th>Компонент</th><th>Статус</th><th>Событие (UTC)</th></tr></thead><tbody>
+<tr><th scope="row">Модем</th>{{template "signal" .Modem}}</tr>
+<tr><th scope="row">DMR-мастер</th>{{template "signal" .Master}}</tr></tbody></table></div>
+<details class="notes"><summary>Подробности диагностики</summary><p>{{.Modem.Detail}} <code>{{.Modem.Source}}</code></p><p>{{.Master.Detail}} <code>{{.Master.Source}}</code></p></details></section>
+<section id="heard"><h2>Last Heard · последние DMR-вызовы</h2>{{if .HeardAvailable}}{{template "calls" .Heard}}{{else}}<div class="empty">Журнал передач недоступен</div>{{end}}</section>
+<section><h2>Локальные передачи · RF</h2>{{if .HeardAvailable}}{{template "calls" (local .Heard)}}{{else}}<div class="empty">Журнал передач недоступен</div>{{end}}</section>
+</main></div><footer>{{.Node}} · Снимок: {{stamp .UpdatedAt}} UTC · Обновление каждые 15 с</footer></div>
+<script>const u=new URL(location.href);u.protocol="https:";u.port="8788";u.pathname="/";u.search="";u.hash="";const a=document.getElementById("settings");a.href=u.href;a.hidden=false;</script>
+</body></html>
+{{define "signal"}}<td>{{if eq .State "up"}}<span class="badge up">На связи</span>{{else if eq .State "down"}}<span class="badge down">Нет связи</span>{{else}}<span class="badge unknown">Неизвестно</span>{{end}}</td><td>{{stamp .At}}</td>{{end}}
+{{define "calls"}}<div class="scroll"><table><thead><tr><th>Время (UTC)</th><th>Вход</th><th>От кого</th><th>Кому</th><th>Слот</th></tr></thead>
+<tbody>{{range .}}<tr><td>{{stamp .At}}</td><td>{{.Source}}</td><td>{{.From}}</td><td>{{.To}}</td><td>{{.Slot}}</td></tr>{{else}}<tr><td class="empty" colspan="5">В недавних записях вызовов нет</td></tr>{{end}}</tbody></table></div>{{end}}

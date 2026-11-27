@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+dpkg-deb -R "${1:?path to .deb}" "$d"
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+node "$here/audit-native.mjs" "$d"
+node "$here/test-native-runtime.mjs" "$d"

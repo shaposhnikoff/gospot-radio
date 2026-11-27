@@ -1,0 +1,15 @@
+# Sources only: build output, packages and local credentials stay untracked.
+**/node_modules/
+**/dist/
+**/build/
+**/__pycache__/
+**/.vite/
+**/*.pyc
+**/*.deb
+**/*.pem
+**/id_ed25519*
+# go test -cpuprofile leaves the test binary
+/panel/*.test
+# Verification evidence and its report are kept out of the tree.
+/dashboard/qa/evidence/
+/dashboard/docs/TEST-REPORT.md

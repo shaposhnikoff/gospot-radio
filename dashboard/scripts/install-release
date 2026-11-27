@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Install only the published, verified Debian package; no source sync or rebuild.
+set -euo pipefail
+# Target board, ports and paths come from gospot.conf (see AGENTS.md).
+# shellcheck source=../gospot.conf
+source "$(dirname "$0")/../gospot.conf"
+tag=${1:?usage: install-release deb-RUN-COMMIT}
+[[ $tag =~ ^deb-[0-9]+-[0-9a-f]{12}$ ]]
+d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+cd "$d"
+url=https://github.com/shaposhnikoff/gospot-radio/releases/download/$tag
+curl -fsSL --retry 2 "$url/SHA256SUMS" -o SHA256SUMS
+read -r sha deb < SHA256SUMS
+[[ $(wc -l < SHA256SUMS) == 1 && $sha =~ ^[0-9a-f]{64}$ && $deb =~ ^gospot_[0-9][0-9a-z.+~-]*_armhf\.deb$ ]]
+curl -fsSL --retry 2 "$url/${deb//+/%2B}" -o "$deb"
+sha256sum -c SHA256SUMS
+test "$(dpkg-deb -f "$deb" Package)" = gospot
+test "$(dpkg-deb -f "$deb" Architecture)" = armhf
+echo "GitHub Release $tag; SHA256=$sha"
+ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "set -eu
+  test \"\$(hostname -s)\" = '$DEPLOY_HOST' && test \"\$(dpkg --print-architecture)\" = armhf
+  state() { sudo -n sha256sum $CONF_MMDVMHOST $CONF_DMRGATEWAY; stat -c '%n %U:%G %a' $CONF_MMDVMHOST $CONF_DMRGATEWAY; systemctl show -p InvocationID $UNIT_MMDVMHOST $UNIT_DMRGATEWAY; }
+  before=\$(state)
+  f=\$(mktemp); trap 'rm -f \"\$f\"' EXIT
+  cat >\"\$f\"; echo '$sha  '\"\$f\" | sha256sum -c -
+  sudo -n dpkg -i \"\$f\"
+  dpkg-query -W gospot; { sudo -n dpkg -V gospot || true; } | grep -v ' c /etc/gospot/gospot.conf\$' | { ! grep .; }
+  for unit in gospot-stage gospot-wizard gospot-panel $UNIT_MMDVMHOST $UNIT_DMRGATEWAY; do systemctl is-active \"\$unit\"; done
+  test \"\$(curl --noproxy '*' --retry 5 --retry-connrefused --cacert $WIZARD_CONFIG_DIR/tls-cert.pem -sS -o /dev/null -w '%{http_code}' https://$DEPLOY_ADDRESS:$MANAGEMENT_PORT/manage/)\" = 401
+  curl --retry 5 --retry-connrefused --noproxy '*' -fsS http://$DEPLOY_ADDRESS:$OPERATOR_PORT/ | cmp - $DASHBOARD_UI_DIR/index.html
+  after=\$(state); test \"\$before\" = \"\$after\"
+  echo 'PASS package installed: operator bytes match; both radio INIs, ownership, modes and InvocationIDs unchanged'
+" < "$deb"

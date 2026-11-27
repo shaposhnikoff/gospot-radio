@@ -1,0 +1,16 @@
+gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-config read, @DASHBOARD_LIB_DIR@/gospot-config apply, @DASHBOARD_LIB_DIR@/gospot-config rollback
+gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-config services-read, @DASHBOARD_LIB_DIR@/gospot-config services-apply
+gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-config protocols-read, @DASHBOARD_LIB_DIR@/gospot-config protocols-apply
+gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-config bm-peer
+gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-power reboot, @DASHBOARD_LIB_DIR@/gospot-power shutdown
+gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-native-update start
+gospot-wizard ALL=(root) NOPASSWD: NOLOG_INPUT: NOLOG_OUTPUT: @DASHBOARD_LIB_DIR@/gospot-configure read, @DASHBOARD_LIB_DIR@/gospot-configure apply
+gospot-wizard ALL=(root) NOPASSWD: NOLOG_INPUT: NOLOG_OUTPUT: @DASHBOARD_LIB_DIR@/gospot-configure full-read dmrgateway, @DASHBOARD_LIB_DIR@/gospot-configure full-write dmrgateway, @DASHBOARD_LIB_DIR@/gospot-configure full-read gospot-remote, @DASHBOARD_LIB_DIR@/gospot-configure full-write gospot-remote, @DASHBOARD_LIB_DIR@/gospot-configure full-read wpaconfig, @DASHBOARD_LIB_DIR@/gospot-configure full-write wpaconfig, @DASHBOARD_LIB_DIR@/gospot-configure full-read cron, @DASHBOARD_LIB_DIR@/gospot-configure full-write cron, @DASHBOARD_LIB_DIR@/gospot-configure full-read rssidat, @DASHBOARD_LIB_DIR@/gospot-configure full-write rssidat
+gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-configure keys-read, @DASHBOARD_LIB_DIR@/gospot-configure keys-write
+gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-modem list, @DASHBOARD_LIB_DIR@/gospot-modem flash *
+gospot-wizard ALL=(root) NOPASSWD: NOLOG_INPUT: NOLOG_OUTPUT: @DASHBOARD_LIB_DIR@/gospot-configure backup, @DASHBOARD_LIB_DIR@/gospot-configure restore
+gospot-wizard ALL=(root) NOPASSWD: NOLOG_INPUT: NOLOG_OUTPUT: @DASHBOARD_LIB_DIR@/gospot-configure css-write, @DASHBOARD_LIB_DIR@/gospot-configure css-reset
+gospot-wizard ALL=(root) NOPASSWD: NOLOG_INPUT: NOLOG_OUTPUT: @DASHBOARD_LIB_DIR@/gospot-configure factory-reset
+gospot-wizard ALL=(root) NOPASSWD: NOLOG_INPUT: NOLOG_OUTPUT: @DASHBOARD_LIB_DIR@/gospot-configure wifi-read, @DASHBOARD_LIB_DIR@/gospot-configure wifi-write, @DASHBOARD_LIB_DIR@/gospot-configure wifi-scan, @DASHBOARD_LIB_DIR@/gospot-configure wifi-action up, @DASHBOARD_LIB_DIR@/gospot-configure wifi-action down, @DASHBOARD_LIB_DIR@/gospot-configure wifi-action reset
+gospot-wizard ALL=(root) NOPASSWD: NOLOG_INPUT: NOLOG_OUTPUT: @DASHBOARD_LIB_DIR@/gospot-calibrate run, @DASHBOARD_LIB_DIR@/gospot-calibrate restore
+gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-jitter run BM, @DASHBOARD_LIB_DIR@/gospot-jitter run DMR+, @DASHBOARD_LIB_DIR@/gospot-jitter run HB
