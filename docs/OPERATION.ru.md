@@ -391,11 +391,12 @@ StarNet видны и на публичной странице.
 | Update | `/manage/#update` |
 | Backup/Restore | `/manage/#backup` |
 | Calibration | `/manage/#calibration` |
+| BrandMeister | `/manage/#brandmeister` |
 | Wi-Fi | `/manage/#wifi` (и `/manage/#wifi-conf`) |
 | Сведения о системе | `/manage/#system` |
 
 Меню самого админ-дашборда короткое (`Live Logs`, `Power`, `Update`,
-`Configuration`). Expert, Backup/Restore, Calibration и Factory Reset
+`Configuration`, `BrandMeister`). Expert, Backup/Restore, Calibration и Factory Reset
 открываются из меню страницы **Configuration**, где стоит
 `Dashboard | Admin | Expert | Calibrate | Power | Update | Backup/Restore |
 Factory Reset | Kiosk`. У страницы Wi-Fi пункта меню нет вообще: на неё
@@ -846,7 +847,8 @@ NetworkManager. Используйте страницу Wi-Fi.
 `A–Z a–z 0–9 . _ ~ -` — короткий ключ v1 читается как «ключа нет».
 
 Чтобы **читать** свои подписки BrandMeister, ключ не нужен вовсе; он нужен
-только для добавления и удаления.
+только для добавления и удаления. Страница BrandMeister (§6.2) сохраняет
+тот же файл тем же помощником и никогда не показывает ключ обратно.
 
 У этой страницы нет проверки устаревшей формы: если открыть её в двух
 вкладках, победит та, которую сохранили последней. Кроме того, каждый файл
@@ -993,7 +995,76 @@ Pi-Star.
 хотспоте плата всегда использует слот 0, что бы ни было выбрано
 переключателями.
 
-### 6.2 TGIF
+### 6.2 Страница BrandMeister (`#brandmeister`)
+
+`/manage/#brandmeister`; открывается пунктом `BrandMeister` меню
+админ-дашборда и ссылкой `BrandMeister Page` в строке *BrandMeister
+Network* раздела Configuration → DMR Configuration. Страница управляет
+собственным пиром хотспота в BrandMeister. Каждая команда — один запрос
+со страницы, поэтому обновление страницы ничего не повторяет; после каждой
+команды пир и профиль перечитываются. Ошибки показываются красной строкой с
+причиной от платы или BrandMeister; строка об успехе появляется только
+после подтверждения изменения платой.
+
+**`BrandMeister Peer`**
+
+| Строка | Значение |
+|---|---|
+| `Peer ID` | ID, который видит BrandMeister: в режиме шлюза — DMRGateway `[DMR Network 1] Id` (иначе MMDVMHost `[General] Id`), при прямом мастере — MMDVMHost `[DMR] Id` (иначе `[General] Id`); тот же ID, что в ссылках BrandMeister на странице Configuration. |
+| `Mode` | `Simplex (slot 0)`, если в MMDVMHost `[DMR Network] Slot1=0`, иначе `Duplex (TS1 / TS2)`. |
+| `Master` | Текущий мастер из `DMR_Hosts.txt`, например `BM 2341 United Kingdom`; `(not a BrandMeister master)`, если это не мастер BrandMeister. |
+| `API Key` | `set` или `not set`, поле пароля и кнопка `Save Key`. |
+
+**Ключ.** На плате один ключ API BrandMeister: `BM_API_KEY_FILE`
+(`/etc/bmapi.key`), тот же файл, что правит Expert → API Keys. Страница
+сохраняет его тем же root-помощником (`gospot-configure keys-write`):
+меняется только `[key] apikey`, остальные значения файла и файлы ключей
+DAPNET и TGIF не трогаются, файл остаётся `0600` `gospot-wizard`. Нужен
+ключ v2 (не короче 200 символов из `A–Z a–z 0–9 . _ ~ -`). Браузеру ключ не
+возвращается — страница знает только `set` / `not set`, — и в журналы не
+пишется. На `BM_API_URL` он уходит заголовком `Authorization: Bearer …`
+только при изменении подписок; профиль читается без ключа. (До 0.3.x API
+страницы хранил второй файл ключа в `DASHBOARD_BM_STATE_DIR`; этот файл
+больше не читается и не пишется.)
+
+**`BrandMeister Master`** — `Find master` сужает список мастеров
+BrandMeister из `DMR_Hosts.txt` по ID, стране или адресу (`2341`,
+`united kingdom`, `2341.master`); в `Master` — совпадения, текущий отмечен
+`(current)`. `Save Master` спрашивает подтверждение и отправляет в Apply
+страницы Configuration (`POST /manage/api/configure`) **только** этот
+мастер: `dmrMasterHost1` — DMRGateway `[DMR Network 1]` `Address`, `Port`,
+`Name` (и `Password`, только если его нет), — когда MMDVMHost работает
+через DMRGateway, иначе `dmrMasterHost` (прямой мастер MMDVMHost). Другие
+настройки не меняются; как и при любом Apply, радиослужбы перезапускаются,
+а страница, открытая до другого изменения, отклоняется как устаревшая.
+Список берётся из `DMR_Hosts.txt`, который загрузчик хост-файлов собирает из
+API BrandMeister (`/v2/master`); сама плата это API не вызывает.
+
+**`Static Talkgroups`** — слот, группа и название (из `TGList_BM.txt`)
+каждой статической подписки, у каждой кнопка `Remove`. **`Dynamic
+Talkgroups`** — то же, только для чтения. Обе таблицы читаются из
+публичного профиля устройства (`<BM_API_URL>device/<id>/profile`); при
+мастере не BrandMeister они не показываются.
+
+**`Add Static Talkgroup`** — `Find TG or name` сужает `TGList_BM.txt` по
+номеру или словам названия (`2341`, `uk call`) и выбирает первое совпадение
+в `Talkgroup`; `Slot` предлагает `0 (simplex)` для симплексного пира и
+`TS1` / `TS2` для дуплексного. `Add Static` создаёт подписку в сети
+BrandMeister — локальные правила `TGRewrite` не меняются.
+
+Что может сказать красная строка:
+
+| Сообщение | Причина |
+|---|---|
+| `Save a BrandMeister API key first.` | В `BM_API_KEY_FILE` нет пригодного ключа; ничего не отправлено. |
+| `BrandMeister API refused the API key (HTTP 401).` (или 403) | Неверный, просроченный или отозванный ключ. |
+| `BrandMeister API: HTTP <n>.` | BrandMeister ответил этой ошибкой, например 503. |
+| `BrandMeister API is unreachable.` | `BM_API_URL` не отвечает. |
+| `This slot is not available for this peer.` | Слот 1/2 у симплексного пира или 0 у дуплексного. |
+| `The peer ID has changed; reload the page.` | Конфигурация изменилась после загрузки страницы. |
+| `The DMR master is not a BrandMeister master; choose one first.` | Для подписок нужен мастер BrandMeister. |
+
+### 6.3 TGIF
 
 Два разных менеджера, и вы всегда видите только один из них.
 
@@ -1029,7 +1100,7 @@ Pi-Star.
 отвечает `TGIF API: OK` либо `TGIF API: No Response`. На симплексном
 хотспоте выбранный слот игнорируется.
 
-### 6.3 YSF, P25, NXDN и M17
+### 6.4 YSF, P25, NXDN и M17
 
 По менеджеру на каждый включённый режим, с заголовком `YSF Link Manager`,
 `P25 Link Manager`, `NXDN Link Manager` или `M17 Link Manager`. У каждого
@@ -1053,7 +1124,7 @@ Pi-Star.
 В списке отображается *стартовый* хост из конфигурации шлюза, а не текущее
 соединение. Текущее соединение — в левой колонке дашборда.
 
-### 6.4 D-Star
+### 6.5 D-Star
 
 **`D-Star Link Manager`** показывается с контроллером D-StarRepeater либо с
 MMDVMHost и включённой сетью D-Star. Поля: `Radio Module` (записи

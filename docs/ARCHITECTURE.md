@@ -312,7 +312,7 @@ alone:
 | Helper (in `$DASHBOARD_LIB_DIR`) | Verbs permitted by sudoers | Purpose |
 | --- | --- | --- |
 | `gospot-configure` | `read`, `apply`, `full-read`/`full-write` for exactly `dmrgateway`, `gospot-remote`, `wpaconfig`, `cron`, `rssidat`, `keys-read`, `keys-write`, `backup`, `restore`, `css-write`, `css-reset`, `factory-reset`, `wifi-read`, `wifi-write`, `wifi-scan`, `wifi-action up`/`down`/`reset` | the Configuration page, Expert Full Edit, API keys, CSS Tool, backup/restore, factory reset, Wi-Fi |
-| `gospot-config` | `read`, `apply`, `rollback`, `services-read`, `services-apply`, `protocols-read`, `protocols-apply`, `bm-peer` | the first-stage station/network settings, DMR services and protocols |
+| `gospot-config` | `read`, `apply`, `rollback`, `services-read`, `services-apply`, `protocols-read`, `protocols-apply` | the first-stage station/network settings, DMR services and protocols |
 | `gospot-power` | `reboot`, `shutdown` | the Power page |
 | `gospot-native-update` | `start` | the Update page |
 | `gospot-modem` | `list`, `flash *` | Expert > FW |
@@ -586,9 +586,27 @@ managers. Gateway-side link control (YSF, P25, NXDN, M17, DMR+) is driven over
 each gateway's **UDP remote-command port** — what the classic `RemoteCommand`
 binary does — so those operations need no root helper at all. BrandMeister
 self-care (static talkgroups, dynamic group reset, QSO drop, peer and profile
-views) goes to the BrandMeister HTTP API with the key from `BM_API_KEY_FILE`;
+views) goes to the BrandMeister HTTP API at `BM_API_URL` (must be `https` and
+end with `/`) with the key from `BM_API_KEY_FILE`;
 `panel/brandmeister.go`'s `bmNumber` tolerates the API sending numbers either
 as JSON numbers or as strings.
+
+The BrandMeister page (`#brandmeister`, `panel/brandmeister.go`) has this API:
+
+| Route | What it does |
+|---|---|
+| `GET /manage/api/bm/peer` | CSRF token, Configuration `revision`, `hasKey`, and the peer: ID, simplex, current master, the Configuration control that holds it (`dmrMasterHost1` in gateway mode, else `dmrMasterHost`) and the BrandMeister masters of `DMR_Hosts.txt` as that control's option values. Built from `gospot-configure read` with the DMR section's own rules (`newDMRView`), so it matches the Configuration page. |
+| `GET /manage/api/bm/talkgroup` | `TGList_BM.txt` as `[id, name]` pairs. |
+| `GET /manage/api/bm/profile` | `device/<id>/profile` without a key: static and dynamic subscriptions. |
+| `POST /manage/api/bm/key` | `{key}`: a v2 key is written to `BM_API_KEY_FILE` through `keys-read` + `keys-write` (only `[key] apikey` changes); `204`, the key is never returned. |
+| `POST /manage/api/bm/subscription` | `{peer, slot, group, action: add|delete}`: one `POST device/<id>/talkgroup/` or `DELETE device/<id>/talkgroup/<slot>/<group>` with `Authorization: Bearer <key>`; `409` for a changed peer ID or a slot the peer cannot use (0 simplex, 1/2 duplex), `422` without a key, `502` with BrandMeister's status. |
+
+The master is saved through the Configuration apply path (`POST
+/manage/api/configure` with only that control), so the BrandMeister page
+needs no root command of its own. There is one BrandMeister key:
+`BM_API_KEY_FILE`, used by the admin BrandMeister Manager and this page; it is
+sent only on changes. The earlier second key file under
+`DASHBOARD_BM_STATE_DIR` and the `gospot-config bm-peer` command are gone.
 
 `panel/tgif.go` is the native port of the classic TGIF panels. Two different
 TGIF services are involved, and the settings keep them apart:

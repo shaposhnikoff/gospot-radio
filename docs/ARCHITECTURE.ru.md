@@ -322,7 +322,7 @@ root-помощника, вызываемого как `/usr/bin/sudo -n <пом
 | Помощник (в `$DASHBOARD_LIB_DIR`) | Глаголы, разрешённые в sudoers | Назначение |
 | --- | --- | --- |
 | `gospot-configure` | `read`, `apply`, `full-read`/`full-write` ровно для `dmrgateway`, `gospot-remote`, `wpaconfig`, `cron`, `rssidat`, `keys-read`, `keys-write`, `backup`, `restore`, `css-write`, `css-reset`, `factory-reset`, `wifi-read`, `wifi-write`, `wifi-scan`, `wifi-action up`/`down`/`reset` | страница Configuration, Expert Full Edit, ключи API, CSS Tool, резервные копии, заводской сброс, Wi-Fi |
-| `gospot-config` | `read`, `apply`, `rollback`, `services-read`, `services-apply`, `protocols-read`, `protocols-apply`, `bm-peer` | первичные настройки станции и сети, службы и протоколы DMR |
+| `gospot-config` | `read`, `apply`, `rollback`, `services-read`, `services-apply`, `protocols-read`, `protocols-apply` | первичные настройки станции и сети, службы и протоколы DMR |
 | `gospot-power` | `reboot`, `shutdown` | страница Power |
 | `gospot-native-update` | `start` | страница Update |
 | `gospot-modem` | `list`, `flash *` | Expert > FW |
@@ -610,9 +610,27 @@ ID пользователя.
 классический бинарник `RemoteCommand`, — поэтому таким операциям root-помощник
 не нужен вообще. Самообслуживание BrandMeister (статические группы, сброс
 динамических, завершение QSO, просмотр peer и профиля) идёт в HTTP API
-BrandMeister с ключом из `BM_API_KEY_FILE`; функция `bmNumber` в
+BrandMeister по адресу `BM_API_URL` (обязательно `https` и с завершающим `/`)
+с ключом из `BM_API_KEY_FILE`; функция `bmNumber` в
 `panel/brandmeister.go` допускает, что API присылает числа и как JSON-числа, и
 как строки.
+
+У страницы BrandMeister (`#brandmeister`, `panel/brandmeister.go`) такой API:
+
+| Маршрут | Что делает |
+|---|---|
+| `GET /manage/api/bm/peer` | CSRF-токен, `revision` конфигурации, `hasKey` и пир: ID, симплекс, текущий мастер, элемент Configuration, в котором он хранится (`dmrMasterHost1` в режиме шлюза, иначе `dmrMasterHost`), и мастера BrandMeister из `DMR_Hosts.txt` в виде значений этого элемента. Строится из `gospot-configure read` по правилам самого раздела DMR (`newDMRView`), поэтому совпадает со страницей Configuration. |
+| `GET /manage/api/bm/talkgroup` | `TGList_BM.txt` парами `[id, название]`. |
+| `GET /manage/api/bm/profile` | `device/<id>/profile` без ключа: статические и динамические подписки. |
+| `POST /manage/api/bm/key` | `{key}`: ключ v2 записывается в `BM_API_KEY_FILE` через `keys-read` + `keys-write` (меняется только `[key] apikey`); `204`, ключ не возвращается. |
+| `POST /manage/api/bm/subscription` | `{peer, slot, group, action: add|delete}`: один `POST device/<id>/talkgroup/` или `DELETE device/<id>/talkgroup/<слот>/<группа>` с `Authorization: Bearer <ключ>`; `409` при сменившемся ID пира или недоступном слоте (0 у симплекса, 1/2 у дуплекса), `422` без ключа, `502` со статусом BrandMeister. |
+
+Мастер сохраняется через Apply страницы Configuration (`POST
+/manage/api/configure` только с этим элементом), поэтому своей root-команды у
+страницы BrandMeister нет. Ключ BrandMeister один — `BM_API_KEY_FILE`; им
+пользуются BrandMeister Manager админки и эта страница, и отправляется он
+только при изменениях. Прежний второй файл ключа в `DASHBOARD_BM_STATE_DIR` и
+команда `gospot-config bm-peer` удалены.
 
 `panel/tgif.go` — нативный перенос классических панелей TGIF. Задействованы
 две разные службы TGIF, и настройки их разделяют:
