@@ -126,7 +126,7 @@ run. Both routes, including moving from an existing Pi-Star board, are in
 | [`radio/`](radio) | The `gospot-radio` package: radio binaries, D-Star rebuilds, Python 3 service handlers, rename table, board migration |
 | [`image/`](image) | Local Docker + pi-gen build of the Trixie armhf image, first-boot unit, offline verifier, QEMU boot test |
 | `Pi-Star_DV_Dash/` (the classic Pi-Star dashboard, kept outside this repository) | The classic dashboard, pinned as a read-only behavioural reference |
-| [`docs/`](docs) | Top-level documentation, English and Russian |
+| [`docs/`](docs) | Top-level documentation, English and Russian, including the HTTP API reference with `curl` and `jq` examples, [docs/API.md](docs/API.md) |
 
 Every path, port, unit name and service account lives in **one** file —
 [`dashboard/gospot.conf`](dashboard/gospot.conf), installed as
