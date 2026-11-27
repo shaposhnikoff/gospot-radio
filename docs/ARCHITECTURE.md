@@ -824,7 +824,11 @@ gateways and the bridges, which go to the background by their INI
 (`Daemon=1`), are `Type=forking`, while the parrots, DAPNETGateway, MobileGPS,
 `ircddbgatewayd`, `timeserverd`, `timercontrold`, `dstarrepeaterd` and the
 two Python daemons run in the foreground (`Type=simple`). Every unit has
-`Restart=on-failure`, `RestartSec=5` and the classic `Nice=`. The start
+`Restart=on-failure`, `RestartSec=5` and the classic `Nice=`. The parrots, which need no device and
+listen above port 1024, run as `RADIO_USER`; MMDVMHost keeps root as in the
+classic setup (it resets the modem), and the gateways drop to `RADIO_USER`
+themselves in daemon mode. `ExecCondition=+` runs the condition as root in
+every unit. The start
 conditions of each classic handler (controller marker, the mode or bridge
 enabled, pointed at 127.0.0.1, not a placeholder configuration, `Daemon=1`)
 are `ExecCondition=$RADIO_SHARE_DIR/gospot-radio-condition <service>`: a "no"

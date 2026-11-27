@@ -154,13 +154,20 @@ controller_wants=(dmrgateway ysfgateway ysfparrot p25gateway p25parrot nxdngatew
   m17gateway dgidgateway aprsgateway ysf2dmr ysf2nxdn ysf2p25 dmr2ysf dmr2nxdn mobilegps ircddbgateway timeserver timercontrol)
 dstar_wants=(ircddbgateway timeserver timercontrol)
 condition=$RADIO_SHARE_DIR/gospot-radio-condition
+# Foreground daemons that need no root (no device, ports above 1024) run as
+# RADIO_USER; the others keep the classic root (MMDVMHost resets the modem,
+# the gateways drop to RADIO_USER themselves in daemon mode).
+radio_user_units=" ysfparrot.service p25parrot.service nxdnparrot.service "
 radio_unit() { # radio_unit UNIT TYPE NICE CONDITION EXECSTART [WANTS...]
   local unit=$1 type=$2 nice=$3 cond=$4 exec=$5; shift 5
   {
     printf '[Unit]\nDescription=GoSpot %s\nAfter=network-online.target\nWants=network-online.target' "${unit%.service}"
     for w in "$@"; do printf ' %s.service' "$w"; done
-    printf '\n\n[Service]\nType=%s\nExecCondition=%s\nExecStart=%s\n' "$type" "$cond" "$exec"
+    # "+": the condition runs as root even where the daemon runs as RADIO_USER
+    # (it trusts only a root-owned paths file).
+    printf '\n\n[Service]\nType=%s\nExecCondition=+%s\nExecStart=%s\n' "$type" "$cond" "$exec"
     [[ $nice == 0 ]] || printf 'Nice=%s\n' "$nice"
+    [[ $radio_user_units != *" $unit "* ]] || printf 'User=%s\nGroup=%s\n' "$RADIO_USER" "$RADIO_USER"
     printf 'Restart=on-failure\nRestartSec=5\nTimeoutStartSec=60\n\n[Install]\nWantedBy=multi-user.target\n'
   } >"$p$SYSTEMD_UNIT_DIR/$unit"
 }

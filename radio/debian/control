@@ -1,5 +1,5 @@
 Package: gospot-radio
-Version: 0.6.0-1
+Version: 0.6.1-1
 Architecture: armhf
 Section: hamradio
 Priority: optional

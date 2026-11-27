@@ -858,7 +858,11 @@ Pi-Star или чей `dstarrepeaterd` не пишет в `$GOSPOT_LOG_DIR`.
 `Type=forking`, а parrot-ы, DAPNETGateway, MobileGPS, `ircddbgatewayd`,
 `timeserverd`, `timercontrold`, `dstarrepeaterd` и два Python-демона работают
 на переднем плане (`Type=simple`). У каждого юнита `Restart=on-failure`,
-`RestartSec=5` и классический `Nice=`. Условия запуска каждого классического
+`RestartSec=5` и классический `Nice=`. Parrot-ы, которым не нужны устройства
+и которые слушают порты выше 1024, работают от `RADIO_USER`; MMDVMHost, как
+и в классической схеме, остаётся root (он сбрасывает модем), а шлюзы сами
+переходят на `RADIO_USER` в режиме демона. `ExecCondition=+` выполняет
+условие от root во всех юнитах. Условия запуска каждого классического
 обработчика (маркер контроллера, включённый режим или мост, адрес 127.0.0.1,
 конфигурация не заглушка, `Daemon=1`) — это
 `ExecCondition=$RADIO_SHARE_DIR/gospot-radio-condition <служба>`: «нет»

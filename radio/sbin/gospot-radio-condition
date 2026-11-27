@@ -1,4 +1,4 @@
-#!/usr/bin/python3 -I
+#!/usr/bin/python3 -IS
 """GoSpot radio service conditions (SVC-01).
 
   gospot-radio-condition SERVICE
