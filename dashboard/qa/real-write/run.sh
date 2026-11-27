@@ -30,6 +30,8 @@ tgif=false
 if [[ ${1:-} == --tgif ]]; then scenario+=(--tgif); tgif=true; shift; fi
 hoseline=false
 if [[ ${1:-} == --hoseline ]]; then scenario+=(--hoseline); hoseline=true; shift; fi
+bm=false
+if [[ ${1:-} == --bm ]]; then scenario+=(--bm); bm=true; shift; fi
 monitor=false
 if [[ ${1:-} == --monitor ]]; then scenario+=(--monitor); monitor=true; shift; fi
 # --modes: CFG-01, the scenario installs the YSFGateway defaults itself.
@@ -86,10 +88,12 @@ sed 's|@DASHBOARD_LIB_DIR@|/usr/local/libexec|g' debian/sudoers >"$work/sudoers"
 stand_conf=()
 if $wifi; then stand_conf=(-e 's|^WIFI_BACKEND=.*|WIFI_BACKEND=wpa_supplicant|'); fi
 # The network status monitor runs only in --monitor, fast and on YSF only (the
-# stand has no radio processes, so every other mode would read red).
+# stand has no radio processes, so every other mode would read red); there
+# /metrics (METRICS_ENABLE=1) is checked against the dashboard and the monitor.
 if $monitor; then
   stand_conf+=(-e 's|^MONITOR_INTERVAL=.*|MONITOR_INTERVAL=2|' -e 's|^MONITOR_FAIL_AFTER=.*|MONITOR_FAIL_AFTER=2|'
-               -e 's|^MONITOR_START_GRACE=.*|MONITOR_START_GRACE=4|' -e 's|^MONITOR_MODES=.*|MONITOR_MODES=YSF|')
+               -e 's|^MONITOR_START_GRACE=.*|MONITOR_START_GRACE=4|' -e 's|^MONITOR_MODES=.*|MONITOR_MODES=YSF|'
+               -e 's|^METRICS_ENABLE=.*|METRICS_ENABLE=1|')
 else
   stand_conf+=(-e 's|^MONITOR_ENABLE=.*|MONITOR_ENABLE=0|')
 fi
@@ -112,6 +116,17 @@ if $hoseline; then
   sed -i -e 's|^HOSELINE_PAGE_URL=.*|HOSELINE_PAGE_URL=https://127.0.0.1:8603/|' \
          -e 's|^HOSELINE_SPOTTER_URL=.*|HOSELINE_SPOTTER_URL=wss://127.0.0.1:8603/spotter/|' "$work/gospot.conf"
   grep -qx 'HOSELINE_SPOTTER_URL=wss://127.0.0.1:8603/spotter/' "$work/gospot.conf"
+fi
+if $bm; then
+  # A local HTTPS BrandMeister API; MMDVMHost talks to DMRGateway (the classic
+  # Address/Port pair), whose Network 1 is the BM_2341 master of the fixture
+  # DMR_Hosts.txt that qa/real_write_browser.py --bm installs.
+  sed -i -e 's|^BM_API_URL=.*|BM_API_URL=https://127.0.0.1:8604/v2/|' "$work/gospot.conf"
+  grep -qx 'BM_API_URL=https://127.0.0.1:8604/v2/' "$work/gospot.conf"
+  sed -i -e '/^GatewayPort=62031$/a\Address=127.0.0.1' -e '/^GatewayPort=62031$/a\Port=62031' "$work/MMDVM-Host.ini"
+  grep -qx 'Address=127.0.0.1' "$work/MMDVM-Host.ini" && grep -qx 'Port=62031' "$work/MMDVM-Host.ini"
+  sed -i -e 's/^Address=192\.0\.2\.11$/Address=192.0.2.41/' -e 's/^Id=10001$/Id=234123401/' "$work/DMRGateway.ini"
+  grep -qx 'Address=192.0.2.41' "$work/DMRGateway.ini" && grep -qx 'Id=234123401' "$work/DMRGateway.ini"
 fi
 test -s "$work/sudoers"
 docker network create --internal "$name" >/dev/null
@@ -171,6 +186,13 @@ if $hoseline; then
   wizard_env=(-e SSL_CERT_FILE=/run/credentials/cert.pem)
 fi
 # The monitor's runtime directory (RuntimeDirectory= of gospot-wizard on a board).
+if $bm; then
+  docker cp "$fixture/fake_bm.py" "$name:/usr/local/libexec/fake_bm.py"
+  docker exec -d "$name" python3 -I /usr/local/libexec/fake_bm.py --settings /etc/gospot/gospot.conf \
+    --cert /run/credentials/cert.pem --key /run/credentials/key.pem --log /run/gospot-qa/bm-requests \
+    --expect /run/gospot-qa/bm-expected-key --fail /run/gospot-qa/bm-fail
+  wizard_env=(-e SSL_CERT_FILE=/run/credentials/cert.pem)
+fi
 monitor_dir=$(dirname "$(sed -n 's/^MONITOR_STATE_FILE=//p' "$work/gospot.conf")")
 docker exec "$name" install -d -o gospot-wizard -g gospot-wizard -m 0755 "$monitor_dir"
 # The wizard's StateDirectory for configuration profiles (scripts/build-deb).

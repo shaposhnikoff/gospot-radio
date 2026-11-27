@@ -36,6 +36,9 @@ The ports are `OPERATOR_PORT`, `PANEL_PORT` and `MANAGEMENT_PORT` in
 `/api/dashboard`, `/api/status` and `/api/last_heard.php` to the panel on
 8787; it accepts **GET and HEAD only**, so nothing on the open port can
 change the node.
+With `METRICS_ENABLE=1` the panel port also serves Prometheus metrics at
+`/metrics` ([section 15](#15-metrics-prometheus-and-grafana)); the operator
+port never does.
 
 ### Logging in to the admin dashboard
 
@@ -384,13 +387,14 @@ genuinely alive.
 | Update | `/manage/#update` |
 | Backup/Restore | `/manage/#backup` |
 | Calibration | `/manage/#calibration` |
+| BrandMeister | `/manage/#brandmeister` |
 | Profiles | `/manage/#profiles` |
 | Wi-Fi | `/manage/#wifi` (and `/manage/#wifi-conf`) |
 | System info | `/manage/#system` |
 
 The admin dashboard's own menu is short (`Live Logs`, `Power`, `Update`,
-`Configuration`, `Profiles`). Expert, Backup/Restore, Calibration and Factory
-Reset are reached from the **Configuration** page's menu, which carries
+`Configuration`, `BrandMeister`, `Profiles`). Expert, Backup/Restore, Calibration and
+Factory Reset are reached from the **Configuration** page's menu, which carries
 `Dashboard | Admin | Expert | Calibrate | Power | Update | Backup/Restore |
 Profiles | Factory Reset | Kiosk`. The Wi-Fi page has no menu entry at all: it is
 reached from the `Wireless status and configuration` link in the
@@ -529,6 +533,8 @@ The master list comes from `/usr/local/etc/DMR_Hosts.txt`.
   `DMR+ Network ESSID`, `DMR+ Network Enable`, `XLX Master`,
   `XLX Startup TG`, `XLX Startup Module` and `XLX Master Enable`.
 * With a **BM** master: `Hotspot Security` plus the BrandMeister link row.
+* The BrandMeister link row ends with `BrandMeister Page`, which opens the
+  board's own BrandMeister page (§6.2) in the same tab.
   Leave the password empty to use the host's default.
 * With **FreeDMR**: `DMR Options` plus a `FreeDMR Help` row with links to
   the options guide and calculator. With DMR+/HB/FD/FreeSTAR: `DMR Options`.
@@ -890,7 +896,8 @@ the stored key is at least 200 characters long and made only of
 `A–Z a–z 0–9 . _ ~ -` — a short v1 key is read as "no key".
 
 Reading your BrandMeister subscriptions needs no key at all; the key is only
-needed to add or remove them.
+needed to add or remove them. The BrandMeister page (§6.2) saves the same
+file through the same helper and never shows the key back.
 
 This page has no stale-form check: if you open it in two tabs, whichever you
 save last wins. It also rewrites each file from the fields it shows, so a key
@@ -1035,7 +1042,78 @@ The result is one line, `BrandMeister APIv2: OK` or
 `BrandMeister APIv2: No Response`, shown for three seconds. On a **simplex**
 hotspot the board always uses slot 0 whatever the radio buttons say.
 
-### 6.2 TGIF
+### 6.2 The BrandMeister page (`#brandmeister`)
+
+`/manage/#brandmeister`, reached from `BrandMeister` in the admin
+dashboard's menu and from `BrandMeister Page` in the *BrandMeister Network*
+row of Configuration → DMR Configuration. It manages the hotspot's own
+BrandMeister peer; every command is a single request from the page, so
+reloading it never repeats one, and after each command the peer and the
+profile are read again. Errors are shown in a red line with the board's or
+BrandMeister's reason; a success line appears only when the board confirmed
+the change.
+
+**`BrandMeister Peer`**
+
+| Row | Meaning |
+|---|---|
+| `Peer ID` | The ID BrandMeister sees: DMRGateway `[DMR Network 1] Id` in gateway mode (else MMDVMHost `[General] Id`), MMDVMHost `[DMR] Id` (else `[General] Id`) with a direct master — the same ID as the Configuration page's BrandMeister links. |
+| `Mode` | `Simplex (slot 0)` when MMDVMHost `[DMR Network] Slot1=0`, else `Duplex (TS1 / TS2)`. |
+| `Master` | The current master from `DMR_Hosts.txt`, e.g. `BM 2341 United Kingdom`; `(not a BrandMeister master)` when it is not one. |
+| `API Key` | `set` or `not set`, a password box and `Save Key`. |
+
+**The key.** There is one BrandMeister API key on the board:
+`BM_API_KEY_FILE` (`/etc/bmapi.key`), the file Expert → API Keys edits. The
+page saves into it through the same root helper (`gospot-configure
+keys-write`): only `[key] apikey` changes, the file's other values and the
+DAPNET and TGIF key files are left alone, and the file stays `0600`
+`gospot-wizard`. The key must be a v2 key (at least 200 characters of
+`A–Z a–z 0–9 . _ ~ -`). It is never sent back to the browser — the page
+only learns `set` / `not set` — and never written to a log. It is sent to
+`BM_API_URL` as `Authorization: Bearer …` on subscription changes only;
+reading the profile uses no key. (Before 0.3.x the page's API kept a second
+key file under `DASHBOARD_BM_STATE_DIR`; that file is no longer read or
+written.)
+
+**`BrandMeister Master`** — `Find master` narrows the BrandMeister masters
+of `DMR_Hosts.txt` by ID, country or address (`2341`, `united kingdom`,
+`2341.master`); `Master` lists the matches with the current one marked
+`(current)`. `Save Master` asks for confirmation and then posts **only**
+that master to the Configuration page's Apply (`POST
+/manage/api/configure`): `dmrMasterHost1` — DMRGateway `[DMR Network 1]`
+`Address`, `Port`, `Name` (and `Password` only when missing) — when
+MMDVMHost talks to DMRGateway, otherwise `dmrMasterHost` (MMDVMHost's direct
+master). No other setting changes; as with every Apply, the radio services
+restart and a page opened before another change is refused as stale. The
+list comes from `DMR_Hosts.txt`, which the host-files updater builds from
+the BrandMeister API (`/v2/master`) — the board does not call that API
+itself.
+
+**`Static Talkgroups`** — slot, talkgroup and name (from `TGList_BM.txt`)
+of each static subscription, each with `Remove`. **`Dynamic Talkgroups`** —
+the same, read only. Both come from the public device profile
+(`<BM_API_URL>device/<id>/profile`); with a master that is not BrandMeister
+they are not shown.
+
+**`Add Static Talkgroup`** — `Find TG or name` narrows `TGList_BM.txt` by
+number or name words (`2341`, `uk call`) and selects the first match in
+`Talkgroup`; `Slot` offers `0 (simplex)` on a simplex peer and `TS1` / `TS2`
+on a duplex one. `Add Static` creates the subscription on BrandMeister — it
+does not touch the local `TGRewrite` rules.
+
+What the red line can say:
+
+| Message | Why |
+|---|---|
+| `Save a BrandMeister API key first.` | No usable key in `BM_API_KEY_FILE`; nothing was sent. |
+| `BrandMeister API refused the API key (HTTP 401).` (or 403) | Wrong, expired or revoked key. |
+| `BrandMeister API: HTTP <n>.` | BrandMeister answered with that error, e.g. 503. |
+| `BrandMeister API is unreachable.` | No answer from `BM_API_URL`. |
+| `This slot is not available for this peer.` | Slot 1/2 on a simplex peer or 0 on a duplex one. |
+| `The peer ID has changed; reload the page.` | The configuration changed after the page was loaded. |
+| `The DMR master is not a BrandMeister master; choose one first.` | Subscriptions need a BrandMeister master. |
+
+### 6.3 TGIF
 
 Two different managers, and you only ever see one of them.
 
@@ -1071,7 +1149,7 @@ A cell reading `Token too old` means the token has no Dynamic-TG permission;
 answers `TGIF API: OK` or `TGIF API: No Response`. On a simplex hotspot the
 slot you pick is ignored.
 
-### 6.3 YSF, P25, NXDN and M17
+### 6.4 YSF, P25, NXDN and M17
 
 One manager per enabled mode, headed `YSF Link Manager`,
 `P25 Link Manager`, `NXDN Link Manager` or `M17 Link Manager`. Each has a
@@ -1095,7 +1173,7 @@ the gateway's own reply, or
 The drop-down shows the *startup* host from the gateway's configuration, not
 the current link. The live link is in the left-hand column of the dashboard.
 
-### 6.4 D-Star
+### 6.5 D-Star
 
 **`D-Star Link Manager`** is shown with the D-StarRepeater controller, or
 with MMDVMHost and the D-Star network enabled. Fields: `Radio Module` (the
@@ -1631,3 +1709,138 @@ a YSF room, configured per mode in that file. Edit it under
 **Expert → Full Edit → GoSpot-Remote**.
 
 ---
+
+## 15. Metrics (Prometheus and Grafana)
+
+GoSpot can publish its state for [Prometheus](https://prometheus.io/): host
+health, the Modes and Network Status cells, the network status monitor, call
+counts and durations, and the radio units. The endpoint is **off by
+default**; with `METRICS_ENABLE=0` there is no `/metrics` at all (`404`) and
+nothing is collected.
+
+### 15.1 Turning them on
+
+```sh
+sudo sed -i 's/^METRICS_ENABLE=.*/METRICS_ENABLE=1/' /etc/gospot/gospot.conf
+sudo systemctl restart gospot-panel
+curl -s http://127.0.0.1:8787/metrics | head
+```
+
+`METRICS_LISTEN` says where `/metrics` is served:
+
+* `panel` (the default) — on the status panel itself,
+  `http://<board>:PANEL_PORT/metrics` (8787). `gospot-panel` listens on all
+  interfaces (`-listen :8787`).
+* `[IP]:port`, e.g. `127.0.0.1:9101` or `:9101` — a separate listener in
+  `gospot-panel` that serves only `/metrics`; the panel port then answers
+  `404`. The port must differ from `PANEL_PORT`, `MANAGEMENT_PORT` and
+  `OPERATOR_PORT`; `gospot-panel` refuses to start otherwise and names the
+  key in its journal.
+
+The operator port (8789) never serves or proxies `/metrics`. The endpoint has
+no password: it is read-only and carries no secrets — no passwords, keys,
+addresses or heard callsigns; the labels hold mode, source and unit names,
+the GoSpot version, the host name and the controller. Scrape it from a
+network you trust, or bind it to `127.0.0.1` and reach it through an SSH
+tunnel.
+
+A scrape costs almost nothing: the document is rebuilt at most once a second,
+its dashboard part is the same 500 ms snapshot `/api/dashboard` serves, and
+the host probe and the single `systemctl show` for all radio units run at
+most every 5 seconds. Calls are counted by the log follower when a call's
+end record arrives, once per call, never by a scrape.
+
+### 15.2 The metrics
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `gospot_info` | gauge | `version`, `hostname`, `controller` | Always 1; the labels carry the information |
+| `gospot_heard_ready` | gauge | | 1 when the radio logs (`RADIO_LOG_SOURCE`) are readable |
+| `gospot_cpu_temperature_celsius` | gauge | | CPU temperature (`thermal_zone0`) |
+| `gospot_load1`, `gospot_load5`, `gospot_load15` | gauge | | Load averages |
+| `gospot_memory_total_bytes`, `gospot_memory_available_bytes` | gauge | | Memory (`MemAvailable`) |
+| `gospot_root_disk_total_bytes`, `gospot_root_disk_available_bytes` | gauge | | Root file system, space available to users |
+| `gospot_uptime_seconds` | gauge | | Time since boot |
+| `gospot_mode_enabled` | gauge | `mode` | 1 when the mode is on in MMDVMHost (its Modes cell is not grey) |
+| `gospot_network_state` | gauge | `mode` | Network Status cell: 0 off (grey), 1 ok (green), 2 amber (DMR master login failed), 3 red (gateway not running) — the rules of section 2.4 |
+| `gospot_monitor_active` | gauge | | 1 when the network status monitor runs and its state is fresh |
+| `gospot_monitor_down` | gauge | `mode` | 1 when the monitor reports the mode down |
+| `gospot_monitor_restarts` | gauge | `mode` | Restarts by the monitor within `MONITOR_RESTART_WINDOW`; it falls as restarts age out, so it is not a counter |
+| `gospot_calls_total` | counter | `mode`, `source` | Finished calls since `gospot-panel` started; `source` is `RF` or `Net` |
+| `gospot_call_duration_seconds` | histogram | `mode`, `source` | Duration of finished calls that report one (buckets 1 s to 300 s) |
+| `gospot_call_last_ber_percent` | gauge | `mode`, `source` | BER of the last finished call |
+| `gospot_call_last_loss_percent` | gauge | `mode` | Packet loss of the last network call |
+| `gospot_call_last_rssi_dbm` | gauge | `mode` | RSSI of the last RF call |
+| `gospot_call_last_timestamp_seconds` | gauge | `mode`, `source` | Start of the last finished call (Unix time) |
+| `gospot_unit_active` | gauge | `unit` | 1 when the radio unit is active; installed units of the `WATCHDOG_*_PROCESSES` lists |
+| `gospot_unit_restarts_total` | counter | `unit` | systemd's `NRestarts`: automatic restarts of the unit; reset when the unit is started by hand |
+
+Modes are `D-Star`, `DMR`, `YSF`, `P25`, `NXDN`, `M17`, `FM` and `POCSAG`;
+`gospot_network_state` also has the cross-mode cells (`DMR2YSF`, `YSF2DMR`
+and the others). With the DStarRepeater controller the per-mode series are
+absent, as the Modes and Network Status panels are. The last-call gauges come
+from the same rows as Gateway Activity. Calls that ended before
+`gospot-panel` started are not counted, so a restart resets the counters and
+Prometheus handles the reset in `rate()` and `increase()`.
+
+### 15.3 Prometheus
+
+```yaml
+scrape_configs:
+  - job_name: gospot
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['192.168.1.50:8787']   # the board, PANEL_PORT or METRICS_LISTEN
+        labels:
+          board: gospot
+```
+
+A few queries:
+
+```promql
+# Modes whose Network Status is amber or red right now
+gospot_network_state >= 2
+
+# The modes the monitor reports down
+gospot_monitor_down == 1
+
+# Radio unit restarts by systemd in the last hour
+increase(gospot_unit_restarts_total[1h]) > 0
+
+# The most monitor restarts per mode within the last hour
+max_over_time(gospot_monitor_restarts[1h])
+
+# Calls per mode in the last hour
+sum by (mode) (increase(gospot_calls_total[1h]))
+
+# Median call duration per mode over the last hour
+histogram_quantile(0.5, sum by (le, mode) (rate(gospot_call_duration_seconds_bucket[1h])))
+
+# Hot CPU, nearly full root disk
+gospot_cpu_temperature_celsius > 70
+gospot_root_disk_available_bytes / gospot_root_disk_total_bytes < 0.1
+```
+
+An alerting rule for a mode that stays red:
+
+```yaml
+groups:
+  - name: gospot
+    rules:
+      - alert: GoSpotNetworkDown
+        expr: gospot_network_state == 3
+        for: 5m
+        annotations:
+          summary: '{{ $labels.mode }} network is red on {{ $labels.instance }}'
+```
+
+### 15.4 Grafana
+
+[`docs/grafana/gospot.json`](grafana/gospot.json) is a small dashboard:
+temperature, load, memory, disk, uptime and version; Network Status as a
+state timeline (grey, green, amber, red); calls per 5 minutes by mode and
+source; median and 90th-percentile call duration; last BER, RSSI and packet
+loss; monitor and systemd restarts; the radio units as a state timeline. In
+Grafana: **Dashboards → New → Import**, upload the file and choose your
+Prometheus data source. The **Board** selector at the top picks one or more
+boards by their `instance` label.

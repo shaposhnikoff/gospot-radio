@@ -14,6 +14,7 @@ if (settings) {
     backup: () => import('./BackupRestore.svelte'),
     wifi: () => import('./Wifi.svelte'),
     calibration: () => import('./Calibration.svelte'),
+    brandmeister: () => import('./BrandMeister.svelte'),
     workspace: () => import('./AdminWorkspace.svelte'),
   };
   const page = (): keyof typeof pages => {

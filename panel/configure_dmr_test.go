@@ -511,13 +511,13 @@ func TestDMRBuildStaticAndLinks(t *testing.T) {
 	}{
 		{"BM links from Net1 Id", "gateway", nil, "bmLinks", []string{
 			"link:Device Information@https://brandmeister.network/#/device/234567801", "static: | @",
-			"link:Edit Device (BrandMeister Selfcare)@https://brandmeister.network/#/device/234567801"}},
+			"link:Edit Device (BrandMeister Selfcare)@https://brandmeister.network/#/device/234567801", "static: | @", "link:BrandMeister Page@/manage/#brandmeister"}},
 		{"BM links fall back to General Id", "gateway", map[string]string{"dmrgateway|DMR Network 1|Id": "\x00"}, "bmLinks", []string{
 			"link:Device Information@https://brandmeister.network/#/device/2345678", "static: | @",
-			"link:Edit Device (BrandMeister Selfcare)@https://brandmeister.network/#/device/2345678"}},
+			"link:Edit Device (BrandMeister Selfcare)@https://brandmeister.network/#/device/2345678", "static: | @", "link:BrandMeister Page@/manage/#brandmeister"}},
 		{"BM direct links from DMR Id", "bm", nil, "bmLinks", []string{
 			"link:Device Information@https://brandmeister.network/#/device/234567801", "static: | @",
-			"link:Edit Device (BrandMeister Selfcare)@https://brandmeister.network/#/device/234567801"}},
+			"link:Edit Device (BrandMeister Selfcare)@https://brandmeister.network/#/device/234567801", "static: | @", "link:BrandMeister Page@/manage/#brandmeister"}},
 		{"FreeDMR help", "freedmr", nil, "freeDMRHelp", []string{
 			"link:FreeDMR Options Guide@http://www.freedmr.uk/index.php/static-talk-groups-pi-star/", "static: | @",
 			"link:FreeDMR Options Calculator@http://www.freedmr.uk/index.php/dashboard/options-calculator/"}},
@@ -534,7 +534,9 @@ func TestDMRBuildStaticAndLinks(t *testing.T) {
 				t.Fatalf("cell\n got %v\nwant %v", got, tc.want)
 			}
 			for _, ctl := range r.Cells[1].Controls {
-				if ctl.Kind == "link" && (ctl.Attrs["target"] != "_new" || ctl.Attrs["style"] != "color: #000;") {
+				// The classic links open a new window; the GoSpot BrandMeister page opens in place.
+				same := ctl.Attrs["href"] == "/manage/#brandmeister"
+				if ctl.Kind == "link" && ((ctl.Attrs["target"] != "_new") != same || ctl.Attrs["style"] != "color: #000;") {
 					t.Fatalf("link attrs %v", ctl.Attrs)
 				}
 			}

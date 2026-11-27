@@ -37,6 +37,8 @@ func TestOperatorStaticAndRouting(t *testing.T) {
 		{"GET", "/kiosk.html", 404, ""},
 		{"HEAD", "/", 200, ""},
 		{"GET", "/health", 200, "ok\n"},
+		// Prometheus metrics live on the status panel (METRICS_ENABLE) only.
+		{"GET", "/metrics", 404, ""},
 		{"GET", "/runtime.json", 200, `{"backend":"gospot-go","wizardPort":8788}`},
 		{"POST", "/api/status", 405, ""},
 		{"GET", "/escape.html", 404, ""},

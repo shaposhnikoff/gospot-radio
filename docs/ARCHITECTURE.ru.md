@@ -99,8 +99,11 @@ Go и Python: `KEY=value` по строке, `#` начинает строку-�
 ### 3.1 Слушатель состояния (`:8787`)
 
 Только он работает с данными радиостека. Он запускает один долгоживущий
-обработчик журналов и одну горутину-сборщик с периодом 5 секунд, хранит
-неизменяемый снимок `*Status` в `atomic.Pointer` и отдаёт его:
+обработчик журналов (`journalctl -f` или суточные файлы журналов, по
+`RADIO_LOG_SOURCE`) и строит каждый ответ из него, таблицы процессов и
+радио-INI — по запросу и с кешем: `/api/dashboard` и `/metrics` делят один
+снимок, который пересобирается не чаще раза в 500 мс, `/api/status` — свой,
+не чаще раза в секунду. Он отдаёт:
 
 * `GET /api/dashboard` — полный документ дашборда (`panel/dashboard.go`): имя
   узла и позывной, контроллер, режимы и сети, RX/TX, прошивка, состояние линков
@@ -109,10 +112,50 @@ Go и Python: `KEY=value` по строке, `#` начинает строку-�
   единственная точка, которую опрашивают все страницы.
 * `GET /api/last_heard.php` — классический публичный JSON API, оставленный по
   исходному пути ради совместимости (`panel/legacy_heard.go`).
-* `GET /api/status` и `GET /` — сырой снимок в JSON и минимальная встроенная
-  страница состояния (`panel/status.html` через `panel/ui.go`), используемые при
-  первичном развёртывании. Ответ `503` с `Retry-After: 5` до появления первого
-  снимка — нормальное поведение.
+* `GET /api/status` и `GET /` — состояние узла в JSON (его читают обзор пульта
+  оператора, `#console` → `#overview`, и инструменты стенда staging) и
+  минимальная встроенная страница состояния (`panel/status.html` через
+  `panel/ui.go`). Строятся из тех же источников, что `/api/dashboard`
+  (`panel/status.go`): `Modem` — down, если процесс MMDVMHost не запущен, иначе
+  последнее событие модема, которое увидел обработчик журналов (баннер
+  протокола, нет ответа, закрытие); `Master` — down, если не запущен
+  DMRGateway, иначе последний вход на мастер-сервер DMR (то же состояние, от
+  которого ячейка DMR Network становится жёлтой), каждое — со временем своей
+  записи журнала. До первой такой записи состояние `unknown`. Прежние версии
+  спрашивали journald напрямую и ошибались при `RADIO_LOG_SOURCE=files`.
+* `GET /metrics` — только при `METRICS_ENABLE=1` и `METRICS_LISTEN=panel`
+  (слушатель по умолчанию), см. ниже. Иначе `404`.
+
+#### Метрики (`panel/metrics.go`)
+
+При `METRICS_ENABLE=0` (значение в пакете) сборщика нет: ни обработчика, ни
+подключения к обработчику журналов. `METRICS_ENABLE=1` создаёт один сборщик до
+запуска обработчика журналов и отдаёт текстовый формат Prometheus (0.0.4,
+только стандартная библиотека, без клиентской библиотеки) на этом слушателе,
+а при `METRICS_LISTEN=[IP]:порт` — на втором слушателе того же процесса,
+который отдаёт только `/metrics`. Один опрос собирается из:
+
+* общего снимка дашборда (500 мс) — `gospot_info`, `gospot_heard_ready`,
+  `gospot_mode_enabled` и `gospot_network_state` (ячейки Modes и Network
+  Status: 0 серый, 1 зелёный, 2 жёлтый, 3 красный) и последние BER, потери и
+  RSSI по режимам из строк Last Heard;
+* файла состояния монитора сети (`MONITOR_STATE_FILE`, его пишет
+  `gospot-wizard`) — `gospot_monitor_active`, `gospot_monitor_down`,
+  `gospot_monitor_restarts` (перезапуски за `MONITOR_RESTART_WINDOW`, поэтому
+  gauge);
+* `/proc`, `/sys` и одного `statfs` (`readHost` в `panel/sysinfo.go`) и одного
+  `systemctl show --property=Id,LoadState,ActiveState,NRestarts` для всех
+  юнитов из списков `WATCHDOG_*_PROCESSES` — не чаще раза в 5 секунд;
+* счётчиков вызовов в самом сборщике: история Last Heard вызывает его один раз,
+  когда приходит запись о конце вызова (`heardHistory.finish`), поэтому опрос
+  ничего не считает; вызовы, закончившиеся до старта сборщика (хвост журнала
+  при запуске), и уже завершённые строки (записи, прочитанные дважды) не
+  считаются.
+
+Готовый документ переиспользуется одну секунду, так что любое число
+опрашивающих стоит одной сборки. В метках — только режим, источник, имена
+юнитов, версия, имя узла и контроллер: ни позывных, ни адресов, ни учётных
+данных.
 
 Здесь ничего не пишется, и ни одна страница не запускает собственный `grep`,
 `tail` или `journalctl`: обработчик журналов и снимок существуют именно для
@@ -139,9 +182,10 @@ Go и Python: `KEY=value` по строке, `#` начинает строку-�
   слушателя состояния на маршруте Last Heard превращается в пустой массив, а не
   в ошибку, — таблица просто остаётся пустой.
 * **Hoseline** — `/api/hoseline` (WebSocket) и `/api/hoseline/groups`.
-* **Эксплуатационные точки** — `/health` (проверяет читаемость `index.html`),
-  `/metrics` (один счётчик в формате Prometheus), `/runtime.json` (сообщает
-  странице порт админки, чтобы номер порта не попадал в бандл).
+* **Эксплуатационные точки** — `/health` (проверяет читаемость `index.html`) и
+  `/runtime.json` (сообщает странице порт админки, чтобы номер порта не попадал
+  в бандл). `/metrics` он не отдаёт и не проксирует (`404`): метрики — функция
+  слушателя состояния (`METRICS_ENABLE`).
 * **Перенаправления классических URL** — `operatorRedirect` сохраняет старые
   закладки. Публичные страницы сворачиваются в приложение (`/index.php`,
   `/mmdvmhost/lh.php`, `/mmdvmhost/localtx.php`,
@@ -259,7 +303,7 @@ shellinabox, причём порт читается из `SHELLINABOX_DEFAULTS`.
       +-- /api/last_heard.php |         |      |     bm/*, calibration,    |
       |      (прокси, форма   |         |      |     backup/classic,       |
       |       JSON проверена) |         |      |     livelog, log, power,  |
-      +-- /health /metrics    |         |      |     update, system        |
+      +-- /health             |         |      |     update, system        |
       +-- /runtime.json       |         |      |                           |
       +-- /admin/*.php -- 302 ----------|------+-- /manage/#<фрагмент>     |
                                |        |      |                           |
@@ -271,9 +315,10 @@ shellinabox, причём порт читается из `SHELLINABOX_DEFAULTS`.
                    +-------------------------------------+                |
                    | GET /api/dashboard  /api/status     |                |
                    | GET /api/last_heard.php  GET /      |                |
+                   | GET /metrics (METRICS_ENABLE=1)     |                |
                    +-------------------------------------+                |
                               |                   ^                       |
-                      сборщик 5 с        один обработчик журналов         |
+                   снимки с кешем        один обработчик журналов         |
                               |                   |                       |
           +-------------------+-------------------+----------------+       |
           |                   |                   |                |       |
@@ -322,7 +367,7 @@ root-помощника, вызываемого как `/usr/bin/sudo -n <пом
 | Помощник (в `$DASHBOARD_LIB_DIR`) | Глаголы, разрешённые в sudoers | Назначение |
 | --- | --- | --- |
 | `gospot-configure` | `read`, `apply`, `full-read`/`full-write` ровно для `dmrgateway`, `gospot-remote`, `wpaconfig`, `cron`, `rssidat`, `keys-read`, `keys-write`, `backup`, `restore`, `css-write`, `css-reset`, `factory-reset`, `wifi-read`, `wifi-write`, `wifi-scan`, `wifi-action up`/`down`/`reset` | страница Configuration, Expert Full Edit, ключи API, CSS Tool, резервные копии, заводской сброс, Wi-Fi |
-| `gospot-config` | `read`, `apply`, `rollback`, `services-read`, `services-apply`, `protocols-read`, `protocols-apply`, `bm-peer` | первичные настройки станции и сети, службы и протоколы DMR |
+| `gospot-config` | `read`, `apply`, `rollback`, `services-read`, `services-apply`, `protocols-read`, `protocols-apply` | первичные настройки станции и сети, службы и протоколы DMR |
 | `gospot-power` | `reboot`, `shutdown` | страница Power |
 | `gospot-native-update` | `start` | страница Update |
 | `gospot-modem` | `list`, `flash *` | Expert > FW |
@@ -661,9 +706,27 @@ ID пользователя.
 классический бинарник `RemoteCommand`, — поэтому таким операциям root-помощник
 не нужен вообще. Самообслуживание BrandMeister (статические группы, сброс
 динамических, завершение QSO, просмотр peer и профиля) идёт в HTTP API
-BrandMeister с ключом из `BM_API_KEY_FILE`; функция `bmNumber` в
+BrandMeister по адресу `BM_API_URL` (обязательно `https` и с завершающим `/`)
+с ключом из `BM_API_KEY_FILE`; функция `bmNumber` в
 `panel/brandmeister.go` допускает, что API присылает числа и как JSON-числа, и
 как строки.
+
+У страницы BrandMeister (`#brandmeister`, `panel/brandmeister.go`) такой API:
+
+| Маршрут | Что делает |
+|---|---|
+| `GET /manage/api/bm/peer` | CSRF-токен, `revision` конфигурации, `hasKey` и пир: ID, симплекс, текущий мастер, элемент Configuration, в котором он хранится (`dmrMasterHost1` в режиме шлюза, иначе `dmrMasterHost`), и мастера BrandMeister из `DMR_Hosts.txt` в виде значений этого элемента. Строится из `gospot-configure read` по правилам самого раздела DMR (`newDMRView`), поэтому совпадает со страницей Configuration. |
+| `GET /manage/api/bm/talkgroup` | `TGList_BM.txt` парами `[id, название]`. |
+| `GET /manage/api/bm/profile` | `device/<id>/profile` без ключа: статические и динамические подписки. |
+| `POST /manage/api/bm/key` | `{key}`: ключ v2 записывается в `BM_API_KEY_FILE` через `keys-read` + `keys-write` (меняется только `[key] apikey`); `204`, ключ не возвращается. |
+| `POST /manage/api/bm/subscription` | `{peer, slot, group, action: add|delete}`: один `POST device/<id>/talkgroup/` или `DELETE device/<id>/talkgroup/<слот>/<группа>` с `Authorization: Bearer <ключ>`; `409` при сменившемся ID пира или недоступном слоте (0 у симплекса, 1/2 у дуплекса), `422` без ключа, `502` со статусом BrandMeister. |
+
+Мастер сохраняется через Apply страницы Configuration (`POST
+/manage/api/configure` только с этим элементом), поэтому своей root-команды у
+страницы BrandMeister нет. Ключ BrandMeister один — `BM_API_KEY_FILE`; им
+пользуются BrandMeister Manager админки и эта страница, и отправляется он
+только при изменениях. Прежний второй файл ключа в `DASHBOARD_BM_STATE_DIR` и
+команда `gospot-config bm-peer` удалены.
 
 `panel/tgif.go` — нативный перенос классических панелей TGIF. Задействованы
 две разные службы TGIF, и настройки их разделяют:

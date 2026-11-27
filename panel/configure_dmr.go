@@ -323,9 +323,12 @@ func dmrESSIDCell(c *cfgContext, name, cur string) cfgCell {
 	return td(append(ctl, selectBox(name, cur, dmrESSIDOptions(cur)))...)
 }
 
+// dmrBMLinks is the classic row plus the GoSpot BrandMeister page (peer,
+// master and talkgroup subscriptions), opened in the same tab.
 func dmrBMLinks(id string) cfgCell {
 	href := "https://brandmeister.network/#/device/" + id
-	return cfgCell{Controls: []cfgControl{dmrLink("Device Information", href), static(" | "), dmrLink("Edit Device (BrandMeister Selfcare)", href)}}
+	return cfgCell{Controls: []cfgControl{dmrLink("Device Information", href), static(" | "), dmrLink("Edit Device (BrandMeister Selfcare)", href),
+		static(" | "), {Kind: "link", Text: "BrandMeister Page", Attrs: map[string]string{"href": "/manage/#brandmeister", "style": "color: #000;"}}}}
 }
 
 const dmrCustomPasswordTip = "Override the Password for your DMR Host with your own custom password, make sure you already configured this with your chosen DMR Host too. Empty the field to use the default."

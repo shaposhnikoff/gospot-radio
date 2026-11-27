@@ -39,6 +39,9 @@ gospot-wizard   /usr/lib/gospot/panel -admin-listen :8788 \
 `/api/dashboard`, `/api/status` и `/api/last_heard.php` на панель `:8787`;
 он принимает **только GET и HEAD**, поэтому через открытый порт изменить
 что-либо на узле невозможно.
+При `METRICS_ENABLE=1` порт панели отдаёт ещё и метрики Prometheus по
+`/metrics` ([раздел 15](#15-метрики-prometheus-и-grafana)); порт оператора —
+никогда.
 
 ### Вход в админку
 
@@ -391,13 +394,14 @@ StarNet видны и на публичной странице.
 | Update | `/manage/#update` |
 | Backup/Restore | `/manage/#backup` |
 | Calibration | `/manage/#calibration` |
+| BrandMeister | `/manage/#brandmeister` |
 | Profiles | `/manage/#profiles` |
 | Wi-Fi | `/manage/#wifi` (и `/manage/#wifi-conf`) |
 | Сведения о системе | `/manage/#system` |
 
 Меню самого админ-дашборда короткое (`Live Logs`, `Power`, `Update`,
-`Configuration`, `Profiles`). Expert, Backup/Restore, Calibration и Factory
-Reset открываются из меню страницы **Configuration**, где стоит
+`Configuration`, `BrandMeister`, `Profiles`). Expert, Backup/Restore, Calibration и
+Factory Reset открываются из меню страницы **Configuration**, где стоит
 `Dashboard | Admin | Expert | Calibrate | Power | Update | Backup/Restore |
 Profiles | Factory Reset | Kiosk`. У страницы Wi-Fi пункта меню нет вообще: на неё
 ведёт ссылка `Wireless status and configuration` в разделе *Wireless
@@ -914,7 +918,8 @@ NetworkManager. Используйте страницу Wi-Fi.
 `A–Z a–z 0–9 . _ ~ -` — короткий ключ v1 читается как «ключа нет».
 
 Чтобы **читать** свои подписки BrandMeister, ключ не нужен вовсе; он нужен
-только для добавления и удаления.
+только для добавления и удаления. Страница BrandMeister (§6.2) сохраняет
+тот же файл тем же помощником и никогда не показывает ключ обратно.
 
 У этой страницы нет проверки устаревшей формы: если открыть её в двух
 вкладках, победит та, которую сохранили последней. Кроме того, каждый файл
@@ -1061,7 +1066,76 @@ Pi-Star.
 хотспоте плата всегда использует слот 0, что бы ни было выбрано
 переключателями.
 
-### 6.2 TGIF
+### 6.2 Страница BrandMeister (`#brandmeister`)
+
+`/manage/#brandmeister`; открывается пунктом `BrandMeister` меню
+админ-дашборда и ссылкой `BrandMeister Page` в строке *BrandMeister
+Network* раздела Configuration → DMR Configuration. Страница управляет
+собственным пиром хотспота в BrandMeister. Каждая команда — один запрос
+со страницы, поэтому обновление страницы ничего не повторяет; после каждой
+команды пир и профиль перечитываются. Ошибки показываются красной строкой с
+причиной от платы или BrandMeister; строка об успехе появляется только
+после подтверждения изменения платой.
+
+**`BrandMeister Peer`**
+
+| Строка | Значение |
+|---|---|
+| `Peer ID` | ID, который видит BrandMeister: в режиме шлюза — DMRGateway `[DMR Network 1] Id` (иначе MMDVMHost `[General] Id`), при прямом мастере — MMDVMHost `[DMR] Id` (иначе `[General] Id`); тот же ID, что в ссылках BrandMeister на странице Configuration. |
+| `Mode` | `Simplex (slot 0)`, если в MMDVMHost `[DMR Network] Slot1=0`, иначе `Duplex (TS1 / TS2)`. |
+| `Master` | Текущий мастер из `DMR_Hosts.txt`, например `BM 2341 United Kingdom`; `(not a BrandMeister master)`, если это не мастер BrandMeister. |
+| `API Key` | `set` или `not set`, поле пароля и кнопка `Save Key`. |
+
+**Ключ.** На плате один ключ API BrandMeister: `BM_API_KEY_FILE`
+(`/etc/bmapi.key`), тот же файл, что правит Expert → API Keys. Страница
+сохраняет его тем же root-помощником (`gospot-configure keys-write`):
+меняется только `[key] apikey`, остальные значения файла и файлы ключей
+DAPNET и TGIF не трогаются, файл остаётся `0600` `gospot-wizard`. Нужен
+ключ v2 (не короче 200 символов из `A–Z a–z 0–9 . _ ~ -`). Браузеру ключ не
+возвращается — страница знает только `set` / `not set`, — и в журналы не
+пишется. На `BM_API_URL` он уходит заголовком `Authorization: Bearer …`
+только при изменении подписок; профиль читается без ключа. (До 0.3.x API
+страницы хранил второй файл ключа в `DASHBOARD_BM_STATE_DIR`; этот файл
+больше не читается и не пишется.)
+
+**`BrandMeister Master`** — `Find master` сужает список мастеров
+BrandMeister из `DMR_Hosts.txt` по ID, стране или адресу (`2341`,
+`united kingdom`, `2341.master`); в `Master` — совпадения, текущий отмечен
+`(current)`. `Save Master` спрашивает подтверждение и отправляет в Apply
+страницы Configuration (`POST /manage/api/configure`) **только** этот
+мастер: `dmrMasterHost1` — DMRGateway `[DMR Network 1]` `Address`, `Port`,
+`Name` (и `Password`, только если его нет), — когда MMDVMHost работает
+через DMRGateway, иначе `dmrMasterHost` (прямой мастер MMDVMHost). Другие
+настройки не меняются; как и при любом Apply, радиослужбы перезапускаются,
+а страница, открытая до другого изменения, отклоняется как устаревшая.
+Список берётся из `DMR_Hosts.txt`, который загрузчик хост-файлов собирает из
+API BrandMeister (`/v2/master`); сама плата это API не вызывает.
+
+**`Static Talkgroups`** — слот, группа и название (из `TGList_BM.txt`)
+каждой статической подписки, у каждой кнопка `Remove`. **`Dynamic
+Talkgroups`** — то же, только для чтения. Обе таблицы читаются из
+публичного профиля устройства (`<BM_API_URL>device/<id>/profile`); при
+мастере не BrandMeister они не показываются.
+
+**`Add Static Talkgroup`** — `Find TG or name` сужает `TGList_BM.txt` по
+номеру или словам названия (`2341`, `uk call`) и выбирает первое совпадение
+в `Talkgroup`; `Slot` предлагает `0 (simplex)` для симплексного пира и
+`TS1` / `TS2` для дуплексного. `Add Static` создаёт подписку в сети
+BrandMeister — локальные правила `TGRewrite` не меняются.
+
+Что может сказать красная строка:
+
+| Сообщение | Причина |
+|---|---|
+| `Save a BrandMeister API key first.` | В `BM_API_KEY_FILE` нет пригодного ключа; ничего не отправлено. |
+| `BrandMeister API refused the API key (HTTP 401).` (или 403) | Неверный, просроченный или отозванный ключ. |
+| `BrandMeister API: HTTP <n>.` | BrandMeister ответил этой ошибкой, например 503. |
+| `BrandMeister API is unreachable.` | `BM_API_URL` не отвечает. |
+| `This slot is not available for this peer.` | Слот 1/2 у симплексного пира или 0 у дуплексного. |
+| `The peer ID has changed; reload the page.` | Конфигурация изменилась после загрузки страницы. |
+| `The DMR master is not a BrandMeister master; choose one first.` | Для подписок нужен мастер BrandMeister. |
+
+### 6.3 TGIF
 
 Два разных менеджера, и вы всегда видите только один из них.
 
@@ -1097,7 +1171,7 @@ Pi-Star.
 отвечает `TGIF API: OK` либо `TGIF API: No Response`. На симплексном
 хотспоте выбранный слот игнорируется.
 
-### 6.3 YSF, P25, NXDN и M17
+### 6.4 YSF, P25, NXDN и M17
 
 По менеджеру на каждый включённый режим, с заголовком `YSF Link Manager`,
 `P25 Link Manager`, `NXDN Link Manager` или `M17 Link Manager`. У каждого
@@ -1121,7 +1195,7 @@ Pi-Star.
 В списке отображается *стартовый* хост из конфигурации шлюза, а не текущее
 соединение. Текущее соединение — в левой колонке дашборда.
 
-### 6.4 D-Star
+### 6.5 D-Star
 
 **`D-Star Link Manager`** показывается с контроллером D-StarRepeater либо с
 MMDVMHost и включённой сетью D-Star. Поля: `Radio Module` (записи
@@ -1664,3 +1738,137 @@ YSF — настраивается в этом файле по режимам. �
 **Expert → Full Edit → GoSpot-Remote**.
 
 ---
+
+## 15. Метрики (Prometheus и Grafana)
+
+GoSpot умеет отдавать своё состояние в [Prometheus](https://prometheus.io/):
+здоровье узла, ячейки Modes и Network Status, монитор сетевого статуса, число
+и длительность вызовов, радиоюниты. **По умолчанию выключено**: при
+`METRICS_ENABLE=0` эндпоинта `/metrics` нет вообще (`404`) и ничего не
+собирается.
+
+### 15.1 Как включить
+
+```sh
+sudo sed -i 's/^METRICS_ENABLE=.*/METRICS_ENABLE=1/' /etc/gospot/gospot.conf
+sudo systemctl restart gospot-panel
+curl -s http://127.0.0.1:8787/metrics | head
+```
+
+`METRICS_LISTEN` задаёт, где отдаётся `/metrics`:
+
+* `panel` (по умолчанию) — на самой панели состояния,
+  `http://<плата>:PANEL_PORT/metrics` (8787). `gospot-panel` слушает все
+  интерфейсы (`-listen :8787`).
+* `[IP]:порт`, например `127.0.0.1:9101` или `:9101`, — отдельный слушатель в
+  `gospot-panel`, который отдаёт только `/metrics`; порт панели тогда отвечает
+  `404`. Порт должен отличаться от `PANEL_PORT`, `MANAGEMENT_PORT` и
+  `OPERATOR_PORT`; иначе `gospot-panel` не запустится и назовёт ключ в
+  журнале.
+
+Порт оператора (8789) `/metrics` не отдаёт и не проксирует никогда. Пароля у
+эндпоинта нет: он только читает и не содержит секретов — ни паролей, ни
+ключей, ни адресов, ни услышанных позывных; в метках — имена режимов,
+источников и юнитов, версия GoSpot, имя узла и контроллер. Опрашивайте его из
+доверенной сети или привяжите к `127.0.0.1` и ходите через SSH-туннель.
+
+Опрос почти ничего не стоит: документ пересобирается не чаще раза в секунду,
+часть дашборда — тот же снимок (500 мс), что отдаёт `/api/dashboard`, а опрос
+узла и единственный `systemctl show` для всех радиоюнитов выполняются не чаще
+раза в 5 секунд. Вызовы считает обработчик журналов, когда приходит запись о
+конце вызова, — по одному разу на вызов, а не при опросе.
+
+### 15.2 Метрики
+
+| Метрика | Тип | Метки | Значение |
+| --- | --- | --- | --- |
+| `gospot_info` | gauge | `version`, `hostname`, `controller` | Всегда 1; сведения — в метках |
+| `gospot_heard_ready` | gauge | | 1, когда журналы радио (`RADIO_LOG_SOURCE`) читаются |
+| `gospot_cpu_temperature_celsius` | gauge | | Температура процессора (`thermal_zone0`) |
+| `gospot_load1`, `gospot_load5`, `gospot_load15` | gauge | | Средняя загрузка |
+| `gospot_memory_total_bytes`, `gospot_memory_available_bytes` | gauge | | Память (`MemAvailable`) |
+| `gospot_root_disk_total_bytes`, `gospot_root_disk_available_bytes` | gauge | | Корневая ФС, место, доступное пользователям |
+| `gospot_uptime_seconds` | gauge | | Время с загрузки |
+| `gospot_mode_enabled` | gauge | `mode` | 1, если режим включён в MMDVMHost (ячейка Modes не серая) |
+| `gospot_network_state` | gauge | `mode` | Ячейка Network Status: 0 выкл. (серая), 1 норма (зелёная), 2 жёлтая (не удался вход на мастер DMR), 3 красная (шлюз не запущен) — правила раздела 2.4 |
+| `gospot_monitor_active` | gauge | | 1, когда монитор сетевого статуса работает и его состояние свежее |
+| `gospot_monitor_down` | gauge | `mode` | 1, когда монитор считает режим упавшим |
+| `gospot_monitor_restarts` | gauge | `mode` | Перезапуски монитором за `MONITOR_RESTART_WINDOW`; уменьшается, когда перезапуски выходят из окна, поэтому это не счётчик |
+| `gospot_calls_total` | counter | `mode`, `source` | Завершённые вызовы с запуска `gospot-panel`; `source` — `RF` или `Net` |
+| `gospot_call_duration_seconds` | histogram | `mode`, `source` | Длительность завершённых вызовов, у которых она есть (корзины от 1 до 300 с) |
+| `gospot_call_last_ber_percent` | gauge | `mode`, `source` | BER последнего завершённого вызова |
+| `gospot_call_last_loss_percent` | gauge | `mode` | Потери пакетов последнего сетевого вызова |
+| `gospot_call_last_rssi_dbm` | gauge | `mode` | RSSI последнего вызова по RF |
+| `gospot_call_last_timestamp_seconds` | gauge | `mode`, `source` | Начало последнего завершённого вызова (Unix-время) |
+| `gospot_unit_active` | gauge | `unit` | 1, если радиоюнит активен; установленные юниты из списков `WATCHDOG_*_PROCESSES` |
+| `gospot_unit_restarts_total` | counter | `unit` | `NRestarts` systemd: автоматические перезапуски юнита; сбрасывается при ручном запуске юнита |
+
+Режимы: `D-Star`, `DMR`, `YSF`, `P25`, `NXDN`, `M17`, `FM` и `POCSAG`; у
+`gospot_network_state` есть и ячейки кросс-режимов (`DMR2YSF`, `YSF2DMR` и
+другие). С контроллером DStarRepeater рядов по режимам нет — как нет и
+панелей Modes и Network Status. Метрики последнего вызова берутся из тех же
+строк, что Gateway Activity. Вызовы, закончившиеся до запуска `gospot-panel`,
+не считаются, так что перезапуск обнуляет счётчики, а Prometheus учитывает
+сброс в `rate()` и `increase()`.
+
+### 15.3 Prometheus
+
+```yaml
+scrape_configs:
+  - job_name: gospot
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['192.168.1.50:8787']   # плата, PANEL_PORT или METRICS_LISTEN
+        labels:
+          board: gospot
+```
+
+Несколько запросов:
+
+```promql
+# Режимы, у которых Network Status сейчас жёлтый или красный
+gospot_network_state >= 2
+
+# Режимы, которые монитор считает упавшими
+gospot_monitor_down == 1
+
+# Перезапуски радиоюнитов systemd за последний час
+increase(gospot_unit_restarts_total[1h]) > 0
+
+# Наибольшее число перезапусков монитором по режимам за последний час
+max_over_time(gospot_monitor_restarts[1h])
+
+# Вызовы по режимам за последний час
+sum by (mode) (increase(gospot_calls_total[1h]))
+
+# Медианная длительность вызова по режимам за последний час
+histogram_quantile(0.5, sum by (le, mode) (rate(gospot_call_duration_seconds_bucket[1h])))
+
+# Горячий процессор, почти полный корневой диск
+gospot_cpu_temperature_celsius > 70
+gospot_root_disk_available_bytes / gospot_root_disk_total_bytes < 0.1
+```
+
+Правило оповещения для режима, который остаётся красным:
+
+```yaml
+groups:
+  - name: gospot
+    rules:
+      - alert: GoSpotNetworkDown
+        expr: gospot_network_state == 3
+        for: 5m
+        annotations:
+          summary: '{{ $labels.mode }} network is red on {{ $labels.instance }}'
+```
+
+### 15.4 Grafana
+
+[`docs/grafana/gospot.json`](grafana/gospot.json) — небольшая панель:
+температура, загрузка, память, диск, время работы и версия; Network Status
+как шкала состояний (серый, зелёный, жёлтый, красный); вызовы за 5 минут по
+режимам и источникам; медиана и 90-й процентиль длительности вызова;
+последние BER, RSSI и потери пакетов; перезапуски монитором и systemd;
+радиоюниты как шкала состояний. В Grafana: **Dashboards → New → Import**,
+загрузите файл и выберите источник данных Prometheus. Переключатель
+**Board** вверху выбирает одну или несколько плат по метке `instance`.

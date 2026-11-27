@@ -58,3 +58,25 @@ func TestSettingsRejectUnsafeValues(t *testing.T) {
 		t.Fatal("a rejected settings file must not change the active paths")
 	}
 }
+
+func TestBMAPIURLSetting(t *testing.T) {
+	if bmAPIURL != "https://api.brandmeister.network/v2/" || newBMManager(nil).base != bmAPIURL {
+		t.Fatalf("BM_API_URL default: %q", bmAPIURL)
+	}
+	for _, bad := range []string{"http://api.brandmeister.network/v2/", "https://api.brandmeister.network/v2", "https://user@api.brandmeister.network/v2/",
+		"https://api.brandmeister.network/v2/?x=1", "", "api.brandmeister.network/v2/"} {
+		s, _ := readSettings(shippedSettings)
+		s["BM_API_URL"] = bad
+		if err := applySettings(s); err == nil || !strings.Contains(err.Error(), "BM_API_URL") {
+			t.Errorf("%q accepted: %v", bad, err)
+		}
+	}
+	s, _ := readSettings(shippedSettings)
+	s["BM_API_URL"] = "https://127.0.0.1:8604/v2/"
+	if err := applySettings(s); err != nil || bmAPIURL != "https://127.0.0.1:8604/v2/" {
+		t.Fatalf("stand URL: %v %q", err, bmAPIURL)
+	}
+	if err := loadSettings(shippedSettings); err != nil {
+		t.Fatal(err)
+	}
+}

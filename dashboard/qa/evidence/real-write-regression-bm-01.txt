@@ -1,0 +1,22 @@
+Stand regression on branch bm-01 (BM-01), 2026-11-27T23:31:04Z: qa/real-write/run.sh with each scenario
+
+$ qa/real-write/run.sh --tgif (attempt 1: chromedriver did not start, stand infrastructure; rerun below)
+FAIL: chromedriver did not start
+exit 1
+
+$ qa/real-write/run.sh --tgif
+PASS Chromium TGIF: admin page paints the classic table with placeholders, then the fake API's static TG91(1) TG235(2) and dynamic TG9990(2); Set Static add/remove and Set Dynamic remove send exactly one POST/DELETE/POST with the classic JSON and Bearer token, the table reloads; TG 0 refused without a request; without a token the legacy manager sends one GET sessions/update/<id>/1/91 (simplex TS2) without Authorization; token absent from page, network bodies and wizard log; radio files and services untouched
+exit 0
+
+$ qa/real-write/run.sh --configure
+PASS Chromium Configuration: sections Gateway Hardware Information, Control Software, MMDVMHost Configuration, General Configuration, DMR Configuration, Firewall Configuration, Remote Access Password; untouched Apply writes and restarts nothing; Colour Code 1 -> 7 changes exactly that line and restarts DMRGateway then MMDVMHost, the page reloads and shows 7; invalid value 422 and stale page 409 write nothing; Remote Access Password mismatch refused, then written 0600 without radio restarts
+exit 0
+
+$ qa/real-write/run.sh --hoseline
+PASS Chromium Hoseline: table under Local RF Activity lists HOSELINE_TALKGROUPS (TG91 default); Play opens one relay for TG2504 (spotter saw the page token, Origin and the spotter subprotocol, then [1,[2504]]); 480-byte μ-law frames and start/end events arrive, the status links caller 2340001; Stop closes the upstream; with 3 listeners open Play shows the limit error without a new relay; without AudioWorklet (plain HTTP) audio plays through scheduled buffer sources; with TGList_BM.txt the BrandMeister talkgroups follow the favourites, a name search selects TG25501 and Play subscribes to it; no CSP errors; radio files and services untouched
+exit 0
+
+$ qa/real-write/run.sh --expert
+PASS Chromium Expert: Quick Edit ColorCode 1 -> 5 with exact file comparison and one MMDVMHost restart, reopen shows 5, unchanged form writes nothing, stale form 409 keeps the newer file, missing CSRF 403; Full Edit DMRGateway writes the whole text, keeps mmdvm:mmdvm 600 and restarts MMDVMHost then DMRGateway; System Cron refuses a blocked pattern without writing; API Keys saves a 1 KB BrandMeister JWT 0600 without restarts
+exit 0
+

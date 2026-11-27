@@ -1,7 +1,6 @@
 gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-config read, @DASHBOARD_LIB_DIR@/gospot-config apply, @DASHBOARD_LIB_DIR@/gospot-config rollback
 gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-config services-read, @DASHBOARD_LIB_DIR@/gospot-config services-apply
 gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-config protocols-read, @DASHBOARD_LIB_DIR@/gospot-config protocols-apply
-gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-config bm-peer
 gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-power reboot, @DASHBOARD_LIB_DIR@/gospot-power shutdown
 gospot-wizard ALL=(root) NOPASSWD: @DASHBOARD_LIB_DIR@/gospot-native-update start
 gospot-wizard ALL=(root) NOPASSWD: NOLOG_INPUT: NOLOG_OUTPUT: @DASHBOARD_LIB_DIR@/gospot-configure read, @DASHBOARD_LIB_DIR@/gospot-configure apply

@@ -95,8 +95,11 @@ units whose `ExecStart` lines differ:
 ### 3.1 The status listener (`:8787`)
 
 This is the only part that talks to the radio stack's data. It starts one
-long-running log follower and one 5-second collector goroutine, stores an
-immutable `*Status` snapshot in an `atomic.Pointer`, and serves it:
+long-running log follower (`journalctl -f` or the daily log files, by
+`RADIO_LOG_SOURCE`) and builds every answer from it, the process table and the
+radio INI files, on request and cached: `/api/dashboard` and `/metrics` share
+one snapshot rebuilt at most every 500 ms, `/api/status` one rebuilt at most
+every second. It serves:
 
 * `GET /api/dashboard` — the full dashboard document (`panel/dashboard.go`):
   host and callsign, controller, modes and networks, RX/TX, firmware, per-mode
@@ -105,10 +108,48 @@ immutable `*Status` snapshot in an `atomic.Pointer`, and serves it:
   endpoint every page polls.
 * `GET /api/last_heard.php` — the classic public JSON API, kept at its original
   path for compatibility (`panel/legacy_heard.go`).
-* `GET /api/status` and `GET /` — the raw snapshot as JSON and a minimal
-  embedded status page (`panel/status.html` via `panel/ui.go`), used for
-  first-stage rollout checks. `503` with `Retry-After: 5` before the first
-  snapshot exists is normal.
+* `GET /api/status` and `GET /` — the node status as JSON (read by the
+  operator console's overview, `#console` → `#overview`, and the staging
+  tools) and a minimal embedded status page (`panel/status.html` via
+  `panel/ui.go`). Built from the same inputs as `/api/dashboard`
+  (`panel/status.go`): `Modem` is down when no MMDVMHost process runs,
+  otherwise the last modem event the log follower saw (protocol banner, no
+  reply, closing); `Master` is down when DMRGateway does not run, otherwise
+  the last DMR master login (the state that turns the DMR Network cell
+  amber), each with the time of its log record. Until the first such record
+  the state is `unknown`. Earlier versions asked journald directly and were
+  wrong with `RADIO_LOG_SOURCE=files`.
+* `GET /metrics` — only with `METRICS_ENABLE=1` and `METRICS_LISTEN=panel`
+  (the default listener); see below. Otherwise `404`.
+
+#### Metrics (`panel/metrics.go`)
+
+With `METRICS_ENABLE=0`, the shipped default, no collector exists: no
+handler, nothing hooked into the log follower. `METRICS_ENABLE=1` creates one
+collector before the follower starts and serves the Prometheus text format
+(0.0.4, standard library only, no client library) on this listener, or with
+`METRICS_LISTEN=[IP]:port` on a second listener in the same process that
+serves nothing but `/metrics`. One scrape renders from:
+
+* the shared 500 ms dashboard snapshot — `gospot_info`, `gospot_heard_ready`,
+  `gospot_mode_enabled` and `gospot_network_state` (the Modes and Network
+  Status cells, 0 grey, 1 green, 2 amber, 3 red) and the last BER, loss and
+  RSSI per mode from the Last Heard rows;
+* the network status monitor's state file (`MONITOR_STATE_FILE`, written by
+  `gospot-wizard`) — `gospot_monitor_active`, `gospot_monitor_down`,
+  `gospot_monitor_restarts` (restarts within `MONITOR_RESTART_WINDOW`, so a
+  gauge);
+* `/proc`, `/sys` and one `statfs` (`readHost` in `panel/sysinfo.go`) and one
+  `systemctl show --property=Id,LoadState,ActiveState,NRestarts` for all units
+  of the `WATCHDOG_*_PROCESSES` lists — at most every 5 seconds;
+* call counters kept by the collector: the heard history calls it once when a
+  call's end record arrives (`heardHistory.finish`), so scrapes never count;
+  calls that ended before the collector started (the log tail read at start)
+  and rows already finished (records read twice) are not counted.
+
+The rendered document is reused for one second, so any number of scrapers
+cost one build. Labels hold only mode, source, unit names, the version, the
+host name and the controller — no callsigns, addresses or credentials.
 
 Nothing here writes anything, and no page ever forks a `grep`, `tail` or
 `journalctl` of its own: the follower and the snapshot exist precisely so that
@@ -135,9 +176,10 @@ tiny and read-only:
   status listener on the heard route degrades to an empty array instead of an
   error, so the table simply shows nothing.
 * **Hoseline** — `/api/hoseline` (WebSocket) and `/api/hoseline/groups`.
-* **Operational endpoints** — `/health` (checks `index.html` is readable),
-  `/metrics` (one Prometheus counter), `/runtime.json` (tells the page the
-  management port, so no port number is baked into the bundle).
+* **Operational endpoints** — `/health` (checks `index.html` is readable) and
+  `/runtime.json` (tells the page the management port, so no port number is
+  baked into the bundle). It neither serves nor proxies `/metrics` (`404`);
+  metrics are a status panel feature (`METRICS_ENABLE`).
 * **Classic URL redirects** — `operatorRedirect` keeps old bookmarks working.
   Public pages collapse onto the app (`/index.php`, `/mmdvmhost/lh.php`,
   `/mmdvmhost/localtx.php`, `/mmdvmhost/repeaterinfo.php` → `/`; `/kiosk/` →
@@ -251,7 +293,7 @@ same single-`Origin` check.
       +-- /api/last_heard.php |         |      |     bm/*, calibration,    |
       |      (proxy, JSON     |         |      |     backup/classic,       |
       |       shape-checked)  |         |      |     livelog, log, power,  |
-      +-- /health /metrics    |         |      |     update, system        |
+      +-- /health             |         |      |     update, system        |
       +-- /runtime.json       |         |      |                           |
       +-- /admin/*.php -- 302 ----------|------+-- /manage/#<fragment>     |
                                |        |      |                           |
@@ -262,9 +304,10 @@ same single-`Origin` check.
                    +-------------------------------------+                |
                    | GET /api/dashboard  /api/status     |                |
                    | GET /api/last_heard.php  GET /       |                |
+                   | GET /metrics (METRICS_ENABLE=1)     |                |
                    +-------------------------------------+                |
                               |                   ^                       |
-                     5 s collector          one log follower              |
+                     cached snapshots       one log follower              |
                               |                   |                       |
           +-------------------+-------------------+----------------+       |
           |                   |                   |                |       |
@@ -312,7 +355,7 @@ alone:
 | Helper (in `$DASHBOARD_LIB_DIR`) | Verbs permitted by sudoers | Purpose |
 | --- | --- | --- |
 | `gospot-configure` | `read`, `apply`, `full-read`/`full-write` for exactly `dmrgateway`, `gospot-remote`, `wpaconfig`, `cron`, `rssidat`, `keys-read`, `keys-write`, `backup`, `restore`, `css-write`, `css-reset`, `factory-reset`, `wifi-read`, `wifi-write`, `wifi-scan`, `wifi-action up`/`down`/`reset` | the Configuration page, Expert Full Edit, API keys, CSS Tool, backup/restore, factory reset, Wi-Fi |
-| `gospot-config` | `read`, `apply`, `rollback`, `services-read`, `services-apply`, `protocols-read`, `protocols-apply`, `bm-peer` | the first-stage station/network settings, DMR services and protocols |
+| `gospot-config` | `read`, `apply`, `rollback`, `services-read`, `services-apply`, `protocols-read`, `protocols-apply` | the first-stage station/network settings, DMR services and protocols |
 | `gospot-power` | `reboot`, `shutdown` | the Power page |
 | `gospot-native-update` | `start` | the Update page |
 | `gospot-modem` | `list`, `flash *` | Expert > FW |
@@ -635,9 +678,27 @@ managers. Gateway-side link control (YSF, P25, NXDN, M17, DMR+) is driven over
 each gateway's **UDP remote-command port** — what the classic `RemoteCommand`
 binary does — so those operations need no root helper at all. BrandMeister
 self-care (static talkgroups, dynamic group reset, QSO drop, peer and profile
-views) goes to the BrandMeister HTTP API with the key from `BM_API_KEY_FILE`;
+views) goes to the BrandMeister HTTP API at `BM_API_URL` (must be `https` and
+end with `/`) with the key from `BM_API_KEY_FILE`;
 `panel/brandmeister.go`'s `bmNumber` tolerates the API sending numbers either
 as JSON numbers or as strings.
+
+The BrandMeister page (`#brandmeister`, `panel/brandmeister.go`) has this API:
+
+| Route | What it does |
+|---|---|
+| `GET /manage/api/bm/peer` | CSRF token, Configuration `revision`, `hasKey`, and the peer: ID, simplex, current master, the Configuration control that holds it (`dmrMasterHost1` in gateway mode, else `dmrMasterHost`) and the BrandMeister masters of `DMR_Hosts.txt` as that control's option values. Built from `gospot-configure read` with the DMR section's own rules (`newDMRView`), so it matches the Configuration page. |
+| `GET /manage/api/bm/talkgroup` | `TGList_BM.txt` as `[id, name]` pairs. |
+| `GET /manage/api/bm/profile` | `device/<id>/profile` without a key: static and dynamic subscriptions. |
+| `POST /manage/api/bm/key` | `{key}`: a v2 key is written to `BM_API_KEY_FILE` through `keys-read` + `keys-write` (only `[key] apikey` changes); `204`, the key is never returned. |
+| `POST /manage/api/bm/subscription` | `{peer, slot, group, action: add|delete}`: one `POST device/<id>/talkgroup/` or `DELETE device/<id>/talkgroup/<slot>/<group>` with `Authorization: Bearer <key>`; `409` for a changed peer ID or a slot the peer cannot use (0 simplex, 1/2 duplex), `422` without a key, `502` with BrandMeister's status. |
+
+The master is saved through the Configuration apply path (`POST
+/manage/api/configure` with only that control), so the BrandMeister page
+needs no root command of its own. There is one BrandMeister key:
+`BM_API_KEY_FILE`, used by the admin BrandMeister Manager and this page; it is
+sent only on changes. The earlier second key file under
+`DASHBOARD_BM_STATE_DIR` and the `gospot-config bm-peer` command are gone.
 
 `panel/tgif.go` is the native port of the classic TGIF panels. Two different
 TGIF services are involved, and the settings keep them apart:

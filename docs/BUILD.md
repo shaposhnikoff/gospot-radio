@@ -52,12 +52,12 @@ npm ci
 ```sh
 cd dashboard
 scripts/build-deb                       # no arguments, no options
-DEB_VERSION=0.6.1+local.1 scripts/build-deb
+DEB_VERSION=0.7.0+local.1 scripts/build-deb
 ```
 
 The script takes **no arguments**; the only input is `DEB_VERSION`. Without
 it, the version is the `Version:` line of `debian/control`
-(currently `0.6.1-1`); CI uses `${base}+ci.${GITHUB_RUN_NUMBER}`. The version
+(currently `0.7.0-1`); CI uses `${base}+ci.${GITHUB_RUN_NUMBER}`. The version
 must match `^[0-9][A-Za-z0-9.+~-]*$` and pass `dpkg --validate-version`.
 
 What it does, in order:
@@ -126,7 +126,7 @@ cd radio
 ./build-libs.sh  [bookworm|trixie]      # default bookworm
 ./build-dstar.sh [bookworm|trixie]      # default bookworm
 ./build-deb      [bookworm|trixie]      # default bookworm; chains the two above
-DEB_VERSION=0.6.1+local.1 ./build-deb trixie
+DEB_VERSION=0.7.0+local.1 ./build-deb trixie
 ```
 
 `build-libs.sh` builds the three shared libraries Debian does not ship but the
@@ -415,6 +415,7 @@ qa/real-write/run.sh --dstar
 qa/real-write/run.sh --logs
 qa/real-write/run.sh --tgif
 qa/real-write/run.sh --hoseline
+qa/real-write/run.sh --bm
 qa/real-write/run.sh --monitor
 qa/real-write/run.sh --modes
 qa/real-write/run.sh --profiles
@@ -442,6 +443,7 @@ set of scenario flags and what each one proves:
 | `--logs` | Live Logs with fixture daily logs of MMDVMHost, DMRGateway and YSFGateway and one journald unit (`gospot-panel`, served by `qa/fixtures/fake-journalctl` since the container has no journald): `#logs` without a source shows only new MMDVMHost lines with the classic download; each source shows only its own lines and an appended line within 2 s, and downloads its own file named by host and day; the day selector shows and downloads yesterday's file; `Password=`/`token=` values masked in the pane, the API download and a real browser download; filter and pause; `source=../../etc/shadow`, an unknown id, a future, impossible or malformed day and a bad cursor are `400` with no journal read; requests carry only id, day, offset and cursor; on a 390 px mobile screen deep links `#logs-<id>` open their source without horizontal overflow and an unknown id falls back to the classic page |
 | `--tgif` | Against a local HTTPS TGIF double: the classic table with placeholders and then static and dynamic groups; Set Static add/remove and Set Dynamic remove each send exactly one request with the classic JSON and a `Bearer` token; `TG 0` refused without a request; with no token the legacy manager sends one token-less `GET sessions/update/<id>/1/91`; the token is absent from the page, the request bodies and the service log |
 | `--hoseline` | Against a local spotter double: the table under Local RF Activity lists the configured talkgroups; Play opens exactly one relay (the spotter saw the page token, the `Origin` and the `spotter` subprotocol, then the subscription); μ-law frames and start/end events arrive and the status links the caller; Stop closes the upstream connection; at `HOSELINE_MAX_LISTENERS` Play shows the limit error without a new relay; audio also works without AudioWorklet; no CSP errors |
+| `--bm` | The BrandMeister page against a local HTTPS BrandMeister API double (`fake_bm.py`, `BM_API_URL` rewritten for the stand, MMDVMHost through DMRGateway on a `BM_2341` master): opened from the admin menu, it shows the simplex peer, its master and the profile read without `Authorization`; Add without a key shows the reason and sends nothing; a wrong key is saved `0600` through `keys-write` and BrandMeister's `401` is shown; HTTP `503` is shown; no refusal shows a success or changes the subscriptions; a TG found by name is added and the same subscription removed, each with exactly one authorized request (peer ID, slot 0, TG checked) and a profile re-read; every POST carries the CSRF header and one without it is `403`; reloads repeat nothing; the master found by country is saved after `confirm()` through the Configuration apply with only `dmrMasterHost1`, changing exactly DMRGateway `Address` and `Name` with one radio restart; the key is absent from the page, the network bodies and the logs |
 | `--monitor` | YSF on with a `YSFGateway` stand-in, `MONITOR_INTERVAL=2`, `MONITOR_FAIL_AFTER=2`, `MONITOR_MODES=YSF`: the monitor shows YSF green; the stand-in is killed and restarted once through `sudo gospot-monitor` (the test `systemctl` records it), the API and the admin page report `YSF Net down since HH:MM, restarted 1×`; the second restart revives it and the line disappears; the wizard log has the down / restarted / up again lines; radio files and the DMR/MMDVMHost units untouched. Other scenarios run with `MONITOR_ENABLE=0`. |
 | `--modes` | CFG-01, with DMR on and the YSFGateway defaults installed: switching YSF on shows its section without a write, reload or restart; one Apply writes `[System Fusion]`/`[System Fusion Network]` `Enable=1` and WiresX passthrough, keeps `[General]`, `[DMR]`, `[DMR Network]`, `[Modem]`, owner and mode; reopened through the menu it shows the saved value; switching YSF off writes `Enable=0` and keeps the YSF settings; on a 390 px phone leaving without Apply writes nothing. |
 | `--profiles` | PROF-01: profile A (DMR, 438.800 MHz simplex, CC1) and profile B (DMR off, YSF on, 433.450 MHz, startup host YSF00001) saved from the Configuration page (0600 JSON owned by `gospot-wizard`, only `PROFILE_CONTROLS`); A, B, A applied on the Profiles page through the difference and Confirm Apply: B changes only the switches, frequencies and startup host in `/etc/MMDVM-Host.ini`, DMRGateway and YSFGateway, callsign/IDs/`[Modem]`/owner and mode unchanged, DMRGateway then MMDVMHost restarted; A → B → A byte-identical; an identical apply writes nothing; injected MMDVMHost failure rolls back with the error shown; stale difference 409; the admin header shows the profile and `(modified)`; export, import (unknown control 422), rename, delete; no secret in responses, the page or the export; 1280 px and 390 px. |
