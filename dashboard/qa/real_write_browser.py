@@ -1062,6 +1062,241 @@ def exercise_tgif(v, stand, origin, original):
           "Authorization; token absent from page, network bodies and wizard log; radio files and services untouched", flush=True)
 
 
+BM_LOG = "/run/gospot-qa/bm-requests"
+BM_EXPECT = "/run/gospot-qa/bm-expected-key"
+BM_FAIL = "/run/gospot-qa/bm-fail"
+BM_PEER = 234123401
+# BrandMeister API v2 keys are long JWTs; stand-only values in that format.
+BM_KEY = "eyJhbGciOiJIUzI1NiJ9." + "QaStandOnlyBMKey_" + "x" * 220 + ".c2lnbmF0dXJl"
+BM_WRONG = "eyJhbGciOiJIUzI1NiJ9." + "QaStandWrongBMKey_" + "y" * 220 + ".c2lnbmF0dXJl"
+BM_HOSTS = ("DMRGateway\t0000\t127.0.0.1\tnone\t62031\n"
+            "BM_2341_United_Kingdom\t2341\t192.0.2.41\tpassw0rd\t62031\n"
+            "BM_2621_Germany\t2621\t192.0.2.62\tpassw0rd\t62031\n"
+            "BM_2551_Ukraine\t2551\t192.0.2.55\tpassw0rd\t62031\n"
+            "TGIF_Network\t0000\ttgif.network\tpassw0rd\t62031\n")
+BM_TGS = "91;0;World-wide\n235;0;UK Wide\n2341;0;UK Call\n9990;0;Parrot\n25501;0;Ukraine Kyiv\n"
+
+
+def exercise_bm(v, stand, origin, original):
+    """BrandMeister page (#brandmeister) against fake_bm.py run by run.sh --bm (BM-01 acceptance)."""
+    host, gw = original
+    history = stand.restarts()
+    hosts = stand_settings(stand)["GOSPOT_HOSTS_DIR"]
+    marker = "/etc/dstar-radio.mmdvmhost"
+    seen = []
+    stand.exec("sh", "-c", 'umask 077; mkdir -p "$1"; printf "%s" "$2" >"$1/DMR_Hosts.txt"; printf "%s" "$3" >"$1/TGList_BM.txt";'
+               ' chmod 644 "$1/DMR_Hosts.txt" "$1/TGList_BM.txt"; printf "[Modem]\\nHardware=zumspotgpio\\n" >"$4"; chmod 644 "$4";'
+               ' printf "%s" "$5" >"$6"; rm -f "$7" "$8" /etc/bmapi.key',
+               "sh", hosts, BM_HOSTS, BM_TGS, marker, BM_KEY, BM_EXPECT, BM_LOG, BM_FAIL)
+
+    def requests():
+        data = stand.read(BM_LOG).decode() if stand.exists(BM_LOG) else ""
+        return [json.loads(line) for line in data.splitlines()]
+
+    def since(before):
+        return [(r["method"], r["path"], r["body"], r["auth"]) for r in requests()[before:]]
+
+    profile = ("GET", f"/v2/device/{BM_PEER}/profile", "", "")
+
+    def network():
+        """Admin API requests and responses Chromium saw since the last call."""
+        posts = []
+        for e in v.events():
+            p = e["params"]
+            if e["method"] == "Network.requestWillBeSent" and "/manage/api/" in p["request"]["url"]:
+                req = p["request"]
+                seen.append(req["url"] + " " + json.dumps(req.get("headers", {})) + " " + req.get("postData", ""))
+                if req["method"] == "POST":
+                    posts.append(req)
+            if e["method"] == "Network.responseReceived" and "/manage/api/" in p["response"]["url"]:
+                try:
+                    seen.append(v.cdp("Network.getResponseBody", {"requestId": p["requestId"]})["body"])
+                except Exception:  # a body the page dropped (204 or reload) carries nothing to leak
+                    pass
+        return posts
+
+    def text(testid):
+        return v.js(f"return document.querySelector('[data-testid={testid}]')?.innerText.trim() ?? null")
+
+    def statics():
+        return v.js("return [...document.querySelectorAll('[data-testid=bm-static-row]')].map(r => [...r.cells].slice(0, 3).map(c => c.innerText.trim()))")
+
+    def notice(role):
+        return v.js(f"return document.querySelector('[role={role}]')?.innerText.trim() ?? ''")
+
+    def idle():
+        # Commands re-read the peer and the profile; buttons are enabled again afterwards.
+        wait("page idle", lambda: v.js("const b = document.querySelector('input[value=\"Add Static\"]');"
+                                       "return !!b && !b.disabled && !document.body.innerText.includes('Loading')"), timeout=15)
+
+    def open_page(via_menu=False):
+        if via_menu:
+            v.command("/url", {"url": origin + "/manage/#power"})
+            v.command("/url", {"url": origin + "/manage/"})
+            wait("admin menu BrandMeister link", lambda: v.js("return !!document.querySelector('.header a[href=\"/manage/#brandmeister\"]')"))
+            v.js("document.querySelector('.header a[href=\"/manage/#brandmeister\"]').click()")
+        else:
+            v.command("/url", {"url": origin + "/manage/#power"})
+            v.command("/url", {"url": origin + "/manage/#brandmeister"})
+        wait("BrandMeister page", lambda: text("bm-peer-id") == str(BM_PEER), timeout=15)
+        idle()
+
+    def type_tg(query, want):
+        v.type_into('input[aria-label="Find TG or name"]', query)
+        wait(f"TG search {query!r}", lambda: v.js("return document.querySelector('select[aria-label=Talkgroup]').value") == str(want))
+
+    def check_post(stage, posts, path, body):
+        equal(stage + " browser POSTs", [(p["url"].split("/manage/api/")[1], json.loads(p["postData"])) for p in posts], [(path, body)])
+        token = next((v for k, v in posts[0]["headers"].items() if k.lower() == "x-gospot-csrf"), "")
+        if not re.fullmatch(r"[0-9a-f]{64}", token):
+            raise AssertionError(f"{stage}: CSRF header {token!r}")
+
+    def no_secret(stage):
+        network()
+        html = v.js("return document.documentElement.outerHTML + [...document.querySelectorAll('input')].map(i => i.value).join(' ')")
+        logs = stand.read("/tmp/gospot-wizard.log").decode(errors="replace") + stand.read(BM_LOG).decode()
+        for name, body in (("page", html), ("network", "\n".join(seen)), ("logs", logs)):
+            for secret in (BM_KEY, BM_WRONG, "QaStand"):
+                if secret in body:
+                    raise AssertionError(f"{stage}: BrandMeister key visible in {name} text")
+
+    v.events()
+    # 1. the admin menu opens the page; the peer, its mode and master; the public profile without a key
+    open_page(via_menu=True)
+    equal("peer mode", text("bm-peer-mode"), "Simplex (slot 0)")
+    equal("peer master", text("bm-peer-master"), "BM 2341 United Kingdom")
+    equal("key state", text("bm-key-state"), "not set")
+    equal("static subscriptions", statics(), [["0", "91", "World-wide"]])
+    equal("dynamic subscriptions", v.js("return [...document.querySelectorAll('[data-testid=bm-dynamic-row]')].map(r => r.innerText.trim())"),
+          ["0\t9990\tParrot"])
+    equal("slot options", v.js("return [...document.querySelectorAll('select[aria-label=Slot] option')].map(o => o.value)"), ["0"])
+    equal("initial API requests", since(0), [profile])
+    network()
+    # 2. no key: Add is refused by the board with the reason, nothing reaches BrandMeister
+    before = len(requests())
+    type_tg("uk call", 2341)
+    v.click('input[value="Add Static"]')
+    wait("no-key refusal", lambda: "Save a BrandMeister API key first." in notice("alert"))
+    idle()
+    equal("no key: no success message", notice("status"), "")
+    equal("no key: API requests", since(before), [profile])
+    check_post("no key", network(), "bm/subscription", {"peer": BM_PEER, "slot": 0, "group": 2341, "action": "add"})
+    equal("no key: subscriptions", statics(), [["0", "91", "World-wide"]])
+    # 3. a wrong key is stored (0600, never shown) and BrandMeister's refusal is reported
+    v.type_into('input[aria-label="BrandMeister API key"]', BM_WRONG)
+    v.click('input[value="Save Key"]')
+    wait("key saved", lambda: notice("status") == "BrandMeister API key saved.")
+    idle()
+    check_post("key", network(), "bm/key", {"key": BM_WRONG})
+    equal("key file", stand.read("/etc/bmapi.key").decode(), "[key]\napikey=" + BM_WRONG + "\n\n")
+    equal("key file owner and mode", stand.exec("stat", "-c", "%U %a", "/etc/bmapi.key").stdout.decode().strip(), "gospot-wizard 600")
+    equal("key state after save", text("bm-key-state"), "set")
+    equal("key field cleared", v.js("return document.querySelector('input[aria-label=\"BrandMeister API key\"]').value"), "")
+    seen.clear()  # the key form's own request body carried the key; from here on nothing may
+    before = len(requests())
+    type_tg("2341", 2341)
+    v.click('input[value="Add Static"]')
+    wait("wrong-key refusal", lambda: "refused the API key (HTTP 401)" in notice("alert"))
+    idle()
+    equal("wrong key: no success message", notice("status"), "")
+    equal("wrong key: API requests", since(before),
+          [("POST", f"/v2/device/{BM_PEER}/talkgroup/", '{"group":"2341","slot":"0"}', "other"), profile])
+    check_post("wrong key", network(), "bm/subscription", {"peer": BM_PEER, "slot": 0, "group": 2341, "action": "add"})
+    equal("wrong key: subscriptions", statics(), [["0", "91", "World-wide"]])
+    # 4. the right key, BrandMeister answering 503: the reason is shown, nothing changes
+    v.type_into('input[aria-label="BrandMeister API key"]', BM_KEY)
+    v.click('input[value="Save Key"]')
+    wait("right key saved", lambda: notice("status") == "BrandMeister API key saved.")
+    idle()
+    network()
+    seen.clear()
+    equal("right key file", stand.read("/etc/bmapi.key").decode(), "[key]\napikey=" + BM_KEY + "\n\n")
+    stand.exec("sh", "-c", 'echo 503 >"$1"', "sh", BM_FAIL)
+    before = len(requests())
+    v.click('input[value="Add Static"]')
+    wait("503 refusal", lambda: "BrandMeister API: HTTP 503." in notice("alert"))
+    idle()
+    equal("503: no success message", notice("status"), "")
+    equal("503: API requests", since(before), [("POST", f"/v2/device/{BM_PEER}/talkgroup/", '{"group":"2341","slot":"0"}', "key"), profile])
+    network()
+    equal("503: subscriptions", statics(), [["0", "91", "World-wide"]])
+    stand.exec("rm", "-f", BM_FAIL)
+    # 5. add the TG picked from the list: one authorized POST, then the profile is read again
+    before = len(requests())
+    type_tg("uk call", 2341)
+    v.click('input[value="Add Static"]')
+    wait("add reported", lambda: notice("status") == "Talkgroup 2341 added on slot 0.")
+    idle()
+    equal("add: API requests", since(before), [("POST", f"/v2/device/{BM_PEER}/talkgroup/", '{"group":"2341","slot":"0"}', "key"), profile])
+    check_post("add", network(), "bm/subscription", {"peer": BM_PEER, "slot": 0, "group": 2341, "action": "add"})
+    equal("add: subscriptions", statics(), [["0", "91", "World-wide"], ["0", "2341", "UK Call"]])
+    before = len(requests())
+    v.command("/refresh", {})
+    wait("reloaded page", lambda: text("bm-peer-id") == str(BM_PEER), timeout=15)
+    idle()
+    equal("reload after add repeats nothing", since(before), [profile])
+    equal("reload after add: browser POSTs", network(), [])
+    equal("reload after add: subscriptions", statics(), [["0", "91", "World-wide"], ["0", "2341", "UK Call"]])
+    # 6. remove the same subscription: one authorized DELETE, the other group stays
+    before = len(requests())
+    v.click('input[aria-label="Remove 2341 from slot 0"]')
+    wait("remove reported", lambda: notice("status") == "Talkgroup 2341 removed from slot 0.")
+    idle()
+    equal("remove: API requests", since(before), [("DELETE", f"/v2/device/{BM_PEER}/talkgroup/0/2341", "", "key"), profile])
+    check_post("remove", network(), "bm/subscription", {"peer": BM_PEER, "slot": 0, "group": 2341, "action": "delete"})
+    equal("remove: subscriptions", statics(), [["0", "91", "World-wide"]])
+    before = len(requests())
+    v.command("/refresh", {})
+    wait("reloaded page", lambda: text("bm-peer-id") == str(BM_PEER), timeout=15)
+    idle()
+    equal("reload after remove repeats nothing", since(before), [profile])
+    equal("reload after remove: browser POSTs", network(), [])
+    # 7. a POST without the CSRF header is refused before BrandMeister
+    before = len(requests())
+    status = v.command("/execute/async", {"script": """const done = arguments[0];
+      fetch('/manage/api/bm/subscription', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({peer: %d, slot: 0, group: 2341, action: 'add'})}).then(r => done(r.status))""" % BM_PEER, "args": []})
+    equal("no CSRF status", status, 403)
+    equal("no CSRF: API requests", since(before), [])
+    network()
+    equal("subscriptions keep radio files", stand.pair(), original)
+    equal("subscriptions restart nothing", stand.restarts(), history)
+    # 8. the master: search by country, Cancel writes nothing, OK saves DMRGateway through Configuration
+    v.type_into('input[aria-label="Find master"]', "germany")
+    wait("master search", lambda: v.js("return document.querySelector('select[aria-label=\"BrandMeister master\"]').value").endswith(",BM_2621_Germany"))
+    v.js("window.confirm = () => false")
+    v.click('input[value="Save Master"]')
+    equal("cancelled master: browser POSTs", network(), [])
+    same_pair("cancelled master", stand.pair(), original)
+    v.js("window.confirm = m => { window.qaConfirm = m; return true; }")
+    v.click('input[value="Save Master"]')
+    wait("master saved", lambda: notice("status") == "BrandMeister master saved: BM 2621 Germany.", timeout=30)
+    idle()
+    equal("master confirmation", v.js("return window.qaConfirm"),
+          "Change the BrandMeister master to 2621 Germany (192.0.2.62)? DMRGateway settings are changed and the radio services restart.")
+    posts = network()
+    equal("master POST", [(p["url"].split("/manage/api/")[1], json.loads(p["postData"])["form"]) for p in posts],
+          [("configure", {"dmrMasterHost1": "192.0.2.62,passw0rd,62031,BM_2621_Germany"})])
+    gw2 = gw.replace(b"\nAddress=192.0.2.41\n", b"\nAddress=192.0.2.62\n").replace(b"\nName=GoDMRServer\n", b"\nName=BM_2621_Germany\n")
+    assert gw2.count(b"BM_2621_Germany") == 1 and b"192.0.2.62" in gw2, "fixture lines"
+    same_pair("master save", stand.pair(), (host, gw2))
+    history += ["dmrgateway.service ok", "mmdvmhost.service ok"]
+    equal("master restarts", stand.restarts(), history)
+    equal("master shown", text("bm-peer-master"), "BM 2621 Germany")
+    equal("same peer after the master change", text("bm-peer-id"), str(BM_PEER))
+    # 9. the key never left the board
+    no_secret("BrandMeister page")
+    stand.exec("rm", "-f", marker, "/etc/bmapi.key", BM_EXPECT, f"{hosts}/DMR_Hosts.txt", f"{hosts}/TGList_BM.txt")
+    print("PASS Chromium BrandMeister: the admin menu opens #brandmeister with peer 234123401 (simplex, slot 0), master "
+          "BM 2341 United Kingdom and the public profile (static 0/91, dynamic 0/9990) read without Authorization; Add "
+          "without a key shows 'Save a BrandMeister API key first.' and reaches nothing; a wrong key is saved 0600 through "
+          "keys-write and BrandMeister's 401 is shown; HTTP 503 is shown; each refusal leaves the subscriptions; TG 2341 "
+          "found by name is added (one POST with the key, slot 0, then a profile re-read) and the same subscription "
+          "removed (one DELETE); reloads repeat nothing; every POST carried the CSRF header, one without it is 403; the "
+          "master search 'germany' and confirm() save only dmrMasterHost1, changing exactly DMRGateway Address and Name "
+          "with one radio restart; the key is absent from the page, network bodies and logs", flush=True)
+
+
 HOSELINE_LOG = "/run/gospot-qa/hoseline-events"
 HOSELINE_SOURCE = 2340001  # fake_hoseline.py --source
 
@@ -1788,6 +2023,7 @@ def main():
     parser.add_argument("--jitter", action="store_true")
     parser.add_argument("--tgif", action="store_true")
     parser.add_argument("--hoseline", action="store_true")
+    parser.add_argument("--bm", action="store_true")
     parser.add_argument("--dstar", action="store_true")
     parser.add_argument("--monitor", action="store_true")
     parser.add_argument("--modes", action="store_true")
@@ -1798,8 +2034,8 @@ def main():
     args = parser.parse_args()
     stand = Stand(args.container)
     original = stand.pair()
-    # Only the default settings scenario edits these two lines; --tgif rewrites the master first.
-    changed = None if args.tgif else changed_pair(original)
+    # Only the default settings scenario edits these two lines; --tgif and --bm rewrite the master first.
+    changed = None if args.tgif or args.bm else changed_pair(original)
     password = (args.work / "admin-password").read_text().rstrip("\r\n")
     if not password:
         raise ValueError("empty stand admin-password")
@@ -1828,7 +2064,7 @@ def main():
             # /manage/ is the classic admin page; the station settings, DMR
             # services and backup pages live under their own sections.
             if not (args.expert or args.backup or args.configure or args.css or args.factory or args.wifi or args.calibration or args.jitter or args.tgif
-                    or args.hoseline or args.dstar or args.monitor or args.modes or args.logs):
+                    or args.hoseline or args.bm or args.dstar or args.monitor or args.modes or args.logs):
                 command("/url", {"url": args.origin + "/manage/#settings"})
                 wait("workspace menu did not load", lambda: v.js("return !!document.querySelector('nav a[href=\"#services\"]')"))
             try:
@@ -1863,6 +2099,8 @@ def run_scenario(args, v, stand, folder, original, changed):
         exercise_tgif(v, stand, args.origin, original)
     elif args.hoseline:
         exercise_hoseline(v, stand, args.origin, original)
+    elif args.bm:
+        exercise_bm(v, stand, args.origin, original)
     elif args.modes:
         exercise_modes(v, stand, args.origin, original)
     elif args.monitor:

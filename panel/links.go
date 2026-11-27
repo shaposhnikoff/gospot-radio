@@ -264,13 +264,15 @@ func dmrMaster(host, gw iniData) (name, id string) {
 	return name, id
 }
 
+// readBMKey is the one BrandMeister API key of the dashboard (BM_API_KEY_FILE,
+// written by Expert > API Keys and the BrandMeister page), or "".
 func readBMKey() string {
 	data, err := os.ReadFile(bmKeyFile)
 	if err != nil {
 		return ""
 	}
 	key := parseINI(strings.NewReader(string(data))).get("key", "apikey")
-	if len(key) < 200 || !validBMKey(key) { // API v2 keys only, as in bm_manager.php
+	if !validBMKey(key) { // API v2 keys only, as in bm_manager.php
 		return ""
 	}
 	return key

@@ -155,6 +155,7 @@
         <a href="/manage/#power" style="color: #ffffff;">Power</a> |
         <a href="/manage/#update" style="color: #ffffff;">Update</a> |
         <a href="/manage/#configuration" style="color: #ffffff;">Configuration</a> |
+        <a href="/manage/#brandmeister" style="color: #ffffff;">BrandMeister</a> |
         <a href={operator + 'kiosk'} style="color: #ffffff;">Kiosk</a>
       {:else}
         <a href="/" style="color: #ffffff;">Dashboard</a> |

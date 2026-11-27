@@ -384,11 +384,12 @@ genuinely alive.
 | Update | `/manage/#update` |
 | Backup/Restore | `/manage/#backup` |
 | Calibration | `/manage/#calibration` |
+| BrandMeister | `/manage/#brandmeister` |
 | Wi-Fi | `/manage/#wifi` (and `/manage/#wifi-conf`) |
 | System info | `/manage/#system` |
 
 The admin dashboard's own menu is short (`Live Logs`, `Power`, `Update`,
-`Configuration`). Expert, Backup/Restore, Calibration and Factory Reset are
+`Configuration`, `BrandMeister`). Expert, Backup/Restore, Calibration and Factory Reset are
 reached from the **Configuration** page's menu, which carries
 `Dashboard | Admin | Expert | Calibrate | Power | Update | Backup/Restore |
 Factory Reset | Kiosk`. The Wi-Fi page has no menu entry at all: it is
@@ -528,6 +529,8 @@ The master list comes from `/usr/local/etc/DMR_Hosts.txt`.
   `DMR+ Network ESSID`, `DMR+ Network Enable`, `XLX Master`,
   `XLX Startup TG`, `XLX Startup Module` and `XLX Master Enable`.
 * With a **BM** master: `Hotspot Security` plus the BrandMeister link row.
+* The BrandMeister link row ends with `BrandMeister Page`, which opens the
+  board's own BrandMeister page (§6.2) in the same tab.
   Leave the password empty to use the host's default.
 * With **FreeDMR**: `DMR Options` plus a `FreeDMR Help` row with links to
   the options guide and calculator. With DMR+/HB/FD/FreeSTAR: `DMR Options`.
@@ -825,7 +828,8 @@ the stored key is at least 200 characters long and made only of
 `A–Z a–z 0–9 . _ ~ -` — a short v1 key is read as "no key".
 
 Reading your BrandMeister subscriptions needs no key at all; the key is only
-needed to add or remove them.
+needed to add or remove them. The BrandMeister page (§6.2) saves the same
+file through the same helper and never shows the key back.
 
 This page has no stale-form check: if you open it in two tabs, whichever you
 save last wins. It also rewrites each file from the fields it shows, so a key
@@ -970,7 +974,78 @@ The result is one line, `BrandMeister APIv2: OK` or
 `BrandMeister APIv2: No Response`, shown for three seconds. On a **simplex**
 hotspot the board always uses slot 0 whatever the radio buttons say.
 
-### 6.2 TGIF
+### 6.2 The BrandMeister page (`#brandmeister`)
+
+`/manage/#brandmeister`, reached from `BrandMeister` in the admin
+dashboard's menu and from `BrandMeister Page` in the *BrandMeister Network*
+row of Configuration → DMR Configuration. It manages the hotspot's own
+BrandMeister peer; every command is a single request from the page, so
+reloading it never repeats one, and after each command the peer and the
+profile are read again. Errors are shown in a red line with the board's or
+BrandMeister's reason; a success line appears only when the board confirmed
+the change.
+
+**`BrandMeister Peer`**
+
+| Row | Meaning |
+|---|---|
+| `Peer ID` | The ID BrandMeister sees: DMRGateway `[DMR Network 1] Id` in gateway mode (else MMDVMHost `[General] Id`), MMDVMHost `[DMR] Id` (else `[General] Id`) with a direct master — the same ID as the Configuration page's BrandMeister links. |
+| `Mode` | `Simplex (slot 0)` when MMDVMHost `[DMR Network] Slot1=0`, else `Duplex (TS1 / TS2)`. |
+| `Master` | The current master from `DMR_Hosts.txt`, e.g. `BM 2341 United Kingdom`; `(not a BrandMeister master)` when it is not one. |
+| `API Key` | `set` or `not set`, a password box and `Save Key`. |
+
+**The key.** There is one BrandMeister API key on the board:
+`BM_API_KEY_FILE` (`/etc/bmapi.key`), the file Expert → API Keys edits. The
+page saves into it through the same root helper (`gospot-configure
+keys-write`): only `[key] apikey` changes, the file's other values and the
+DAPNET and TGIF key files are left alone, and the file stays `0600`
+`gospot-wizard`. The key must be a v2 key (at least 200 characters of
+`A–Z a–z 0–9 . _ ~ -`). It is never sent back to the browser — the page
+only learns `set` / `not set` — and never written to a log. It is sent to
+`BM_API_URL` as `Authorization: Bearer …` on subscription changes only;
+reading the profile uses no key. (Before 0.3.x the page's API kept a second
+key file under `DASHBOARD_BM_STATE_DIR`; that file is no longer read or
+written.)
+
+**`BrandMeister Master`** — `Find master` narrows the BrandMeister masters
+of `DMR_Hosts.txt` by ID, country or address (`2341`, `united kingdom`,
+`2341.master`); `Master` lists the matches with the current one marked
+`(current)`. `Save Master` asks for confirmation and then posts **only**
+that master to the Configuration page's Apply (`POST
+/manage/api/configure`): `dmrMasterHost1` — DMRGateway `[DMR Network 1]`
+`Address`, `Port`, `Name` (and `Password` only when missing) — when
+MMDVMHost talks to DMRGateway, otherwise `dmrMasterHost` (MMDVMHost's direct
+master). No other setting changes; as with every Apply, the radio services
+restart and a page opened before another change is refused as stale. The
+list comes from `DMR_Hosts.txt`, which the host-files updater builds from
+the BrandMeister API (`/v2/master`) — the board does not call that API
+itself.
+
+**`Static Talkgroups`** — slot, talkgroup and name (from `TGList_BM.txt`)
+of each static subscription, each with `Remove`. **`Dynamic Talkgroups`** —
+the same, read only. Both come from the public device profile
+(`<BM_API_URL>device/<id>/profile`); with a master that is not BrandMeister
+they are not shown.
+
+**`Add Static Talkgroup`** — `Find TG or name` narrows `TGList_BM.txt` by
+number or name words (`2341`, `uk call`) and selects the first match in
+`Talkgroup`; `Slot` offers `0 (simplex)` on a simplex peer and `TS1` / `TS2`
+on a duplex one. `Add Static` creates the subscription on BrandMeister — it
+does not touch the local `TGRewrite` rules.
+
+What the red line can say:
+
+| Message | Why |
+|---|---|
+| `Save a BrandMeister API key first.` | No usable key in `BM_API_KEY_FILE`; nothing was sent. |
+| `BrandMeister API refused the API key (HTTP 401).` (or 403) | Wrong, expired or revoked key. |
+| `BrandMeister API: HTTP <n>.` | BrandMeister answered with that error, e.g. 503. |
+| `BrandMeister API is unreachable.` | No answer from `BM_API_URL`. |
+| `This slot is not available for this peer.` | Slot 1/2 on a simplex peer or 0 on a duplex one. |
+| `The peer ID has changed; reload the page.` | The configuration changed after the page was loaded. |
+| `The DMR master is not a BrandMeister master; choose one first.` | Subscriptions need a BrandMeister master. |
+
+### 6.3 TGIF
 
 Two different managers, and you only ever see one of them.
 
@@ -1006,7 +1081,7 @@ A cell reading `Token too old` means the token has no Dynamic-TG permission;
 answers `TGIF API: OK` or `TGIF API: No Response`. On a simplex hotspot the
 slot you pick is ignored.
 
-### 6.3 YSF, P25, NXDN and M17
+### 6.4 YSF, P25, NXDN and M17
 
 One manager per enabled mode, headed `YSF Link Manager`,
 `P25 Link Manager`, `NXDN Link Manager` or `M17 Link Manager`. Each has a
@@ -1030,7 +1105,7 @@ the gateway's own reply, or
 The drop-down shows the *startup* host from the gateway's configuration, not
 the current link. The live link is in the left-hand column of the dashboard.
 
-### 6.4 D-Star
+### 6.5 D-Star
 
 **`D-Star Link Manager`** is shown with the D-StarRepeater controller, or
 with MMDVMHost and the D-Star network enabled. Fields: `Radio Module` (the

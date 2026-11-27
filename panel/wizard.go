@@ -100,7 +100,7 @@ const wizardConfigPath = "/manage/api/config"
 func wizardHandler(helper wizardHelper, assetDir string) http.HandlerFunc {
 	password, ready := wizardCredential()
 	slot := make(chan struct{}, 1)
-	bm := newBMManager(helper)
+	bm := newBMManager(runConfigureHelper)
 	cal := newCalibrator(startCalibrationHelper, runSudo)
 	tgif := newTGIFClient()
 	hose := newHoseline()
@@ -127,7 +127,7 @@ func wizardHandler(helper wizardHelper, assetDir string) http.HandlerFunc {
 			return
 		}
 		switch path {
-		case "/manage/api/bm/master", "/manage/api/bm/talkgroup", "/manage/api/bm/peer", "/manage/api/bm/profile", "/manage/api/bm/key", "/manage/api/bm/subscription":
+		case "/manage/api/bm/talkgroup", "/manage/api/bm/peer", "/manage/api/bm/profile", "/manage/api/bm/key", "/manage/api/bm/subscription":
 			bm.serve(w, r)
 			return
 		case "/manage/api/services", "/manage/api/protocols":
