@@ -146,7 +146,7 @@ Raspberry Pi OS Bookworm или Trixie, armhf, Raspberry Pi 2 Model B или н�
 
 ```sh
 sudo apt update
-sudo apt install ./gospot_0.3.2-1_armhf.deb ./gospot-radio_0.3.2-1_armhf.deb
+sudo apt install ./gospot_0.3.3-1_armhf.deb ./gospot-radio_0.3.3-1_armhf.deb
 ```
 
 Именно одной командой: `gospot-radio` создаёт раскладку, которую настраивает

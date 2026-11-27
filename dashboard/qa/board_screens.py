@@ -91,6 +91,11 @@ def main():
                 command("/url", {"url": url})
                 wait(f"{name}: page content", lambda: js(f"return !!document.querySelector({ready!r})"), timeout=30)
                 time.sleep(3)  # one or two polls of live data
+                # Belt and braces: a field that may hold a secret is blanked
+                # in the page before the picture (nothing is submitted).
+                js("for (const i of document.querySelectorAll('input')) {"
+                   " if (i.type === 'password' || /pass|key|token|psk|secret/i.test(i.name + ' ' + i.id + ' '"
+                   " + (i.getAttribute('aria-label') ?? ''))) { i.type = 'password'; i.value = 'xxxxxxxx'; } }")
                 params = {"format": "png", "captureBeyondViewport": True}
                 if element:
                     r = js(f"const r = document.querySelector({element!r}).getBoundingClientRect();"
@@ -116,10 +121,10 @@ def main():
             shot("admin", admin + "/manage/", "#localTxs")
             shot("hoseline", admin + "/manage/", "select[name=hoselineTalkgroup] option", element="#hoseline")
             shot("live-logs", admin + "/manage/#logs", "#tail")
-            shot("configuration", admin + "/manage/#configuration", "form input")
+            shot("configuration", admin + "/manage/#configuration", "input[type=button]")
             shot("expert", admin + "/manage/#expert", "h2")
-            shot("backup-restore", admin + "/manage/#backup", "input[type=button], input[type=submit], button")
-            shot("power", admin + "/manage/#power", "input[type=button], input[type=submit], button")
+            shot("backup-restore", admin + "/manage/#backup", "button.icon")
+            shot("power", admin + "/manage/#power", "button.icon")
     finally:
         tunnel.terminate()
         tunnel.wait(timeout=10)

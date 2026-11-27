@@ -159,20 +159,23 @@
 
 <div id="hoseline">
   <b>BrandMeister Hoseline</b>
-  <table>
+  <!-- Fixed layout: long talkgroup names are cut inside the drop-down instead
+       of widening the column over Action and Status. -->
+  <table style="table-layout: fixed; width: 100%;">
     <tbody>
       <tr>
-        <th style="width:25%;"><a class="tooltip" href="#top">Talkgroup<span><b>BrandMeister talkgroup to listen to</b></span></a></th>
-        <th style="width:25%;"><a class="tooltip" href="#top">Action<span><b>Listen in this browser (receive only)</b></span></a></th>
-        <th><a class="tooltip" href="#top">Status<span><b>Relay status and current caller</b></span></a></th>
+        <th style="width:40%;"><a class="tooltip" href="#top">Talkgroup<span><b>BrandMeister talkgroup to listen to</b></span></a></th>
+        <th style="width:20%;"><a class="tooltip" href="#top">Action<span><b>Listen in this browser (receive only)</b></span></a></th>
+        <th style="width:40%;"><a class="tooltip" href="#top">Status<span><b>Relay status and current caller</b></span></a></th>
       </tr>
       <tr>
         <td>
           {#if catalog.length}
             <input type="search" name="hoselineFind" aria-label="Find a talkgroup" placeholder="Find TG or name"
-              value={query} oninput={search} style="width: 100%; box-sizing: border-box;" />
+              value={query} oninput={search} style="display: block; width: 100%; box-sizing: border-box;" />
           {/if}
-          <select aria-label="Hoseline talkgroup" name="hoselineTalkgroup" bind:value={tg} onchange={change} disabled={!any}>
+          <select aria-label="Hoseline talkgroup" name="hoselineTalkgroup" bind:value={tg} onchange={change} disabled={!any}
+            style="display: block; width: 100%; box-sizing: border-box;">
             {#if catalog.length}
               {#if groups?.length}<optgroup label="Favourites">{#each groups as g (g)}<option value={String(g)}>{label(g)}</option>{/each}</optgroup>{/if}
               <optgroup label={query.trim() ? `BrandMeister: ${others.length} found` : 'All BrandMeister talkgroups'}>

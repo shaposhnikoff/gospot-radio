@@ -1067,7 +1067,8 @@ def exercise_hoseline(v, stand, origin, original):
     #    offered after the favourites, found by number or name, and playable
     hosts = conf["GOSPOT_HOSTS_DIR"]
     stand.exec("sh", "-c", f"mkdir -p {hosts} && printf '%s\\n' '91;0;Worldwide;TG91' '2340;0;UK Wide;TG2340' "
-               f"'25501;0;Ukraine Kyiv;TG25501' > {hosts}/TGList_BM.txt")
+               f"'25501;0;Ukraine Kyiv;TG25501' '3100;0;USA Nationwide Very Long Talkgroup Name;TG3100' "
+               f"> {hosts}/TGList_BM.txt")
     v.command("/url", {"url": origin + "/manage/#power"})
     v.command("/url", {"url": origin + "/manage/"})
     wait("catalog offered", lambda: v.js("return [...document.querySelectorAll('select[name=hoselineTalkgroup] optgroup')]"
@@ -1076,7 +1077,17 @@ def exercise_hoseline(v, stand, origin, original):
           [str(g) for g in sorted(set(groups))])
     equal("catalog without the favourites", v.js("return [...document.querySelectorAll('select[name=hoselineTalkgroup] "
                                                  "optgroup:last-child option')].map(o => o.textContent)"),
-          [t for t in ["TG 2340 UK Wide", "TG 25501 Ukraine Kyiv"] if int(t.split()[1]) not in groups])
+          [t for t in ["TG 2340 UK Wide", "TG 3100 USA Nationwide Very Long Talkgroup Name",
+                       "TG 25501 Ukraine Kyiv"] if int(t.split()[1]) not in groups])
+    # Long names stay inside the Talkgroup column: nothing overflows the
+    # table, and Action and Status keep their share of the width.
+    layout = v.js("const t = document.querySelector('#hoseline table'); const c = t.rows[0].cells;"
+                  "const sel = document.querySelector('select[name=hoselineTalkgroup]').getBoundingClientRect();"
+                  "return {overflow: t.scrollWidth - t.clientWidth, table: t.clientWidth, cols: [...c].map(x => x.offsetWidth),"
+                  " selectRight: sel.right, talkgroupRight: c[0].getBoundingClientRect().right}")
+    if (layout["overflow"] > 1 or layout["selectRight"] > layout["talkgroupRight"] + 1
+            or min(layout["cols"][1:]) < 0.15 * layout["table"]):
+        raise AssertionError(f"Hoseline layout: {layout}")
     v.js("const f = document.querySelector('input[name=hoselineFind]'); f.value = 'ukraine kyiv';"
          "f.dispatchEvent(new Event('input', {bubbles: true}))")
     try:
