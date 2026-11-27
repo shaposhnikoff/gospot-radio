@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -32,9 +31,9 @@ func runMaintenanceHelper(ctx context.Context, helper, verb string) error {
 	return cmd.Run()
 }
 
-// liveLogPath follows live_modem_log.php: today's MMDVMHost log, or the
+// liveLogFile follows live_modem_log.php: today's MMDVMHost log, or the
 // DStarRepeater log when that controller is configured.
-func liveLogPath(now time.Time) string {
+func liveLogFile(now time.Time) string {
 	day := now.UTC().Format("2006-01-02")
 	if _, err := os.Stat(markerDStarRepeater); err == nil {
 		for _, root := range []string{"dstarrepeaterd", "DStarRepeater"} {
@@ -50,6 +49,7 @@ func liveLogPath(now time.Time) string {
 type tailReply struct {
 	Offset  int64  `json:"offset"`
 	Data    string `json:"data"`
+	Cursor  string `json:"cursor,omitempty"` // journal sources of Live Logs
 	Running *bool  `json:"running,omitempty"`
 	CSRF    string `json:"csrf,omitempty"`
 }
@@ -104,35 +104,8 @@ func serveMaintenance(w http.ResponseWriter, r *http.Request, run maintenanceRun
 	path := r.URL.EscapedPath()
 	get := r.Method == http.MethodGet
 	switch {
-	case path == "/manage/api/livelog" && get:
-		offset, ok := queryOffset(r)
-		if !ok {
-			http.Error(w, "Некорректная позиция", 400)
-			return
-		}
-		file := liveLogPath(now)
-		reply, err := tailFile(file, offset)
-		if err != nil && !os.IsNotExist(err) {
-			http.Error(w, "Журнал недоступен", 503)
-			return
-		}
-		writeJSON(w, 200, reply)
-	case path == "/manage/api/livelog/download" && get:
-		file := liveLogPath(now)
-		f, err := os.Open(file)
-		if err != nil {
-			http.Error(w, "Журнал недоступен", 404)
-			return
-		}
-		defer f.Close()
-		host, _ := os.ReadFile(hostnameFile)
-		name := "GoSpot_" + filepath.Base(file)
-		if h := strings.TrimSpace(string(host)); h != "" && h != "gospot" && !strings.ContainsAny(h, "\"/\\\r\n") {
-			name = "GoSpot_" + h + "_" + filepath.Base(file)
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
-		_, _ = io.Copy(w, f)
+	case path == liveLogPath || path == liveLogDownload || path == liveLogSources:
+		serveLiveLog(w, r, liveLogRuntime, now)
 	case (path == "/manage/api/power" || path == "/manage/api/update") && get:
 		csrf := editorToken(w, r)
 		if csrf == "" {

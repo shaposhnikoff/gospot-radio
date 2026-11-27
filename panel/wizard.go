@@ -136,7 +136,7 @@ func wizardHandler(helper wizardHelper, assetDir string) http.HandlerFunc {
 		case "/manage/api/system":
 			serveSystemInfo(w, r)
 			return
-		case "/manage/api/livelog", "/manage/api/livelog/download", "/manage/api/power", "/manage/api/update":
+		case "/manage/api/livelog", "/manage/api/livelog/download", "/manage/api/livelog/sources", "/manage/api/power", "/manage/api/update":
 			serveMaintenance(w, r, runMaintenanceHelper, time.Now())
 			return
 		case "/manage/api/links", "/manage/api/links/bm":

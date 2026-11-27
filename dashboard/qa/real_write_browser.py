@@ -1559,6 +1559,221 @@ def exercise_dstar(v, stand, origin, original):
           "or logs; radio files and services untouched", flush=True)
 
 
+LOGS_START = "Starting logging, please wait...\n"
+JOURNAL_DIR = "/run/gospot-qa/journal"
+JOURNAL_CALLS = "/run/gospot-qa/journalctl-calls"
+
+
+def exercise_logs(v, stand, origin, folder):
+    """Live Logs source selector (LOG-01): fixture logs of MMDVMHost, DMRGateway and
+    YSFGateway in GOSPOT_LOG_DIR and one journald unit served by a fake journalctl."""
+    from datetime import datetime, timedelta, timezone
+    conf = stand_settings(stand)
+    logs = conf["GOSPOT_LOG_DIR"]
+    now = datetime.now(timezone.utc)
+    today, yesterday = now.strftime("%Y-%m-%d"), (now - timedelta(days=1)).strftime("%Y-%m-%d")
+    stamp = lambda day, n: f"M: {day} 08:00:{n:02d}.000 "
+    files = {
+        f"MMDVM-{today}.log": [stamp(today, 1) + "QA-MMDVM-today-1", stamp(today, 2) + "QA-MMDVM-today-2"],
+        f"MMDVM-{yesterday}.log": [stamp(yesterday, 1) + "QA-MMDVM-yesterday-1"],
+        f"DMRGateway-{today}.log": [stamp(today, 1) + "QA-DMRGW-today-1", stamp(today, 2) + "QA-DMRGW-secret Password=stand-secret-1"],
+        f"YSFGateway-{today}.log": [stamp(today, 1) + "QA-YSF-today-1"],
+        f"YSFGateway-{yesterday}.log": [stamp(yesterday, 1) + "QA-YSF-yesterday-1"],
+    }
+    markers = {"mmdvmhost": "QA-MMDVM-", "dmrgateway": "QA-DMRGW-", "ysfgateway": "QA-YSF-", "gospot-panel": "QA-PANEL-"}
+    secrets = ("stand-secret-1", "stand-token-2", "stand-secret-3")
+    stand.exec("sh", "-c", 'rm -rf "$1" && mkdir -p "$1" && chown mmdvm:mmdvm "$1" && chmod 755 "$1"', "sh", logs)
+    for name, lines in files.items():
+        stand.exec("sh", "-c", 'printf "%s" "$2" >"$1" && chown mmdvm:mmdvm "$1" && chmod 644 "$1"', "sh",
+                   f"{logs}/{name}", "".join(line + "\n" for line in lines))
+    install_fake(stand, FAKES / "fake-journalctl", "/usr/bin/journalctl")
+    stand.exec("sh", "-c", 'mkdir -p "$1" && chmod 755 "$1" && rm -f "$2" && touch "$2" && chown gospot-wizard "$2"',
+               "sh", JOURNAL_DIR, JOURNAL_CALLS)
+    base_us = int(now.replace(hour=8, minute=30, second=0, microsecond=0).timestamp() * 1e6)
+    journal = []
+
+    def journal_line(n, message):
+        us = base_us + n * 1000
+        record = {"__CURSOR": f"s=qa;i={n}", "__REALTIME_TIMESTAMP": str(us), "SYSLOG_IDENTIFIER": "gospot-panel",
+                  "_PID": "100", "MESSAGE": message}
+        journal.append(json.dumps(record))
+        stand.exec("sh", "-c", 'printf "%s" "$2" >"$1" && chmod 644 "$1"', "sh",
+                   f"{JOURNAL_DIR}/gospot-panel.service.jsonl", "".join(r + "\n" for r in journal))
+        at = datetime.fromtimestamp(us / 1e6, timezone.utc)
+        return at.strftime("%Y-%m-%d %H:%M:%S.") + f"{at.microsecond // 1000:03d} gospot-panel[100]: " + message
+
+    panel = [journal_line(1, "QA-PANEL-1 started"), journal_line(2, "QA-PANEL-2 token=stand-token-2")]
+    host = stand.read("/etc/hostname").decode().strip()
+    prefix = "GoSpot_" + ("" if host in ("", "gospot") else host + "_")
+
+    def append(name, line):
+        stand.exec("sh", "-c", 'printf "%s\\n" "$2" >>"$1"', "sh", f"{logs}/{name}", line)
+
+    def tail():
+        return v.js("return document.querySelector('#tail')?.textContent ?? null")
+
+    def select_value(testid):
+        return v.js("return test(arguments[0])?.value ?? null", testid)
+
+    def choose(testid, value):
+        v.js("const e=test(arguments[0]); e.value=arguments[1]; e.dispatchEvent(new Event('change',{bubbles:true}))", testid, value)
+
+    def fetch(url):
+        return v.command('/execute/async', {'script': """const done=arguments[arguments.length-1];
+          fetch(arguments[0],{cache:'no-store'}).then(async r=>done([r.status,r.headers.get('content-disposition'),await r.text()]))""",
+                                            'args': [url]})
+
+    def shown_within(line, seconds=2.0):
+        start = time.monotonic()
+        wait(f"{line!r} not shown within {seconds} s", lambda: line in (tail() or ""), timeout=seconds)
+        return time.monotonic() - start
+
+    def livelog_requests():
+        urls = [e["params"]["request"]["url"] for e in v.events() if e["method"] == "Network.requestWillBeSent"]
+        return [u for u in urls if "/manage/api/livelog" in u]
+
+    def only_ids(urls):
+        for u in urls:
+            query = dict(p.split("=", 1) for p in urlsplit(u).query.split("&") if p)
+            assert set(query) <= {"source", "day", "offset", "cursor"}, u
+            assert all("/" not in val and "%2F" not in val.upper() for val in query.values()), u
+
+    def no_secret(stage, text):
+        for secret in secrets:
+            if secret in text:
+                raise AssertionError(f"{stage}: {secret} is visible")
+
+    def open_logs(fragment):
+        v.command("/url", {"url": origin + "/manage/#power"})
+        wait("power page did not load", lambda: v.js("return document.title.endsWith('Power')"))
+        v.command("/url", {"url": origin + "/manage/#" + fragment})
+        wait("Live Logs did not load", lambda: (tail() or "").startswith(LOGS_START) and
+             v.js("return !test('log-select')?.disabled"))
+
+    # 1. #logs without a source is the classic page: only new lines of today's MMDVMHost log.
+    v.events()
+    open_logs("logs")
+    equal("classic default source", select_value("log-select"), "mmdvmhost")
+    v.layout()
+    time.sleep(1.5)
+    equal("classic page shows no history", tail(), LOGS_START)
+    line = stamp(today, 10) + "QA-MMDVM-today-appended"
+    append(f"MMDVM-{today}.log", line)
+    late = shown_within(line)
+    equal("classic page after an append", tail(), LOGS_START + line + "\n")
+    equal("classic download link", v.js("return test('log-download').getAttribute('href')"), "/manage/api/livelog/download")
+    classic = livelog_requests()
+    assert classic and all("source=" not in u for u in classic if "/sources" not in u), classic
+    equal("options", v.js("return [...test('log-select').options].filter(o => ['mmdvmhost','dmrgateway','ysfgateway',"
+                          "'p25gateway','gospot-panel'].includes(o.value)).map(o => [o.value, o.text, o.disabled])"),
+          [["mmdvmhost", "MMDVMHost", False], ["dmrgateway", "DMRGateway", False], ["ysfgateway", "YSFGateway (stopped)", False],
+           ["p25gateway", "P25Gateway (no log files, stopped)", True], ["gospot-panel", "gospot-panel (stopped)", False]])
+
+    # 2. Each source shows only its own lines, and an appended line within two seconds.
+    expected = {
+        "mmdvmhost": [*files[f"MMDVM-{today}.log"], line],
+        "dmrgateway": [files[f"DMRGateway-{today}.log"][0], stamp(today, 2) + "QA-DMRGW-secret Password=<hidden>"],
+        "ysfgateway": files[f"YSFGateway-{today}.log"],
+        "gospot-panel": [panel[0], panel[1].replace("stand-token-2", "<hidden>")],
+    }
+    appended = {}
+    for source, lines in expected.items():
+        choose("log-select", source)
+        wait(f"{source}: address", lambda: v.js("return location.hash") == "#logs-" + source)
+        wait(f"{source}: its log", lambda: tail() == LOGS_START + "".join(f"{x}\n" for x in lines), timeout=10)
+        for other, marker in markers.items():
+            if other != source:
+                assert marker not in tail(), f"{source} shows {other} lines"
+        if source == "gospot-panel":
+            new = journal_line(3, "QA-PANEL-3 live")
+        else:
+            name = {"mmdvmhost": "MMDVM", "dmrgateway": "DMRGateway", "ysfgateway": "YSFGateway"}[source] + f"-{today}.log"
+            new = stamp(today, 20) + f"{markers[source]}appended Password=stand-secret-3"
+            append(name, new)
+        late = max(late, shown_within(new.replace("stand-secret-3", "<hidden>")))
+        no_secret(source + " window", tail())
+        status, disposition, body = fetch(v.js("return test('log-download').getAttribute('href')"))
+        equal(source + " download status", status, 200)
+        if source == "gospot-panel":
+            equal(source + " download name", disposition, f'attachment; filename="{prefix}gospot-panel-{today}.log"')
+            equal(source + " download", body, "".join(f"{x}\n" for x in [*lines, new]))
+        else:
+            equal(source + " download name", disposition, f'attachment; filename="{prefix}{name}"')
+            on_disk = stand.read(f"{logs}/{name}").decode()
+            equal(source + " download", body, on_disk.replace("stand-secret-1", "<hidden>").replace("stand-secret-3", "<hidden>"))
+        no_secret(source + " download", body)
+        appended[source] = new
+    calls = [json.loads(c) for c in stand.read(JOURNAL_CALLS).decode().splitlines()]
+    assert any("-n" in c and "200" in c for c in calls) and any(a.startswith("--after-cursor=s=qa;i=") for c in calls for a in c), calls
+
+    # 3. Another day, its download, and a real browser download of the chosen file.
+    choose("log-select", "mmdvmhost")
+    wait("mmdvmhost again", lambda: "QA-MMDVM-today-1" in (tail() or ""), timeout=10)
+    equal("days", v.js("return [...test('log-day').options].map(o => o.value)"), ["", yesterday])
+    choose("log-day", yesterday)
+    wait("yesterday's log", lambda: tail() == LOGS_START + files[f"MMDVM-{yesterday}.log"][0] + "\n", timeout=10)
+    href = v.js("return test('log-download').getAttribute('href')")
+    equal("day download link", href, f"/manage/api/livelog/download?source=mmdvmhost&day={yesterday}")
+    status, disposition, body = fetch(href)
+    equal("day download", (status, disposition, body),
+          (200, f'attachment; filename="{prefix}MMDVM-{yesterday}.log"', stand.read(f"{logs}/MMDVM-{yesterday}.log").decode()))
+    choose("log-select", "dmrgateway")
+    wait("dmrgateway again", lambda: "QA-DMRGW-today-1" in (tail() or ""), timeout=10)
+    saved = folder / f"{prefix}DMRGateway-{today}.log"
+    saved.unlink(missing_ok=True)
+    v.click(tid("log-download"))
+    wait("browser download of the DMRGateway log", lambda: saved.exists() and saved.stat().st_size > 0, timeout=15)
+    downloaded = saved.read_text()
+    assert "QA-DMRGW-secret Password=<hidden>" in downloaded and "QA-DMRGW-today-1" in downloaded, downloaded
+    no_secret("browser download", downloaded)
+
+    # 4. Filter and pause.
+    v.type_into(tid("log-filter"), "secret")
+    wait("filter", lambda: tail() == stamp(today, 2) + "QA-DMRGW-secret Password=<hidden>")
+    v.type_into(tid("log-filter"), "")
+    wait("filter cleared", lambda: "QA-DMRGW-today-1" in tail())
+    v.click(tid("log-pause"))
+    held = stamp(today, 30) + "QA-DMRGW-while-paused"
+    append(f"DMRGateway-{today}.log", held)
+    time.sleep(2.5)
+    assert held not in tail(), "a paused window kept reading"
+    v.click(tid("log-pause"))
+    late = max(late, shown_within(held))
+
+    # 5. The page sent only ids, days and positions; requests it must refuse: 400, and nothing read for them.
+    only_ids(livelog_requests())
+    calls_before = stand.read(JOURNAL_CALLS)
+    for bad in ("source=../../etc/shadow", "source=nosuch", "source=mmdvmhost&day=2099-01-01", "source=mmdvmhost&day=2026-02-30",
+                f"source=mmdvmhost&day=../{today}", f"source=gospot-panel&day={today}", "source=gospot-panel&cursor=bad%20cursor"):
+        for path in ("/manage/api/livelog?", "/manage/api/livelog/download?"):
+            status = fetch(path + bad)[0]
+            equal(path + bad, status, 400)
+    equal("refused requests ran no journalctl", stand.read(JOURNAL_CALLS), calls_before)
+
+    # 6. Mobile: a deep link opens its source; an unknown one falls back to the classic page.
+    m = Admin(v.command, origin + "/manage/#power", 390, 844, True)
+    wait("power page on mobile", lambda: m.js("return document.title.endsWith('Power')"))
+    for source in ("ysfgateway", "gospot-panel"):
+        m.command("/url", {"url": origin + "/manage/#logs-" + source})
+        wait(f"mobile {source}", lambda: markers[source] + ("today-1" if source == "ysfgateway" else "1") in (tail() or ""), timeout=10)
+        equal(f"mobile {source} selected", select_value("log-select"), source)
+        for other, marker in markers.items():
+            if other != source:
+                assert marker not in tail(), f"mobile {source} shows {other} lines"
+        m.layout()
+        m.command("/url", {"url": origin + "/manage/#power"})
+    m.command("/url", {"url": origin + "/manage/#logs-nosuch"})
+    wait("unknown deep link", lambda: m.js("return location.hash === '#logs' && test('log-select')?.value === 'mmdvmhost' && "
+                                           "(test('log-notice')?.textContent ?? '').startsWith('Unknown log')"), timeout=10)
+    print(f"PASS Chromium Live Logs (LOG-01): #logs without a source shows only new MMDVMHost lines with the classic download; "
+          f"MMDVMHost, DMRGateway, YSFGateway and the gospot-panel journal each show only their own lines, an appended "
+          f"line in at most {late:.1f} s, and download their own file (named by host and day); the day selector shows and "
+          f"downloads yesterday's file; Password/token values masked in the window, the API download and a real browser "
+          f"download; filter and pause work; traversal, unknown id, bad or foreign day and bad cursor 400 with no journal "
+          f"read; requests carry only id/day/offset/cursor; mobile deep links #logs-<id> open their source without "
+          f"horizontal overflow; an unknown id falls back to the classic page", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", type=loopback_origin, required=True)
@@ -1576,6 +1791,7 @@ def main():
     parser.add_argument("--dstar", action="store_true")
     parser.add_argument("--monitor", action="store_true")
     parser.add_argument("--modes", action="store_true")
+    parser.add_argument("--logs", action="store_true")
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--container", type=stand_name, required=True)
@@ -1612,7 +1828,7 @@ def main():
             # /manage/ is the classic admin page; the station settings, DMR
             # services and backup pages live under their own sections.
             if not (args.expert or args.backup or args.configure or args.css or args.factory or args.wifi or args.calibration or args.jitter or args.tgif
-                    or args.hoseline or args.dstar or args.monitor or args.modes):
+                    or args.hoseline or args.dstar or args.monitor or args.modes or args.logs):
                 command("/url", {"url": args.origin + "/manage/#settings"})
                 wait("workspace menu did not load", lambda: v.js("return !!document.querySelector('nav a[href=\"#services\"]')"))
             try:
@@ -1653,6 +1869,8 @@ def run_scenario(args, v, stand, folder, original, changed):
         exercise_monitor(v, stand, args.origin, original)
     elif args.dstar:
         exercise_dstar(v, stand, args.origin, original)
+    elif args.logs:
+        exercise_logs(v, stand, args.origin, Path(folder))
     elif args.services:
         exercise_services(v, stand, original)
     else:

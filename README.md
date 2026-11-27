@@ -95,7 +95,8 @@ automatically — see [docs/INSTALL.md](docs/INSTALL.md).
   one setting.
 - **Calibration**: MMDVMCal on the board's modem with the live graph, BER
   statistics and *Save Offset*.
-- **Live Logs**, **Power** (reboot/shutdown), **Update** (host files, ID
+- **Live Logs** (any radio service log or GoSpot service journal, by day,
+  with pause, filter and secrets masked), **Power** (reboot/shutdown), **Update** (host files, ID
   databases and OS packages), **Backup/Restore**.
 
 Every write goes through a restricted helper, is validated, is checked against
@@ -136,10 +137,10 @@ hard-codes a path.
 
 - Unit tests: Go (`go test ./...` in `panel/`), the Python helpers
   (`panel/helper/test_*.py`, `radio/test_*.py`) and the UI (`npm test`).
-- 15 Chromium scenarios on an isolated stand with the real Go backend, real
+- 16 Chromium scenarios on an isolated stand with the real Go backend, real
   helpers and test systemd units — `dashboard/qa/real-write/run.sh`
   (`--configure`, `--expert`, `--services`, `--backup`, `--css`, `--factory`,
-  `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--monitor`, `--modes`)
+  `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--monitor`, `--modes`, `--logs`)
   and `qa/kiosk_screens.py`. Each opens the page, writes, re-reads, compares
   the files on disk byte for byte and checks the rollback.
 - 81 offline checks on the finished image (`image/verify-artifact.sh`):
@@ -173,7 +174,7 @@ GoSpot's own code has no licence file yet.
 
 On the backlog, not shipped (see [docs/BACKLOG.md](docs/BACKLOG.md)): arm64
 packages and image, a `gospot` command-line interface, a signed apt repository,
-a service selector on Live Logs, openSPOT-style profiles, and monitoring of
+openSPOT-style profiles, and monitoring of
 the network status of the enabled modes.
 
 ## GoSpot repositories

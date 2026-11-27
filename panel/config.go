@@ -165,6 +165,10 @@ func applySettings(s settings) error {
 		errs = append(errs, "HOSELINE_TALKGROUPS "+err.Error())
 	}
 	binDir, sbinDir := path("GOSPOT_BIN_DIR"), path("GOSPOT_SBIN_DIR")
+	sources, err := parseLogSources(s)
+	if err != nil {
+		errs = append(errs, err.Error())
+	}
 	source := s["RADIO_LOG_SOURCE"]
 	if source != "files" && source != "journal" {
 		errs = append(errs, "RADIO_LOG_SOURCE must be files or journal")
@@ -229,6 +233,7 @@ func applySettings(s settings) error {
 	bmStateDir = bm
 	gospotLogDir, radioLogSource, gospotReleaseFile, gospotHostsDir = logDir, source, release, hosts
 	gospotBinDir, gospotSbinDir = binDir, sbinDir
+	logSources = sources
 	bmKeyFile = bmKey
 	tgifKeyFile, tgifAPIURL, tgifSessionURL = tgifKey, tgifAPI, tgifSession
 	hoselinePageURL, hoselineSpotterURL, hoselineMaxListeners, hoselineTalkgroups = hosePage, hoseSpotter, hoseMax, hoseGroups

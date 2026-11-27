@@ -1213,10 +1213,52 @@ after local midnight the file for "today" may still be yesterday's name.
 The pane starts at the current end of the file and shows only what is
 appended after you open the page, polled once a second. It auto-scrolls only
 while you are already at the bottom, so you can scroll up to read without
-being dragged back down. There is no filter and no pause.
+being dragged back down.
 
 `Download the log: here` hands you the **whole** file of the day as
 `GoSpot_<hostname>_MMDVM-<date>.log`.
+
+### Choosing another log
+
+The row above the pane picks what it shows:
+
+* **`Log:`** lists the sources of `LOG_SOURCES` in `gospot.conf`: the radio
+  services' daily files in `GOSPOT_LOG_DIR` (MMDVMHost, DMRGateway,
+  YSFGateway, DGIdGateway, P25/NXDN/M17/DAPNET/APRS gateways, the
+  cross-mode tools, ircDDBGateway, DStarRepeater), the journals of the
+  GoSpot services (`gospot-panel`, `gospot-wizard`, `gospot-stage`,
+  `gospot-hostfiles`, `gospot-watchdog`, `gospot-remote`) and the fixed
+  Update and modem-flash logs. A source with no log files at all is greyed
+  out with the reason (`no log files`); `no log today` and `stopped` (the
+  service is not running) are shown next to the name.
+* Choosing a source clears the pane and shows the **last 64 KB** of that log
+  (the last 200 journal entries for a service), then follows it once a
+  second. The address becomes `/manage/#logs-<id>` (for example
+  `#logs-dmrgateway`), so a bookmark opens that log directly; plain
+  `/manage/#logs` is the classic page above.
+* **`Day:`** (daily-file sources) shows another UTC day that has a file;
+  the first entry, `(today)`, follows today's file across midnight.
+* **`Pause`** stops reading until `Resume`; nothing is lost, the pane then
+  catches up.
+* **`Filter:`** shows only the lines containing the text (case does not
+  matter); clearing it shows everything again.
+* `Download the log: here` then gives the chosen source and day:
+  `GoSpot_<hostname>_<prefix>-<date>.log` for a file, `<service>-<date>.log`
+  with up to the last 10000 journal entries for a service.
+
+Values that look like secrets are replaced with `<hidden>` both in the pane
+and in the download: anything after `Password`, `passwd`, `passphrase`,
+`APIKey`/`api_key`, `AuthKey`, `Token`, `Secret`, `PSK`, `Authorization`
+(with its `Bearer`/`Basic` scheme) or `credentials` followed by `=` or `:`,
+and the password of a `scheme://user:password@host` address. The files on
+the board are not changed.
+
+The browser only ever sends the source id, a day and its position; the
+board refuses anything else (an unknown id, a path such as
+`../../etc/shadow`, a day in the future, older than 400 days or not a date)
+with `400` before opening any file. To add or change a source, edit
+`LOG_SOURCES` (the format is described next to it) and restart
+`gospot-wizard`.
 
 ---
 
