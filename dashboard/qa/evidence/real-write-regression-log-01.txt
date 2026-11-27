@@ -1,0 +1,66 @@
+Stand regression on branch log-01 (LOG-01), 2026-11-27: qa/real-write/run.sh with each scenario
+
+// ... 117 more lines (total: 117)
+PASS Chromium Backup/Restore: classic zip download (GoSpot_Config_<host>_<Y-M-d>.zip, classic member names, exact file bytes, no PHP), restore of changed files back to the archive with modes kept and 
+exit code: 0
+
+// ... 115 more lines (total: 115)
+PASS Chromium Calibration: Start holds MMDVMHost and runs MMDVMCal on the [Modem] port, output and the saved frequency (e RXFrequency+RXOffset) shown; D-Star and + reach MMDVMCal's stdin; a second sta
+exit code: 0
+
+// ... 120 more lines (total: 120)
+PASS Chromium Configuration: sections Gateway Hardware Information, Control Software, MMDVMHost Configuration, General Configuration, DMR Configuration, Firewall Configuration, Remote Access Password;
+exit code: 0
+
+// ... 113 more lines (total: 113)
+PASS Chromium CSS Tool: defaults shown without a file; save writes the classic file (root:root 644, empty value as none) without restarts; banner colour and BannerH1 applied on admin pages and the das
+exit code: 0
+
+// ... 113 more lines (total: 113)
+PASS Chromium D-Star: MMDVMHost with the D-Star network shows D-Star Link Information (module B linked out to DCS001 C, incoming XRF023 A and dongle W1CDG; module C Down, 5min timer), the D-Star Link 
+exit code: 0
+
+// ... 116 more lines (total: 116)
+PASS Chromium Expert: Quick Edit ColorCode 1 -> 5 with exact file comparison and one MMDVMHost restart, reopen shows 5, unchanged form writes nothing, stale form 409 keeps the newer file, missing CSRF
+exit code: 0
+
+// ... 115 more lines (total: 115)
+PASS Chromium Factory Reset: Cancel writes nothing; OK restores MMDVMHost, DMRGateway and the missing YSFGateway byte-for-byte from config_clean.zip with owners and modes kept, removes the controller 
+exit code: 0
+
+// ... 112 more lines (total: 112)
+FAIL: {"value":{"error":"javascript error","message":"javascript error: Cannot read properties of null (reading 'innerHTML')\n  (Session info: chrome=158.0.8127.36)","stacktrace":"#0 0x627b9d3bf23a \u
+exit code: 1
+
+// ... 113 more lines (total: 113)
+PASS Chromium Jitter Test: #expert-tool-jitter-brandmeister runs gospot-jittertest BM into a cleared log (root:root 644) and shows it; a second run 409 while one runs; unknown group 400; no group runs
+exit code: 0
+
+// ... 113 more lines (total: 113)
+PASS Chromium Live Logs (LOG-01): #logs without a source shows only new MMDVMHost lines with the classic download; MMDVMHost, DMRGateway, YSFGateway and the gospot-panel journal each show only their o
+exit code: 0
+
+// ... 117 more lines (total: 117)
+PASS Chromium DMR services: ColorCode 1 -> 7, TGRewrite0 destination 91 -> 310; fresh GET, exact two-INI comparison, confirmed rollback; CSRF 403, invalid rule 422, stale 409, no extra restarts
+exit code: 0
+
+// ... 125 more lines (total: 125)
+PASS on-disk settings: Callsign=DEMO1 -> DEMO2; master Address=192.0.2.11 -> 192.0.2.12; all other bytes unchanged; applied SHA256: MMDVM-Host.ini 66bdeee5e5f002d07e508e166f0cbcb25eb597beba1cdd65e300b
+PASS confirmed operator rollback: both original files byte-identical, previous.json consumed
+PASS injected settings failure: both files restored, service recovery order, no pending state, UI reread
+exit code: 0
+
+// ... 113 more lines (total: 113)
+PASS Chromium TGIF: admin page paints the classic table with placeholders, then the fake API's static TG91(1) TG235(2) and dynamic TG9990(2); Set Static add/remove and Set Dynamic remove send exactly 
+exit code: 0
+
+// ... 113 more lines (total: 113)
+PASS Chromium Wi-Fi (wpa_supplicant): two networks listed without keys; save without CSRF 403; Delete + Save sends one POST and removes only the first block (root:root 600), fresh GET shows one networ
+exit code: 0
+
+Retry of the hoseline start-up failure:
+$ qa/real-write/run.sh --hoseline   # 2026-11-27T22:17:09Z LOG-01 branch log-01
+PASS Chromium Hoseline: table under Local RF Activity lists HOSELINE_TALKGROUPS (TG91 default); Play opens one relay for TG2504 (spotter saw the page token, Origin and the spotter subprotocol, then [1
+exit code: 0
+
+Result: 14/14 scenarios pass (hoseline on the second run; its first run failed before the page loaded).

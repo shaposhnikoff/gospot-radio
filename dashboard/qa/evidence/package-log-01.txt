@@ -1,0 +1,8 @@
+$ scripts/build-deb && scripts/test-deb-entry build/release-D2UOO2/gospot_0.3.4-1_armhf.deb   # 2026-11-27T22:18:51Z branch log-01
+PASS native artifact audit: 70 files; no PHP or classic runtime
+dpkg-deb: building package 'gospot' in 'build/release-D2UOO2/gospot_0.3.4-1_armhf.deb'.
+6348f5b8be5055af1f8df683e37b4cd62438fd7b3284a1896df6fd90a39dd0e2  build/release-D2UOO2/gospot_0.3.4-1_armhf.deb
+PASS native artifact audit: 71 files; no PHP or classic runtime
+PASS exact ARM binary: native operator HTML and 42 resources match package bytes; runtime, redirects and method restrictions verified
+PASS exact ARM binary: authenticated HTTPS management HTML/assets match package; anonymous request rejected; no PHP process or radio command used
+exit code: 0
