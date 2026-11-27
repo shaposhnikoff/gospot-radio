@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callsign, target, rssi, lossStyle, berStyle, loss, ber, duration, liveSeconds, modeLabel, cellStyle, themeStyle, type Row } from './classic';
+import { callsign, target, rssi, lossStyle, berStyle, loss, ber, duration, liveSeconds, modeLabel, cellStyle, themeStyle, monitorAlerts, type Dashboard, type Row } from './classic';
 
 const row = (x: Partial<Row>): Row => ({ time: '2026-11-27T06:00:00Z', clock: '', mode: 'DMR Slot 2', callsign: 'UT3UDX', target: 'TG 91', source: 'Net', duration: 1.2, loss: 0, ber: 0, rssi: null, live: false, ...x });
 
@@ -60,4 +60,19 @@ test('CSS Tool theme and lookup service follow pistar-css.php and lh.php', () =>
   assert.ok(q.kind === 'call' && q.href === 'https://www.qrz.com/db/UT3UDX');
   const r = callsign('UT3UDX');
   assert.ok(r.kind === 'call' && r.href === 'https://database.radioid.net/database/view?callsign=UT3UDX');
+});
+
+test('monitor alerts name the modes reported down', () => {
+  const clock = (iso: string) => iso.slice(11, 16);
+  const d = (Down: unknown) => ({ Monitor: { Action: 'restart', Paused: false, Down } }) as unknown as Dashboard;
+  assert.deepEqual(monitorAlerts(null, clock), []);
+  assert.deepEqual(monitorAlerts({} as Dashboard, clock), []);
+  assert.deepEqual(monitorAlerts(d([]), clock), []);
+  assert.deepEqual(monitorAlerts(d([
+    { mode: 'YSF', state: 'fail', down: true, since: '2026-11-27T12:03:00Z', process: 'YSFGateway', restarts: 2, lastAction: 'restarted YSFGateway' },
+    { mode: 'DMR', state: 'warn', down: true, since: '2026-11-27T12:05:00Z', restarts: 3, lastAction: 'restart limit reached (3 per 1h0m0s): operator needed' },
+    { mode: 'P25', state: 'on', down: false, restarts: 0 },
+  ]), clock), ['YSF Net down since 12:03, restarted 2×', 'DMR Net down since 12:05, restarted 3×, operator needed']);
+  assert.deepEqual(monitorAlerts(d([{ mode: 'NXDN', state: 'fail', down: true, restarts: 0 }]), clock), ['NXDN Net down']);
+  assert.deepEqual(monitorAlerts(d('nonsense'), clock), []);
 });

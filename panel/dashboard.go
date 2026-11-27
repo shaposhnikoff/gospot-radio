@@ -105,6 +105,27 @@ type dashboard struct {
 	TimeZone   string
 	Now        time.Time
 	Theme      themeData
+	// Monitor: the network status monitor's view (MON-01), when it runs.
+	Monitor *dashMonitor `json:",omitempty"`
+}
+
+type dashMonitor struct {
+	Action string
+	Paused bool
+	Down   []monitorMode // the modes reported down, in Network Status order
+}
+
+func dashboardMonitor(st *monitorState) *dashMonitor {
+	if st == nil {
+		return nil
+	}
+	d := &dashMonitor{Action: st.Action, Paused: st.Paused != "", Down: []monitorMode{}}
+	for _, m := range st.Modes {
+		if m.Down {
+			d.Down = append(d.Down, m)
+		}
+	}
+	return d
 }
 
 func runningProcesses() map[string]bool {
@@ -485,6 +506,9 @@ func gatherDashboard(now time.Time) dashboard {
 	})
 	d.DStarInfo = dstarDashboard(d.Controller, mmdvm, ircddbINI.load())
 	d.Theme = currentTheme()
+	if monitorCfg.enable {
+		d.Monitor = dashboardMonitor(readMonitorState(monitorCfg.stateFile, now))
+	}
 	return d
 }
 

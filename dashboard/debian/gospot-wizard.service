@@ -6,6 +6,8 @@ After=network.target
 User=gospot-wizard
 Group=gospot-wizard
 UMask=0077
+# Reads the radio logs for the DMR master login state, as the status panel does.
+SupplementaryGroups=systemd-journal
 ExecStart=@EXECSTART@
 Restart=on-failure
 RestartSec=5

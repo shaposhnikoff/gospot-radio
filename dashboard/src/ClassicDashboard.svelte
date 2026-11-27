@@ -4,7 +4,7 @@
   import { onMount } from 'svelte';
   import {
     type Dashboard, type Row, cellStyle, trxStyle, modeLabel, target, callsign, liveSeconds,
-    duration, loss, ber, lossStyle, berStyle, rssi, red, green, dataNote, applyTheme,
+    duration, loss, ber, lossStyle, berStyle, rssi, red, green, dataNote, applyTheme, monitorAlerts,
   } from './classic';
   import { readJSON, serviceOrigin } from './runtime';
   import LinkManagers from './LinkManagers.svelte';
@@ -230,6 +230,7 @@
       <table>
         <tbody>
           <tr><th colspan="2">Network Status</th></tr>
+          {#each monitorAlerts(d) as alert}<tr><td colspan="2" class="monitor-alert" style="background: #f33; color: #fff; white-space: normal;">{alert}</td></tr>{/each}
           {#each pairs(d.Networks) as p}<tr>{#each p as c}<td style={cellStyle(c.state)}>{c.label}</td>{/each}</tr>{/each}
         </tbody>
       </table>

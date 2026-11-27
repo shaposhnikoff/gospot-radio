@@ -651,6 +651,27 @@ gateway configuration. `panel/services.go` reports service state through
 Logs (an offset-based tail, 256 KiB per chunk, negative offset meaning "start
 at the current end" as the classic pages do) and the Power/Update pages.
 
+
+### The network status monitor
+
+`panel/monitor.go` runs inside the management process (`-admin-listen`,
+`gospot-wizard`) when `MONITOR_ENABLE=1`, because that is the service allowed
+to restart units. It follows the radio logs itself (`followRadioLogs`, for the
+DMR master login state) and, every `MONITOR_INTERVAL`, builds a reduced
+`dashInputs` (MMDVMHost and DMRGateway INIs, `/proc`, the login state) and
+asks `cell()` for each network — the same function the Network Status panel
+uses, so the two cannot disagree. A per-mode state machine counts bad checks,
+pauses for `MONITOR_START_GRACE` after start, after a change of any radio INI
+(modification time and size) and after its own restart, and spends a restart
+budget per `MONITOR_RESTART_WINDOW`. Restarts go through
+`sudo -n gospot-monitor restart <process>`: the sudoers line lists the eight
+watched processes explicitly, and the helper takes the unit only from the
+root-owned `WATCHDOG_*_PROCESSES` settings. The state is written atomically,
+mode `0644`, to `MONITOR_STATE_FILE` in the unit's `RuntimeDirectory`
+(derived from that setting by `scripts/build-deb`); the status panel reads it
+into `/api/dashboard` (`Monitor`, only when it is fresh) for the dashboard,
+the admin page and `/kiosk`. `/manage/api/monitor` returns the full state.
+
 ## 7. Frontend
 
 Svelte 5 + TypeScript, built by Vite (`base: './'`, `target: 'es2022'`,

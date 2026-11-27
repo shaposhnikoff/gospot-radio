@@ -20,6 +20,16 @@ if len(sys.argv) == 3 and sys.argv[1] in ("stop", "start"):
     sys.exit(0)
 assert len(sys.argv) == 3 and sys.argv[1] == "restart"
 unit = sys.argv[2]
+# --monitor: gospot-monitor restarts the YSFGateway stand-in. The restart is
+# recorded; the process comes back only once the scenario allows it.
+if unit == "ysfgateway.service":
+    import subprocess
+    with (qa / "monitor-restarts").open("a") as log:
+        print(unit, file=log)
+    if (qa / "ysf-revive").exists():
+        subprocess.Popen(["/usr/local/bin/YSFGateway", "infinity"], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    sys.exit(0)
 assert unit in ("dmrgateway.service", "mmdvmhost.service")
 fault = qa / ("fail-next-" + unit.removesuffix(".service"))
 fail = fault.exists()

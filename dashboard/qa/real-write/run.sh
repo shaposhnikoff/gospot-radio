@@ -28,6 +28,8 @@ tgif=false
 if [[ ${1:-} == --tgif ]]; then scenario+=(--tgif); tgif=true; shift; fi
 hoseline=false
 if [[ ${1:-} == --hoseline ]]; then scenario+=(--hoseline); hoseline=true; shift; fi
+monitor=false
+if [[ ${1:-} == --monitor ]]; then scenario+=(--monitor); monitor=true; shift; fi
 if (($#)); then
   [[ $# == 2 && $1 == --dist ]] || { echo "Usage: $0 [--dist build/release-.../ui]" >&2; exit 2; }
   dist=$(realpath -e "$2")
@@ -78,6 +80,14 @@ sed 's|@DASHBOARD_LIB_DIR@|/usr/local/libexec|g' debian/sudoers >"$work/sudoers"
 # --wifi: the Wi-Fi page edits a wpa_supplicant.conf fixture (no NetworkManager here).
 stand_conf=()
 if $wifi; then stand_conf=(-e 's|^WIFI_BACKEND=.*|WIFI_BACKEND=wpa_supplicant|'); fi
+# The network status monitor runs only in --monitor, fast and on YSF only (the
+# stand has no radio processes, so every other mode would read red).
+if $monitor; then
+  stand_conf+=(-e 's|^MONITOR_INTERVAL=.*|MONITOR_INTERVAL=2|' -e 's|^MONITOR_FAIL_AFTER=.*|MONITOR_FAIL_AFTER=2|'
+               -e 's|^MONITOR_START_GRACE=.*|MONITOR_START_GRACE=4|' -e 's|^MONITOR_MODES=.*|MONITOR_MODES=YSF|')
+else
+  stand_conf+=(-e 's|^MONITOR_ENABLE=.*|MONITOR_ENABLE=0|')
+fi
 sed "${stand_conf[@]}" -e 's|^CONF_MMDVMHOST=.*|CONF_MMDVMHOST=/etc/MMDVM-Host.ini|' -e 's|^CONF_DMRGATEWAY=.*|CONF_DMRGATEWAY=/etc/DMRGateway.ini|' \
     -e 's|^DASHBOARD_LIB_DIR=.*|DASHBOARD_LIB_DIR=/usr/local/libexec|' -e 's|^DASHBOARD_UI_DIR=.*|DASHBOARD_UI_DIR=/usr/local/share/gospot-native-ui|' \
     gospot.conf >"$work/gospot.conf"
@@ -115,7 +125,7 @@ radio_share=$(sed -n 's/^RADIO_SHARE_DIR=//p' gospot.conf)
 bins=$(sed -n 's/^REFERENCE_BINARIES_BIN_DIR=//p' gospot.conf)
 docker exec "$name" mkdir -p "$radio_share"
 docker cp "$bins/config_clean.zip" "$name:$radio_share/config_clean.zip"
-for h in gospot-config gospot-configure gospot-calibrate gospot-jitter; do
+for h in gospot-config gospot-configure gospot-calibrate gospot-jitter gospot-monitor; do
   docker cp "../panel/helper/$h" "$name:/usr/local/libexec/$h"
   test "$(sha256sum "../panel/helper/$h"|cut -d' ' -f1)" = "$(docker exec "$name" sha256sum "/usr/local/libexec/$h"|cut -d' ' -f1)"
 done
@@ -154,6 +164,19 @@ if $hoseline; then
     --cert /run/credentials/cert.pem --key /run/credentials/key.pem --log /run/gospot-qa/hoseline-events
   # Trust the stand certificate for the fake page and spotter only in this stand.
   wizard_env=(-e SSL_CERT_FILE=/run/credentials/cert.pem)
+fi
+# The monitor's runtime directory (RuntimeDirectory= of gospot-wizard on a board).
+monitor_dir=$(dirname "$(sed -n 's/^MONITOR_STATE_FILE=//p' "$work/gospot.conf")")
+docker exec "$name" install -d -o gospot-wizard -g gospot-wizard -m 0755 "$monitor_dir"
+if $monitor; then
+  # YSF on, with a YSFGateway stand-in (a copy of sleep: /proc/*/comm is its name).
+  docker exec "$name" sh -eu -c '
+    printf "\n[System Fusion]\nEnable=1\n\n[System Fusion Network]\nEnable=1\n" >>/etc/MMDVM-Host.ini
+    # World-readable as on a Pi-Star board, so the services can read the modes.
+    chmod 644 /etc/MMDVM-Host.ini
+    cp /bin/sleep /usr/local/bin/YSFGateway
+  '
+  docker exec -d "$name" /usr/local/bin/YSFGateway infinity
 fi
 # The status panel feeds /manage/api/dashboard (theme, versions); it listens on PANEL_PORT from gospot.conf.
 docker exec -d --user gospot-wizard "$name" sh -c 'exec /usr/local/bin/gospot-wizard 2>>/tmp/gospot-panel.log'

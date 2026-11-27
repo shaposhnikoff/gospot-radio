@@ -142,6 +142,36 @@ The daemon checked per network is `ircddbgatewayd` for D-Star, `YSFGateway`,
 modes, and `MMDVMHost` — or `DMRGateway`, when DMR goes through the gateway —
 for DMR. Everything else is owned by `MMDVMHost`.
 
+#### The network status monitor
+
+The HTTPS management service (`gospot-wizard`) checks these cells for you
+every `MONITOR_INTERVAL` seconds (10 by default), with exactly the rules
+above. A red or yellow cell that stays so for `MONITOR_FAIL_AFTER` checks in a
+row (3, so 30 seconds) is reported down:
+
+* the dashboard, the admin page and `/kiosk` show a red line such as
+  `YSF Net down since 12:03, restarted 1×` above Network Status (on `/kiosk`
+  in the header);
+* with `MONITOR_ACTION=restart` (the default) the mode's daemon from the list
+  above is restarted — at most `MONITOR_RESTART_LIMIT` times (3) per
+  `MONITOR_RESTART_WINDOW` (one hour); after that the line ends with
+  `operator needed` and nothing more is restarted until the window passes.
+  With `MONITOR_ACTION=notify` it only reports;
+* every change is written to the management service's journal:
+  `journalctl -u gospot-wizard | grep monitor:`.
+
+Nothing is counted for `MONITOR_START_GRACE` seconds (60) after the service
+starts, after a radio configuration file changes (Configuration, Expert,
+restore) and after a restart, so applying settings never triggers it.
+`MONITOR_MODES` limits it to some modes (`DMR,YSF`); `MONITOR_ENABLE=0` turns
+it off. The settings are in `/etc/gospot/gospot.conf`; restart
+`gospot-wizard` after changing them. The current state, per mode, is at
+`/manage/api/monitor`.
+
+`gospot-watchdog` still runs: it checks every five minutes that the radio
+processes exist. The monitor is faster, follows the Network Status colours
+(including a failed DMR master login) and keeps a restart budget.
+
 ### 2.5 Radio Info
 
 | Row | What it shows |

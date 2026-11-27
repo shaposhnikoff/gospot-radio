@@ -180,6 +180,35 @@ func applySettings(s settings) error {
 		path(key)
 	}
 	pp, mp, op := port("PANEL_PORT"), port("MANAGEMENT_PORT"), port("OPERATOR_PORT")
+	mon := monitorSettings{enable: s["MONITOR_ENABLE"] == "1", action: s["MONITOR_ACTION"],
+		interval: seconds("MONITOR_INTERVAL", 2, 3600), grace: seconds("MONITOR_START_GRACE", 0, 3600),
+		window: seconds("MONITOR_RESTART_WINDOW", 60, 86400), stateFile: path("MONITOR_STATE_FILE"),
+		helper: filepath.Join(lib, "gospot-monitor")}
+	if v := s["MONITOR_ENABLE"]; v != "0" && v != "1" {
+		errs = append(errs, "MONITOR_ENABLE must be 0 or 1")
+	}
+	if mon.action != "restart" && mon.action != "notify" {
+		errs = append(errs, "MONITOR_ACTION must be restart or notify")
+	}
+	if n, err := strconv.Atoi(s["MONITOR_FAIL_AFTER"]); err != nil || n < 1 || n > 100 {
+		errs = append(errs, "MONITOR_FAIL_AFTER must be 1 to 100")
+	} else {
+		mon.failAfter = n
+	}
+	if n, err := strconv.Atoi(s["MONITOR_RESTART_LIMIT"]); err != nil || n < 0 || n > 100 {
+		errs = append(errs, "MONITOR_RESTART_LIMIT must be 0 to 100")
+	} else {
+		mon.restartLimit = n
+	}
+	if v := s["MONITOR_MODES"]; v != "all" {
+		for _, m := range strings.Split(v, ",") {
+			if !slices.Contains(monitorModeNames(), m) || slices.Contains(mon.modes, m) {
+				errs = append(errs, "MONITOR_MODES must be all or a list of "+strings.Join(monitorModeNames(), ","))
+				break
+			}
+			mon.modes = append(mon.modes, m)
+		}
+	}
 	if len(errs) > 0 {
 		return fmt.Errorf("invalid settings: %s", strings.Join(errs, "; "))
 	}
@@ -206,6 +235,7 @@ func applySettings(s settings) error {
 	gospotCSSFile = cssFile
 	gospotKeeperLog = keeperLog
 	cfgPanelPort, cfgManagementPort, cfgOperatorPort = pp, mp, op
+	monitorCfg = mon
 	modemDiagnostic, masterDiagnostic = diagnosticFor(modem, modemRules), diagnosticFor(master, masterRules)
 	return nil
 }

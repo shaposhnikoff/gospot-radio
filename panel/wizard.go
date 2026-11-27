@@ -145,6 +145,9 @@ func wizardHandler(helper wizardHelper, assetDir string) http.HandlerFunc {
 		case "/manage/api/configure/factory-reset":
 			serveFactoryReset(w, r, runConfigureHelper)
 			return
+		case "/manage/api/monitor":
+			serveMonitor(w, r, activeMonitor)
+			return
 		case "/manage/api/hoseline", "/manage/api/hoseline/groups":
 			hose.serve(w, r)
 			return

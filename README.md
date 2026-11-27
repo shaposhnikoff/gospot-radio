@@ -136,10 +136,10 @@ hard-codes a path.
 
 - Unit tests: Go (`go test ./...` in `panel/`), the Python helpers
   (`panel/helper/test_*.py`, `radio/test_*.py`) and the UI (`npm test`).
-- 13 Chromium scenarios on an isolated stand with the real Go backend, real
+- 14 Chromium scenarios on an isolated stand with the real Go backend, real
   helpers and test systemd units — `dashboard/qa/real-write/run.sh`
   (`--configure`, `--expert`, `--services`, `--backup`, `--css`, `--factory`,
-  `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`)
+  `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--monitor`)
   and `qa/kiosk_screens.py`. Each opens the page, writes, re-reads, compares
   the files on disk byte for byte and checks the rollback.
 - 81 offline checks on the finished image (`image/verify-artifact.sh`):

@@ -26,7 +26,33 @@ export type Dashboard = {
   DStarInfo?: DStarInfo | null;
   Heard: Row[] | null; Local: Row[] | null; HeardReady: boolean; TimeZone: string; Now: string;
   Theme?: Theme;
+  // The network status monitor (MON-01), when it runs: the modes it reports down.
+  Monitor?: { Action: string; Paused: boolean; Down: MonitorMode[] | null } | null;
 };
+
+export type MonitorMode = {
+  mode: string; state: string; down: boolean; since?: string; process?: string;
+  restarts: number; lastAction?: string; lastAt?: string;
+};
+
+const hhmm = (iso: string) => {
+  const t = new Date(iso);
+  return Number.isNaN(t.getTime()) ? '' : `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+};
+
+// One line per mode the monitor reports down, e.g. "YSF Net down since 12:03,
+// restarted 2×" or "... operator needed" once the restart budget is spent.
+export function monitorAlerts(d: Dashboard | null | undefined, clock: (iso: string) => string = hhmm): string[] {
+  const down = d?.Monitor?.Down;
+  if (!Array.isArray(down)) return [];
+  return down.filter(m => m && typeof m.mode === 'string' && m.down).map(m => {
+    let line = `${m.mode} Net down`;
+    if (m.since && clock(m.since)) line += ` since ${clock(m.since)}`;
+    if (m.restarts > 0) line += `, restarted ${m.restarts}×`;
+    if (m.lastAction?.includes('operator needed')) line += ', operator needed';
+    return line;
+  });
+}
 
 // /etc/gospot-css.ini as css/pistar-css.php applies it (colours are validated
 // hex values from the server); BannerH1/BannerExt are shown as plain text.

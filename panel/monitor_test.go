@@ -1,0 +1,268 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A board with DMR through DMRGateway and YSF enabled.
+const monitorHost = "[General]\nCallsign=UT3UDX\n[DMR]\nEnable=1\n[DMR Network]\nEnable=1\nAddress=127.0.0.1\n" +
+	"[System Fusion]\nEnable=1\n[System Fusion Network]\nEnable=1\n[P25]\nEnable=0\n[P25 Network]\nEnable=0\n"
+
+type monitorRig struct {
+	m        *monitor
+	now      time.Time
+	procs    map[string]bool
+	login    map[string]int
+	host     string
+	stamp    string
+	restarts []string
+	fail     bool
+	logs     []string
+}
+
+func newMonitorRig(t *testing.T, cfg monitorSettings) *monitorRig {
+	t.Helper()
+	r := &monitorRig{now: time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC), host: monitorHost, stamp: "a",
+		procs: map[string]bool{"MMDVMHost": true, "DMRGateway": true, "YSFGateway": true}, login: map[string]int{}}
+	if cfg.interval == 0 {
+		cfg = monitorSettings{enable: true, interval: 10 * time.Second, grace: 60 * time.Second, window: time.Hour,
+			failAfter: 3, restartLimit: 3, action: "restart"}
+	}
+	r.m = &monitor{cfg: cfg, modes: map[string]*monitorMode{},
+		now: func() time.Time { return r.now },
+		inputs: func() dashInputs {
+			return dashInputs{host: parseINI(strings.NewReader(r.host)), procs: r.procs, login: r.login, controller: "mmdvmhost"}
+		},
+		stamp: func() string { return r.stamp },
+		restart: func(_ context.Context, p string) error {
+			r.restarts = append(r.restarts, p)
+			if r.fail {
+				return errors.New("exit status 1")
+			}
+			return nil
+		},
+		logf: func(f string, a ...any) { r.logs = append(r.logs, fmt.Sprintf(f, a...)) },
+	}
+	r.m.quietUntil, r.m.lastStamp = r.now.Add(cfg.grace), r.stamp
+	return r
+}
+
+// tick advances one interval and runs a check.
+func (r *monitorRig) tick() monitorState {
+	r.now = r.now.Add(r.m.cfg.interval)
+	return r.m.step(context.Background())
+}
+
+func (r *monitorRig) mode(st monitorState, label string) monitorMode {
+	for _, m := range st.Modes {
+		if m.Mode == label {
+			return m
+		}
+	}
+	return monitorMode{}
+}
+
+func TestMonitorRestartsAGatewayAfterThreeRedChecks(t *testing.T) {
+	r := newMonitorRig(t, monitorSettings{})
+	r.procs["YSFGateway"] = false
+	// The first minute after the start only shows the colour.
+	for i := 0; i < 5; i++ {
+		st := r.tick()
+		if y := r.mode(st, "YSF"); y.State != "fail" || y.Down || st.Paused == "" || y.Since != nil {
+			t.Fatalf("grace check %d: %+v paused=%q", i, y, st.Paused)
+		}
+	}
+	r.tick()
+	r.tick()
+	if len(r.restarts) != 0 || r.mode(r.m.state, "YSF").Down {
+		t.Fatalf("down before MONITOR_FAIL_AFTER checks: %v", r.restarts)
+	}
+	st := r.tick()
+	y := r.mode(st, "YSF")
+	if !slices.Equal(r.restarts, []string{"YSFGateway"}) || !y.Down || y.Restarts != 1 || y.LastAction != "restarted YSFGateway" ||
+		y.Process != "YSFGateway" || y.Since == nil {
+		t.Fatalf("after the third red check: %v %+v", r.restarts, y)
+	}
+	// DMR stayed green and was never touched.
+	if d := r.mode(st, "DMR"); d.State != "on" || d.Down {
+		t.Fatalf("DMR: %+v", d)
+	}
+	// Disabled P25 is off, not checked.
+	if p := r.mode(st, "P25"); p.State != "off" {
+		t.Fatalf("P25: %+v", p)
+	}
+	// The gateway comes back: up again, logged once.
+	r.procs["YSFGateway"] = true
+	if y := r.mode(r.tick(), "YSF"); y.State != "on" || y.Down || y.Since != nil {
+		t.Fatalf("recovered: %+v", y)
+	}
+	logs := strings.Join(r.logs, "\n")
+	for _, want := range []string{"YSF Net down since 12:01:00: YSFGateway is not running", "YSF Net: restarted YSFGateway (1 in the last 1h0m0s)", "YSF Net is up again"} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("log lacks %q:\n%s", want, logs)
+		}
+	}
+}
+
+func TestMonitorRestartBudgetThenOperatorNeeded(t *testing.T) {
+	r := newMonitorRig(t, monitorSettings{enable: true, interval: 10 * time.Second, grace: 20 * time.Second,
+		window: 10 * time.Minute, failAfter: 2, restartLimit: 2, action: "restart"})
+	r.procs["YSFGateway"] = false
+	for i := 0; i < 40; i++ {
+		r.tick()
+	}
+	if !slices.Equal(r.restarts, []string{"YSFGateway", "YSFGateway"}) {
+		t.Fatalf("restarts within the budget: %v", r.restarts)
+	}
+	y := r.mode(r.m.state, "YSF")
+	if !strings.HasPrefix(y.LastAction, "restart limit reached (2 per 10m0s): operator needed") || y.Restarts != 2 {
+		t.Fatalf("after the budget: %+v", y)
+	}
+	if n := strings.Count(strings.Join(r.logs, "\n"), "operator needed"); n != 1 {
+		t.Fatalf("operator-needed logged %d times", n)
+	}
+	// Once the window has passed the budget is free again.
+	for i := 0; i < 60; i++ {
+		r.tick()
+	}
+	if len(r.restarts) < 3 {
+		t.Fatalf("no restart after the window: %v", r.restarts)
+	}
+}
+
+func TestMonitorNotifyNeverRestarts(t *testing.T) {
+	r := newMonitorRig(t, monitorSettings{enable: true, interval: 10 * time.Second, window: time.Hour, failAfter: 3, restartLimit: 3, action: "notify"})
+	r.procs["YSFGateway"] = false
+	var st monitorState
+	for i := 0; i < 10; i++ {
+		st = r.tick()
+	}
+	y := r.mode(st, "YSF")
+	if len(r.restarts) != 0 || !y.Down || y.LastAction != "reported (MONITOR_ACTION=notify)" || st.Action != "notify" {
+		t.Fatalf("notify: %v %+v", r.restarts, y)
+	}
+}
+
+func TestMonitorDMRLoginFailureRestartsTheGatewayOrHost(t *testing.T) {
+	r := newMonitorRig(t, monitorSettings{enable: true, interval: 10 * time.Second, window: time.Hour, failAfter: 3, restartLimit: 3, action: "restart"})
+	r.login[masterUnit] = -1 // DMRGateway runs, the master login failed: amber
+	for i := 0; i < 3; i++ {
+		r.tick()
+	}
+	if d := r.mode(r.m.state, "DMR"); d.State != "warn" || !slices.Equal(r.restarts, []string{"DMRGateway"}) {
+		t.Fatalf("amber DMR: %+v %v", d, r.restarts)
+	}
+	if !strings.Contains(strings.Join(r.logs, "\n"), "DMR Net down since 12:00:10: the DMR master login failed") {
+		t.Fatalf("log: %v", r.logs)
+	}
+	// MMDVMHost talking to the master directly: the host is restarted.
+	r2 := newMonitorRig(t, monitorSettings{enable: true, interval: 10 * time.Second, window: time.Hour, failAfter: 1, restartLimit: 3, action: "restart"})
+	r2.host = strings.Replace(monitorHost, "Address=127.0.0.1", "Address=203.0.113.5", 1)
+	r2.procs["MMDVMHost"] = false
+	r2.tick()
+	if !slices.Contains(r2.restarts, "MMDVMHost") {
+		t.Fatalf("direct DMR: %v", r2.restarts)
+	}
+}
+
+func TestMonitorPausesAfterAConfigurationChange(t *testing.T) {
+	r := newMonitorRig(t, monitorSettings{enable: true, interval: 10 * time.Second, grace: 30 * time.Second, window: time.Hour, failAfter: 1, restartLimit: 3, action: "restart"})
+	for i := 0; i < 4; i++ {
+		r.tick() // past the start grace, all green
+	}
+	r.stamp = "b" // Configuration applied: the gateway is restarting
+	r.procs["YSFGateway"] = false
+	st := r.tick()
+	if st.Paused == "" || len(r.restarts) != 0 {
+		t.Fatalf("not paused after a configuration change: %+v %v", st, r.restarts)
+	}
+	r.tick()
+	r.tick()
+	if len(r.restarts) != 0 {
+		t.Fatalf("restart during the pause: %v", r.restarts)
+	}
+	r.tick()
+	if !slices.Equal(r.restarts, []string{"YSFGateway"}) {
+		t.Fatalf("after the pause: %v", r.restarts)
+	}
+}
+
+func TestMonitorOnlyWatchesMonitorModes(t *testing.T) {
+	r := newMonitorRig(t, monitorSettings{enable: true, interval: 10 * time.Second, window: time.Hour, failAfter: 1, restartLimit: 3, action: "restart", modes: []string{"DMR"}})
+	r.procs["YSFGateway"] = false
+	st := r.tick()
+	if y := r.mode(st, "YSF"); y.State != "off" || len(r.restarts) != 0 {
+		t.Fatalf("unwatched YSF: %+v %v", y, r.restarts)
+	}
+}
+
+func TestMonitorFailedRestartIsReported(t *testing.T) {
+	r := newMonitorRig(t, monitorSettings{enable: true, interval: 10 * time.Second, window: time.Hour, failAfter: 1, restartLimit: 3, action: "restart"})
+	r.procs["YSFGateway"], r.fail = false, true
+	if y := r.mode(r.tick(), "YSF"); y.LastAction != "restart of YSFGateway failed" {
+		t.Fatalf("%+v", y)
+	}
+}
+
+func TestMonitorStateFileForTheDashboard(t *testing.T) {
+	r := newMonitorRig(t, monitorSettings{enable: true, interval: 10 * time.Second, window: time.Hour, failAfter: 1, restartLimit: 3, action: "restart"})
+	r.procs["YSFGateway"] = false
+	st := r.tick()
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := writeMonitorState(path, st); err != nil {
+		t.Fatal(err)
+	}
+	got := readMonitorState(path, r.now.Add(5*time.Second))
+	d := dashboardMonitor(got)
+	if d == nil || d.Action != "restart" || len(d.Down) != 1 || d.Down[0].Mode != "YSF" || d.Down[0].Restarts != 1 {
+		t.Fatalf("dashboard view: %+v", d)
+	}
+	// A state older than three intervals is ignored (the monitor stopped).
+	if readMonitorState(path, r.now.Add(time.Minute)) != nil {
+		t.Fatal("stale state shown")
+	}
+	if readMonitorState(filepath.Join(t.TempDir(), "missing.json"), r.now) != nil {
+		t.Fatal("missing state shown")
+	}
+}
+
+func TestMonitorSettings(t *testing.T) {
+	base, err := readSettings(filepath.Join("..", "dashboard", "gospot.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = applySettings(base) }()
+	if err := applySettings(base); err != nil {
+		t.Fatal(err)
+	}
+	if !monitorCfg.enable || monitorCfg.interval != 10*time.Second || monitorCfg.failAfter != 3 || monitorCfg.action != "restart" ||
+		monitorCfg.modes != nil || !strings.HasSuffix(monitorCfg.helper, "/gospot-monitor") {
+		t.Fatalf("shipped monitor settings: %+v", monitorCfg)
+	}
+	for key, bad := range map[string]string{"MONITOR_ACTION": "reboot", "MONITOR_MODES": "DMR,FM", "MONITOR_INTERVAL": "1",
+		"MONITOR_ENABLE": "yes", "MONITOR_FAIL_AFTER": "0", "MONITOR_STATE_FILE": "state.json"} {
+		s := settings{}
+		for k, v := range base {
+			s[k] = v
+		}
+		s[key] = bad
+		if err := applySettings(s); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s=%s accepted: %v", key, bad, err)
+		}
+	}
+	s := settings{}
+	for k, v := range base {
+		s[k] = v
+	}
+	s["MONITOR_MODES"] = "DMR,YSF"
+	if err := applySettings(s); err != nil || !slices.Equal(monitorCfg.modes, []string{"DMR", "YSF"}) {
+		t.Fatalf("MONITOR_MODES=DMR,YSF: %v %v", err, monitorCfg.modes)
+	}
+}

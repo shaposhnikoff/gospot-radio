@@ -1200,6 +1200,72 @@ DSTAR_PASSWORD = "rc-Secret-7"  # remotePassword of the ircddbgateway fixture
 DSTAR_ACCEPTED = "remotecontrold: command accepted by the gateway/starnetserver"
 
 
+MONITOR_RESTARTS = "/run/gospot-qa/monitor-restarts"
+MONITOR_REVIVE = "/run/gospot-qa/ysf-revive"
+
+
+def exercise_monitor(v, stand, origin, original):
+    """MON-01 network status monitor, run by run.sh --monitor: YSF enabled with a
+    YSFGateway stand-in, MONITOR_INTERVAL=2, MONITOR_FAIL_AFTER=2,
+    MONITOR_START_GRACE=4, MONITOR_MODES=YSF."""
+    history = stand.restarts()
+    conf = stand_settings(stand)
+    interval, fail_after, grace = (int(conf[k]) for k in ("MONITOR_INTERVAL", "MONITOR_FAIL_AFTER", "MONITOR_START_GRACE"))
+    detect = interval * fail_after + grace + 10  # generous: one restart cycle
+
+    def state():
+        return v.js("return fetch('/manage/api/monitor', {cache: 'no-store'}).then(r => r.json())")
+
+    def ysf():
+        return next((m for m in state()["modes"] if m["mode"] == "YSF"), {})
+
+    def restarts():
+        return stand.read(MONITOR_RESTARTS).decode().splitlines() if stand.exists(MONITOR_RESTARTS) else []
+
+    def alerts():
+        return v.js("return [...document.querySelectorAll('.monitor-alert')].map(e => e.innerText.trim())")
+
+    v.command("/url", {"url": origin + "/manage/"})
+    # 1. the monitor runs, sees YSF green and watches nothing else
+    try:
+        wait("monitor sees YSF on", lambda: ysf().get("state") == "on" and not state().get("paused"), timeout=detect)
+    except AssertionError:
+        print("DEBUG monitor:", json.dumps(state())[:1500], flush=True)
+        print("DEBUG procs:", stand.exec("sh", "-c", "cat /proc/[0-9]*/comm | sort | uniq -c").stdout.decode(), flush=True)
+        raise
+    st = state()
+    equal("monitor action", (st["enabled"], st["action"], st["interval"]), (True, "restart", interval))
+    equal("only YSF watched", sorted(m["mode"] for m in st["modes"] if m["state"] != "off"), ["YSF"])
+    equal("no alert while green", alerts(), [])
+    # 2. YSFGateway dies: after MONITOR_FAIL_AFTER red checks it is restarted once
+    stand.exec("sh", "-c", 'for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = YSFGateway ] && kill "${p#/proc/}"; done; true')
+    wait("restart requested", lambda: restarts() == ["ysfgateway.service"], timeout=detect)
+    y = ysf()
+    equal("YSF down after the restart", (y["state"], y["down"], y["restarts"], y["lastAction"], y["process"]),
+          ("fail", True, 1, "restarted YSFGateway", "YSFGateway"))
+    # 3. the page shows it above Network Status while it stays down
+    wait("alert on the admin page", lambda: any(re.fullmatch(r"YSF Net down since \d\d:\d\d, restarted 1×", a) for a in alerts()),
+         timeout=15)
+    # 4. the next restart brings it back: the alert goes and the mode is green
+    stand.exec("touch", MONITOR_REVIVE)
+    wait("second restart", lambda: restarts() == ["ysfgateway.service"] * 2, timeout=detect)
+    wait("YSF up again", lambda: ysf().get("state") == "on" and not ysf().get("down"), timeout=detect)
+    wait("alert gone", lambda: alerts() == [], timeout=15)
+    log = stand.read("/tmp/gospot-wizard.log").decode()
+    for line in ("monitor: YSF Net down since", "monitor: YSF Net: restarted YSFGateway (1 in the last 1h0m0s)",
+                 "monitor: YSF Net: restarted YSFGateway (2 in the last 1h0m0s)", "monitor: YSF Net is up again"):
+        if line not in log:
+            raise AssertionError(f"wizard log lacks {line!r}:\n{log[-2000:]}")
+    # 5. nothing else was touched
+    same_pair("monitor leaves radio files", stand.pair(), original)
+    equal("monitor radio restarts", stand.restarts(), history)
+    print("PASS Chromium monitor: with MONITOR_MODES=YSF the monitor watches YSF only and shows it green; when YSFGateway "
+          f"dies it is restarted through sudo gospot-monitor after {fail_after} red checks ({interval} s apart), the API "
+          "reports YSF down with 1 restart and the admin page shows \"YSF Net down since HH:MM, restarted 1×\" above "
+          "Network Status; the next restart brings it back, the alert disappears, the wizard log records down / restarted / "
+          "up again; radio files and the DMR/MMDVMHost units untouched", flush=True)
+
+
 def exercise_dstar(v, stand, origin, original):
     """D-Star panels (dstarrepeater/*.php) for both controllers and the D-Star Link
     Manager, with classic fixture logs and a fake remotecontrold at GOSPOT_BIN_DIR."""
@@ -1393,6 +1459,7 @@ def main():
     parser.add_argument("--tgif", action="store_true")
     parser.add_argument("--hoseline", action="store_true")
     parser.add_argument("--dstar", action="store_true")
+    parser.add_argument("--monitor", action="store_true")
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--container", type=stand_name, required=True)
@@ -1429,7 +1496,7 @@ def main():
             # /manage/ is the classic admin page; the station settings, DMR
             # services and backup pages live under their own sections.
             if not (args.expert or args.backup or args.configure or args.css or args.factory or args.wifi or args.calibration or args.jitter or args.tgif
-                    or args.hoseline or args.dstar):
+                    or args.hoseline or args.dstar or args.monitor):
                 command("/url", {"url": args.origin + "/manage/#settings"})
                 wait("workspace menu did not load", lambda: v.js("return !!document.querySelector('nav a[href=\"#services\"]')"))
             try:
@@ -1464,6 +1531,8 @@ def run_scenario(args, v, stand, folder, original, changed):
         exercise_tgif(v, stand, args.origin, original)
     elif args.hoseline:
         exercise_hoseline(v, stand, args.origin, original)
+    elif args.monitor:
+        exercise_monitor(v, stand, args.origin, original)
     elif args.dstar:
         exercise_dstar(v, stand, args.origin, original)
     elif args.services:
