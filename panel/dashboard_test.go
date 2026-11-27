@@ -152,13 +152,13 @@ func TestModemFirmware(t *testing.T) {
 	}
 	var j journalState
 	j.login = map[string]int{}
-	j.observe(modemUnit, "I: 2026-11-26 13:36:48.403 MMDVM protocol version: 1, description: MMDVM_HS_Dual_Hat-v1.5.2 20201108 12.2880MHz dual ADF7021")
-	j.observe(masterUnit, "E: 2026-11-27 05:15:35.297 GoDMRServer, Connection to the master has timed out, retrying connection")
+	j.observe(modemUnit, "I: 2026-11-26 13:36:48.403 MMDVM protocol version: 1, description: MMDVM_HS_Dual_Hat-v1.5.2 20201108 12.2880MHz dual ADF7021", time.Time{})
+	j.observe(masterUnit, "E: 2026-11-27 05:15:35.297 GoDMRServer, Connection to the master has timed out, retrying connection", time.Time{})
 	fw, tcxo, login := j.snapshot()
 	if fw != "HS_Hat:v1.5.2" || tcxo != "12.2880 MHz" || login[masterUnit] != -1 {
 		t.Fatalf("%q %q %v", fw, tcxo, login)
 	}
-	j.observe(masterUnit, "M: 2026-11-27 05:16:35.297 GoDMRServer, Logged into the master successfully")
+	j.observe(masterUnit, "M: 2026-11-27 05:16:35.297 GoDMRServer, Logged into the master successfully", time.Time{})
 	if _, _, login = j.snapshot(); login[masterUnit] != 1 {
 		t.Fatal("login success not recorded")
 	}

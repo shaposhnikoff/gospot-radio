@@ -39,6 +39,9 @@ gospot-wizard   /usr/lib/gospot/panel -admin-listen :8788 \
 `/api/dashboard`, `/api/status` и `/api/last_heard.php` на панель `:8787`;
 он принимает **только GET и HEAD**, поэтому через открытый порт изменить
 что-либо на узле невозможно.
+При `METRICS_ENABLE=1` порт панели отдаёт ещё и метрики Prometheus по
+`/metrics` ([раздел 15](#15-метрики-prometheus-и-grafana)); порт оператора —
+никогда.
 
 ### Вход в админку
 
@@ -1668,3 +1671,137 @@ YSF — настраивается в этом файле по режимам. �
 **Expert → Full Edit → GoSpot-Remote**.
 
 ---
+
+## 15. Метрики (Prometheus и Grafana)
+
+GoSpot умеет отдавать своё состояние в [Prometheus](https://prometheus.io/):
+здоровье узла, ячейки Modes и Network Status, монитор сетевого статуса, число
+и длительность вызовов, радиоюниты. **По умолчанию выключено**: при
+`METRICS_ENABLE=0` эндпоинта `/metrics` нет вообще (`404`) и ничего не
+собирается.
+
+### 15.1 Как включить
+
+```sh
+sudo sed -i 's/^METRICS_ENABLE=.*/METRICS_ENABLE=1/' /etc/gospot/gospot.conf
+sudo systemctl restart gospot-panel
+curl -s http://127.0.0.1:8787/metrics | head
+```
+
+`METRICS_LISTEN` задаёт, где отдаётся `/metrics`:
+
+* `panel` (по умолчанию) — на самой панели состояния,
+  `http://<плата>:PANEL_PORT/metrics` (8787). `gospot-panel` слушает все
+  интерфейсы (`-listen :8787`).
+* `[IP]:порт`, например `127.0.0.1:9101` или `:9101`, — отдельный слушатель в
+  `gospot-panel`, который отдаёт только `/metrics`; порт панели тогда отвечает
+  `404`. Порт должен отличаться от `PANEL_PORT`, `MANAGEMENT_PORT` и
+  `OPERATOR_PORT`; иначе `gospot-panel` не запустится и назовёт ключ в
+  журнале.
+
+Порт оператора (8789) `/metrics` не отдаёт и не проксирует никогда. Пароля у
+эндпоинта нет: он только читает и не содержит секретов — ни паролей, ни
+ключей, ни адресов, ни услышанных позывных; в метках — имена режимов,
+источников и юнитов, версия GoSpot, имя узла и контроллер. Опрашивайте его из
+доверенной сети или привяжите к `127.0.0.1` и ходите через SSH-туннель.
+
+Опрос почти ничего не стоит: документ пересобирается не чаще раза в секунду,
+часть дашборда — тот же снимок (500 мс), что отдаёт `/api/dashboard`, а опрос
+узла и единственный `systemctl show` для всех радиоюнитов выполняются не чаще
+раза в 5 секунд. Вызовы считает обработчик журналов, когда приходит запись о
+конце вызова, — по одному разу на вызов, а не при опросе.
+
+### 15.2 Метрики
+
+| Метрика | Тип | Метки | Значение |
+| --- | --- | --- | --- |
+| `gospot_info` | gauge | `version`, `hostname`, `controller` | Всегда 1; сведения — в метках |
+| `gospot_heard_ready` | gauge | | 1, когда журналы радио (`RADIO_LOG_SOURCE`) читаются |
+| `gospot_cpu_temperature_celsius` | gauge | | Температура процессора (`thermal_zone0`) |
+| `gospot_load1`, `gospot_load5`, `gospot_load15` | gauge | | Средняя загрузка |
+| `gospot_memory_total_bytes`, `gospot_memory_available_bytes` | gauge | | Память (`MemAvailable`) |
+| `gospot_root_disk_total_bytes`, `gospot_root_disk_available_bytes` | gauge | | Корневая ФС, место, доступное пользователям |
+| `gospot_uptime_seconds` | gauge | | Время с загрузки |
+| `gospot_mode_enabled` | gauge | `mode` | 1, если режим включён в MMDVMHost (ячейка Modes не серая) |
+| `gospot_network_state` | gauge | `mode` | Ячейка Network Status: 0 выкл. (серая), 1 норма (зелёная), 2 жёлтая (не удался вход на мастер DMR), 3 красная (шлюз не запущен) — правила раздела 2.4 |
+| `gospot_monitor_active` | gauge | | 1, когда монитор сетевого статуса работает и его состояние свежее |
+| `gospot_monitor_down` | gauge | `mode` | 1, когда монитор считает режим упавшим |
+| `gospot_monitor_restarts` | gauge | `mode` | Перезапуски монитором за `MONITOR_RESTART_WINDOW`; уменьшается, когда перезапуски выходят из окна, поэтому это не счётчик |
+| `gospot_calls_total` | counter | `mode`, `source` | Завершённые вызовы с запуска `gospot-panel`; `source` — `RF` или `Net` |
+| `gospot_call_duration_seconds` | histogram | `mode`, `source` | Длительность завершённых вызовов, у которых она есть (корзины от 1 до 300 с) |
+| `gospot_call_last_ber_percent` | gauge | `mode`, `source` | BER последнего завершённого вызова |
+| `gospot_call_last_loss_percent` | gauge | `mode` | Потери пакетов последнего сетевого вызова |
+| `gospot_call_last_rssi_dbm` | gauge | `mode` | RSSI последнего вызова по RF |
+| `gospot_call_last_timestamp_seconds` | gauge | `mode`, `source` | Начало последнего завершённого вызова (Unix-время) |
+| `gospot_unit_active` | gauge | `unit` | 1, если радиоюнит активен; установленные юниты из списков `WATCHDOG_*_PROCESSES` |
+| `gospot_unit_restarts_total` | counter | `unit` | `NRestarts` systemd: автоматические перезапуски юнита; сбрасывается при ручном запуске юнита |
+
+Режимы: `D-Star`, `DMR`, `YSF`, `P25`, `NXDN`, `M17`, `FM` и `POCSAG`; у
+`gospot_network_state` есть и ячейки кросс-режимов (`DMR2YSF`, `YSF2DMR` и
+другие). С контроллером DStarRepeater рядов по режимам нет — как нет и
+панелей Modes и Network Status. Метрики последнего вызова берутся из тех же
+строк, что Gateway Activity. Вызовы, закончившиеся до запуска `gospot-panel`,
+не считаются, так что перезапуск обнуляет счётчики, а Prometheus учитывает
+сброс в `rate()` и `increase()`.
+
+### 15.3 Prometheus
+
+```yaml
+scrape_configs:
+  - job_name: gospot
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['192.168.1.50:8787']   # плата, PANEL_PORT или METRICS_LISTEN
+        labels:
+          board: gospot
+```
+
+Несколько запросов:
+
+```promql
+# Режимы, у которых Network Status сейчас жёлтый или красный
+gospot_network_state >= 2
+
+# Режимы, которые монитор считает упавшими
+gospot_monitor_down == 1
+
+# Перезапуски радиоюнитов systemd за последний час
+increase(gospot_unit_restarts_total[1h]) > 0
+
+# Наибольшее число перезапусков монитором по режимам за последний час
+max_over_time(gospot_monitor_restarts[1h])
+
+# Вызовы по режимам за последний час
+sum by (mode) (increase(gospot_calls_total[1h]))
+
+# Медианная длительность вызова по режимам за последний час
+histogram_quantile(0.5, sum by (le, mode) (rate(gospot_call_duration_seconds_bucket[1h])))
+
+# Горячий процессор, почти полный корневой диск
+gospot_cpu_temperature_celsius > 70
+gospot_root_disk_available_bytes / gospot_root_disk_total_bytes < 0.1
+```
+
+Правило оповещения для режима, который остаётся красным:
+
+```yaml
+groups:
+  - name: gospot
+    rules:
+      - alert: GoSpotNetworkDown
+        expr: gospot_network_state == 3
+        for: 5m
+        annotations:
+          summary: '{{ $labels.mode }} network is red on {{ $labels.instance }}'
+```
+
+### 15.4 Grafana
+
+[`docs/grafana/gospot.json`](grafana/gospot.json) — небольшая панель:
+температура, загрузка, память, диск, время работы и версия; Network Status
+как шкала состояний (серый, зелёный, жёлтый, красный); вызовы за 5 минут по
+режимам и источникам; медиана и 90-й процентиль длительности вызова;
+последние BER, RSSI и потери пакетов; перезапуски монитором и systemd;
+радиоюниты как шкала состояний. В Grafana: **Dashboards → New → Import**,
+загрузите файл и выберите источник данных Prometheus. Переключатель
+**Board** вверху выбирает одну или несколько плат по метке `instance`.

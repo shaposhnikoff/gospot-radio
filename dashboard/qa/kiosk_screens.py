@@ -167,14 +167,6 @@ def get_json(url):
         return json.load(r)
 
 
-def metric(url):
-    with HTTP.open(url + "/metrics", timeout=3) as r:
-        for line in r.read().decode().splitlines():
-            if line.startswith("gospot_operator_requests_total "):
-                return int(line.split()[1])
-    raise AssertionError("no request counter")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", required=True, type=Path)
@@ -278,16 +270,19 @@ def main():
                     size(w, h)
                     shoot("idle", w, h)
 
-                # Polling stops while the tab is hidden and resumes when shown.
+                # Polling stops while the tab is hidden and resumes when shown:
+                # count the page's /api/dashboard requests (resource timing).
+                def polls():
+                    return js("return performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname === '/api/dashboard').length")
+
                 js("Object.defineProperty(document, 'hidden', {configurable: true, get: () => true}); document.dispatchEvent(new Event('visibilitychange'))")
                 time.sleep(0.5)
-                before = metric(origin)
+                js("performance.clearResourceTimings()")
                 time.sleep(3)
-                hidden = metric(origin) - before - 1  # the second /metrics read
-                js("Object.defineProperty(document, 'hidden', {configurable: true, get: () => false}); document.dispatchEvent(new Event('visibilitychange'))")
-                before = metric(origin)
+                hidden = polls()
+                js("performance.clearResourceTimings(); Object.defineProperty(document, 'hidden', {configurable: true, get: () => false}); document.dispatchEvent(new Event('visibilitychange'))")
                 time.sleep(3)
-                shown = metric(origin) - before - 1
+                shown = polls()
                 if hidden != 0 or shown < 2:
                     raise AssertionError(f"requests while hidden={hidden}, shown={shown}")
                 results["checks"].append(f"hidden tab: {hidden} polls in 3 s; visible again: {shown} polls in 3 s")

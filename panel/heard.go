@@ -52,6 +52,10 @@ type heardHistory struct {
 	// terminal events retire the previous candidate, even without metrics.
 	open       map[heardLane]HeardRow
 	invocation string
+	// finished, when set (METRICS_ENABLE=1), is told once about every call
+	// whose end record arrives; end is the time of that record. It runs with
+	// mu held and must not call back into the history.
+	finished func(row HeardRow, end time.Time)
 }
 
 type heardLane struct{ source, slot string }
@@ -243,8 +247,20 @@ func (h *heardHistory) observe(at time.Time, message string) {
 	if delta < -5 || delta > 5 || *active.BER > 100 || (active.Loss != nil && *active.Loss > 100) {
 		return
 	}
-	if i := h.rowIndex(active); i >= 0 {
-		h.rows[i] = active
+	h.finish(active, at)
+}
+
+// finish stores the measurements of a call that ended at the time at. A row
+// that already has them (the same records read twice) is not reported again.
+func (h *heardHistory) finish(row HeardRow, at time.Time) {
+	i := h.rowIndex(row)
+	if i < 0 {
+		return
+	}
+	first := h.rows[i].Duration == nil && h.rows[i].Note == ""
+	h.rows[i] = row
+	if first && h.finished != nil {
+		h.finished(row, at)
 	}
 }
 

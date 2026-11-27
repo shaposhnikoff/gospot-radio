@@ -2,10 +2,12 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,20 +20,45 @@ type journalState struct {
 	mu       sync.Mutex
 	firmware string
 	tcxo     string
-	// DMR master login per unit: 1 logged in, -1 failed/timed out, 0 unknown.
-	login map[string]int
+	// DMR master login per unit: 1 logged in, -1 failed/timed out, 0 unknown,
+	// and when it last changed.
+	login   map[string]int
+	loginAt map[string]time.Time
+	// The modem as MMDVMHost last reported it (modemRules), for /api/status.
+	modem logEvidence
 }
 
-var journal = journalState{login: map[string]int{}}
+// logEvidence is the latest radio log record that matched a diagnostic rule.
+type logEvidence struct {
+	state, detail string
+	at            time.Time
+}
+
+var journal = journalState{login: map[string]int{}, loginAt: map[string]time.Time{}}
 
 var protocolLine = regexp.MustCompile(`MMDVM protocol version: [0-9]+, description: (.+)$`)
 var tcxoPattern = regexp.MustCompile(`([0-9]{2}\.[0-9]{3,4}) ?M[Hh]z`)
 var loginOK = regexp.MustCompile(`(?i)master.*successfully|successfully.*master`)
 var loginFail = regexp.MustCompile(`(?i)master.*(failed|timed out)`)
 
-func (j *journalState) observe(unit, message string) {
+// observe applies one radio log record written at the time at.
+func (j *journalState) observe(unit, message string, at time.Time) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.login == nil {
+		j.login = map[string]int{}
+	}
+	if j.loginAt == nil {
+		j.loginAt = map[string]time.Time{}
+	}
+	if unit == modemUnit {
+		for i, m := range modemDiagnostic.matchers {
+			if m.MatchString(message) {
+				j.modem = logEvidence{modemDiagnostic.rules[i].state, modemDiagnostic.rules[i].detail, at}
+				break
+			}
+		}
+	}
 	if m := protocolLine.FindStringSubmatch(message); m != nil {
 		j.firmware = modemFirmware(m[1])
 		j.tcxo = ""
@@ -41,10 +68,17 @@ func (j *journalState) observe(unit, message string) {
 	}
 	switch {
 	case loginOK.MatchString(message):
-		j.login[unit] = 1
+		j.login[unit], j.loginAt[unit] = 1, at
 	case loginFail.MatchString(message):
-		j.login[unit] = -1
+		j.login[unit], j.loginAt[unit] = -1, at
 	}
+}
+
+// evidence returns the modem record and the master login with its time.
+func (j *journalState) evidence(master string) (modem logEvidence, login int, loginAt time.Time) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.modem, j.login[master], j.loginAt[master]
 }
 
 func (j *journalState) snapshot() (firmware, tcxo string, login map[string]int) {
@@ -156,7 +190,11 @@ func applyRecord(r followRecord, now time.Time) {
 	if r.Unit != modemUnit && r.Unit != masterUnit {
 		return
 	}
-	journal.observe(r.Unit, r.Message)
+	at := now
+	if us, err := strconv.ParseInt(r.Stamp, 10, 64); err == nil && us > 0 {
+		at = time.UnixMicro(us).UTC()
+	}
+	journal.observe(r.Unit, r.Message, at)
 	if r.Unit == modemUnit {
 		recentHeard.stream(heardRecordJSON{Message: r.Message, Stamp: r.Stamp, Cursor: r.Cursor, Invocation: r.Invocation}, now)
 	}
@@ -168,8 +206,20 @@ func primeFirmware(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	out, err := runDiagnostic(ctx, "journalctl", "--system", "-q", "--no-pager", "-b", "-u", modemUnit,
-		"--grep=MMDVM protocol version", "-n", "1", "-o", "cat")
-	if err == nil {
-		journal.observe(modemUnit, strings.TrimSpace(string(out)))
+		"--grep=MMDVM protocol version", "-n", "1", "-o", "json", "--output-fields=MESSAGE")
+	var r followRecord
+	if err == nil && json.Unmarshal(bytes.TrimSpace(out), &r) == nil {
+		r.Unit = modemUnit
+		applyBanner(r)
 	}
+}
+
+// applyBanner records a modem banner found when the follower starts; unlike
+// applyRecord it does not feed the heard list.
+func applyBanner(r followRecord) {
+	at := time.Time{}
+	if us, err := strconv.ParseInt(r.Stamp, 10, 64); err == nil && us > 0 {
+		at = time.UnixMicro(us).UTC()
+	}
+	journal.observe(r.Unit, strings.TrimSpace(r.Message), at)
 }
