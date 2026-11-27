@@ -606,11 +606,15 @@ checks `Origin` — so the board relays (`panel/hoseline.go`):
    talkgroups (static plus dynamic, read from the public profile — no API key
    is read or sent, and only when DMR is enabled and the master name starts
    with `BM`; cached 5 minutes, 1 minute after an error) plus
-   `HOSELINE_TALKGROUPS`, deduplicated and sorted. A requested talkgroup must
-   be in that list.
+   `HOSELINE_TALKGROUPS`, deduplicated and sorted: the favourites.
+   `/api/hoseline/groups` returns them as `groups` and, as `catalog`, every
+   talkgroup of `TGList_BM.txt` in `GOSPOT_HOSTS_DIR` within the range with its
+   name (`[[id, name], ...]`, parsed by `parseTGList` and cached by file time
+   and size). A requested talkgroup must be a favourite or in the catalog.
 3. **Admission.** `GET /api/hoseline` requires exactly one `Origin` equal to
    this listener's own origin, exactly one `tg` query parameter matching
-   `^[1-9][0-9]{1,7}$` within 91..99999999 and present in `offered`, and a free
+   `^[1-9][0-9]{1,7}$` within 91..99999999 and allowed (a favourite or in the
+   catalog), and a free
    listener slot. `HOSELINE_MAX_LISTENERS` (1..32) is counted **per dashboard
    service**, so the operator and management listeners each have their own
    budget, with one upstream connection per listener. A full relay answers

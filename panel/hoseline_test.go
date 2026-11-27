@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -429,7 +430,7 @@ func TestHoselineRoutes(t *testing.T) {
 	op := operatorHandler(assets, "http://127.0.0.1:1", 8788)
 	w := httptest.NewRecorder()
 	op.ServeHTTP(w, httptest.NewRequest("GET", "http://node:8789/api/hoseline/groups", nil))
-	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"groups":[91,2504,2550,9990],"listeners":0,"max":3}` {
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"catalog":[],"groups":[91,2504,2550,9990],"listeners":0,"max":3}` {
 		t.Fatalf("operator groups: %d %s", w.Code, w.Body.String())
 	}
 	upgrade := func(r *http.Request, origin string) *http.Request {
@@ -554,5 +555,33 @@ func TestHoselineTokenFromLivePageShape(t *testing.T) {
 		if hoselineTokenValue.MatchString(v) {
 			t.Errorf("%q accepted", v)
 		}
+	}
+}
+
+func TestHoselineOffersTheBrandMeisterCatalog(t *testing.T) {
+	noBMFixture(t)
+	// TGList_BM.txt as the host-file site publishes it: "id;option;name;...".
+	list := "91;0;Worldwide;TG91\n2340;0;UK Wide;TG2340\n5;0;Below the range;TG5\n"
+	if err := os.WriteFile(filepath.Join(gospotHostsDir, "TGList_BM.txt"), []byte(list), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := newFakeHoseline(t)
+	h := testHoseline(t, f, "http://127.0.0.1:1/")
+	s := relayServer(t, h)
+	body := httpGet(t, s.URL+"/api/hoseline/groups")
+	if !strings.Contains(body, `"catalog":[[91,"Worldwide"],[2340,"UK Wide"]],"groups":[91,2504,2550,9990]`) {
+		t.Fatalf("groups %s", body)
+	}
+	// A catalog talkgroup that is not a favourite is selectable ...
+	c, err := listen(s, "2340", s.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantEvent(t, c, `{"type":"listening","tg":2340}`)
+	c.close(1000, "")
+	// ... one in neither list is refused at the handshake.
+	if c, err := listen(s, "2341", s.URL); err == nil {
+		c.close(1000, "")
+		t.Fatal("TG 2341 is in neither list but was accepted")
 	}
 }

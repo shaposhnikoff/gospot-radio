@@ -5,11 +5,13 @@
   import { onMount } from 'svelte';
   import workletURL from './hoseline-worklet.ts?worker&url';
   import { callsign } from './classic';
-  import { apiBase, decodeMulaw, parseEvent, parseGroups, refusal, socketURL, startAt, RATE } from './hoseline';
+  import { apiBase, decodeMulaw, findGroups, parseEvent, parseGroups, refusal, socketURL, startAt, RATE } from './hoseline';
 
   let { admin = false, lookup = 'RadioID' }: { admin?: boolean; lookup?: string } = $props();
 
-  let groups = $state<number[] | null>(null);
+  let groups = $state<number[] | null>(null); // favourites
+  let catalog = $state<[number, string][]>([]); // every BrandMeister talkgroup of the host files
+  let query = $state('');
   let tg = $state('');
   let phase = $state<'idle' | 'connecting' | 'listening' | 'error'>('idle');
   let listening = $state(0);
@@ -29,7 +31,9 @@
   onMount(() => {
     readGroups().then(g => {
       groups = g?.groups ?? [];
-      if (groups.length) tg = String(groups.includes(91) ? 91 : groups[0]);
+      catalog = g?.catalog ?? [];
+      const first = groups.length ? (groups.includes(91) ? 91 : groups[0]) : catalog[0]?.[0];
+      if (first !== undefined) tg = String(first);
     }).catch(() => { groups = []; });
     return () => stop();
   });
@@ -138,6 +142,18 @@
     if (phase === 'connecting' || phase === 'listening') void play();
   }
 
+  const names = $derived(new Map(catalog));
+  const label = (g: number) => names.has(g) ? `TG ${g} ${names.get(g)}` : `TG ${g}`;
+  // The BrandMeister list without the favourites, narrowed by the search.
+  const others = $derived(findGroups(catalog.filter(([id]) => !groups?.includes(id)), query));
+  const any = $derived(!!groups?.length || catalog.length > 0);
+  // A search selects its first match unless the selection is among them.
+  function search(e: Event) {
+    query = (e.currentTarget as HTMLInputElement).value;
+    const found = findGroups(catalog.filter(([id]) => !groups?.includes(id)), query);
+    if (query.trim() && found.length && !found.some(([id]) => String(id) === tg)) { tg = String(found[0][0]); change(); }
+  }
+
   const who = $derived(caller ? callsign(String(caller), lookup) : null);
 </script>
 
@@ -152,18 +168,29 @@
       </tr>
       <tr>
         <td>
-          <select aria-label="Hoseline talkgroup" name="hoselineTalkgroup" bind:value={tg} onchange={change} disabled={!groups?.length}>
-            {#each groups ?? [] as g (g)}<option value={String(g)}>TG {g}</option>{/each}
+          {#if catalog.length}
+            <input type="search" name="hoselineFind" aria-label="Find a talkgroup" placeholder="Find TG or name"
+              value={query} oninput={search} style="width: 100%; box-sizing: border-box;" />
+          {/if}
+          <select aria-label="Hoseline talkgroup" name="hoselineTalkgroup" bind:value={tg} onchange={change} disabled={!any}>
+            {#if catalog.length}
+              {#if groups?.length}<optgroup label="Favourites">{#each groups as g (g)}<option value={String(g)}>{label(g)}</option>{/each}</optgroup>{/if}
+              <optgroup label={query.trim() ? `BrandMeister: ${others.length} found` : 'All BrandMeister talkgroups'}>
+                {#each others as [g, name] (g)}<option value={String(g)}>TG {g} {name}</option>{/each}
+              </optgroup>
+            {:else}
+              {#each groups ?? [] as g (g)}<option value={String(g)}>TG {g}</option>{/each}
+            {/if}
           </select>
         </td>
         <td>
-          <input type="button" name="hoselinePlay" value="Play" onclick={play} disabled={!groups?.length} />
+          <input type="button" name="hoselinePlay" value="Play" onclick={play} disabled={!any} />
           <input type="button" name="hoselineStop" value="Stop" onclick={stop} disabled={phase === 'idle'} />
         </td>
         <td id="hoselineStatus"><span role="status">
           {#if groups === null}
             Loading…
-          {:else if !groups.length}
+          {:else if !any}
             Talkgroups unavailable
           {:else if phase === 'connecting'}
             Connecting to TG {listening}…

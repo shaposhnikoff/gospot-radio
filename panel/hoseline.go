@@ -14,6 +14,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -157,7 +158,33 @@ func (h *hoseline) hotspotBMGroups(ctx context.Context) []int {
 	return slices.Clone(h.bmGroups)
 }
 
-// offered is the selectable list: hotspot BM talkgroups plus
+// hoselineCatalog is the BrandMeister talkgroup list of the host files
+// (TGList_BM.txt in GOSPOT_HOSTS_DIR, kept current by HostFilesUpdate.sh):
+// every talkgroup in the Hoseline range with its name, in numeric order.
+// Empty when the file is missing.
+func hoselineCatalog() [][2]any {
+	names, _ := cachedHostFile("tglist", filepath.Join(gospotHostsDir, tgListByMode["DMR"]), parseTGList)
+	out := make([][2]any, 0, len(names))
+	for id, name := range names {
+		if int(id) >= hoselineMinTG && int(id) <= hoselineMaxTG {
+			out = append(out, [2]any{int(id), name})
+		}
+	}
+	slices.SortFunc(out, func(a, b [2]any) int { return a[0].(int) - b[0].(int) })
+	return out
+}
+
+// allowed: a favourite (offered) or any talkgroup of the BrandMeister list.
+func (h *hoseline) allowed(ctx context.Context, tg int) bool {
+	if slices.Contains(h.offered(ctx), tg) {
+		return true
+	}
+	names, _ := cachedHostFile("tglist", filepath.Join(gospotHostsDir, tgListByMode["DMR"]), parseTGList)
+	_, ok := names[uint32(tg)]
+	return ok
+}
+
+// offered is the favourites list: hotspot BM talkgroups plus
 // HOSELINE_TALKGROUPS, deduplicated, in numeric order.
 func (h *hoseline) offered(ctx context.Context) []int {
 	var out []int
@@ -212,7 +239,8 @@ func (h *hoseline) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasSuffix(r.URL.Path, "/groups") {
-		writeJSON(w, 200, map[string]any{"groups": h.offered(r.Context()), "listeners": h.count(), "max": h.max})
+		writeJSON(w, 200, map[string]any{"groups": h.offered(r.Context()), "catalog": hoselineCatalog(),
+			"listeners": h.count(), "max": h.max})
 		return
 	}
 	if !sameOrigin(r) {
@@ -222,7 +250,7 @@ func (h *hoseline) serve(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	tg, err := strconv.Atoi(q.Get("tg"))
 	if len(q) != 1 || len(q["tg"]) != 1 || !hoselineTGPattern.MatchString(q.Get("tg")) || err != nil ||
-		tg < hoselineMinTG || tg > hoselineMaxTG || !slices.Contains(h.offered(r.Context()), tg) {
+		tg < hoselineMinTG || tg > hoselineMaxTG || !h.allowed(r.Context(), tg) {
 		http.Error(w, "Invalid talkgroup", http.StatusBadRequest)
 		return
 	}

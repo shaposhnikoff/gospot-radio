@@ -1063,13 +1063,47 @@ def exercise_hoseline(v, stand, origin, original):
         raise AssertionError("fallback reported: " + status())
     v.click('input[name="hoselineStop"]')
     wait("fallback stopped", lambda: status() == "Stopped")
+    # 7. with TGList_BM.txt in the host files every BrandMeister talkgroup is
+    #    offered after the favourites, found by number or name, and playable
+    hosts = conf["GOSPOT_HOSTS_DIR"]
+    stand.exec("sh", "-c", f"mkdir -p {hosts} && printf '%s\\n' '91;0;Worldwide;TG91' '2340;0;UK Wide;TG2340' "
+               f"'25501;0;Ukraine Kyiv;TG25501' > {hosts}/TGList_BM.txt")
+    v.command("/url", {"url": origin + "/manage/#power"})
+    v.command("/url", {"url": origin + "/manage/"})
+    wait("catalog offered", lambda: v.js("return [...document.querySelectorAll('select[name=hoselineTalkgroup] optgroup')]"
+                                         ".map(g => g.label)") == ["Favourites", "All BrandMeister talkgroups"], timeout=15)
+    equal("favourites", v.js("return [...document.querySelectorAll('optgroup[label=Favourites] option')].map(o => o.value)"),
+          [str(g) for g in sorted(set(groups))])
+    equal("catalog without the favourites", v.js("return [...document.querySelectorAll('select[name=hoselineTalkgroup] "
+                                                 "optgroup:last-child option')].map(o => o.textContent)"),
+          [t for t in ["TG 2340 UK Wide", "TG 25501 Ukraine Kyiv"] if int(t.split()[1]) not in groups])
+    v.js("const f = document.querySelector('input[name=hoselineFind]'); f.value = 'ukraine kyiv';"
+         "f.dispatchEvent(new Event('input', {bubbles: true}))")
+    try:
+        wait("search narrows the list", lambda: v.js("return document.querySelector('select[name=hoselineTalkgroup]').value") == "25501")
+    except AssertionError:
+        print("DEBUG search:", v.js("const s = document.querySelector('select[name=hoselineTalkgroup]');"
+                                    "return [s.value, document.querySelector('input[name=hoselineFind]').value,"
+                                    " [...s.querySelectorAll('optgroup')].map(g => g.label + ':' + [...g.children].map(o => o.value).join(','))]"), flush=True)
+        raise
+    equal("search result label", v.js("return document.querySelector('select[name=hoselineTalkgroup] optgroup:last-child').label"),
+          "BrandMeister: 1 found")
+    before = len(log())
+    v.click('input[name="hoselinePlay"]')
+    wait("catalog talkgroup plays", lambda: (status() or "").startswith("Listening to TG 25501"), timeout=30)
+    equal("catalog subscription", [e["tg"] for e in spotter("subscribe", before)], [25501])
+    v.click('input[name="hoselineStop"]')
+    wait("catalog stopped", lambda: status() == "Stopped")
+    stand.exec("rm", "-f", f"{hosts}/TGList_BM.txt")
+    no_console_errors("catalog")
     same_pair("Hoseline leaves radio files", stand.pair(), original)
     equal("Hoseline restarts", stand.restarts(), history)
     print("PASS Chromium Hoseline: table under Local RF Activity lists HOSELINE_TALKGROUPS (TG91 default); Play opens "
           f"one relay for TG{tg} (spotter saw the page token, Origin and the spotter subprotocol, then [1,[{tg}]]); "
           f"480-byte μ-law frames and start/end events arrive, the status links caller {HOSELINE_SOURCE}; Stop closes "
           f"the upstream; with {limit} listeners open Play shows the limit error without a new relay; without AudioWorklet "
-          "(plain HTTP) audio plays through scheduled buffer sources; no CSP errors; "
+          "(plain HTTP) audio plays through scheduled buffer sources; with TGList_BM.txt the BrandMeister talkgroups follow "
+          "the favourites, a name search selects TG25501 and Play subscribes to it; no CSP errors; "
           "radio files and services untouched", flush=True)
 
 

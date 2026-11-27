@@ -224,13 +224,14 @@ streams the audio to your browser. There is no transmit path of any kind.
 
 | Control | What it does |
 |---|---|
-| `Talkgroup` | Drop-down of the offered talkgroups, each shown as `TG <n>`. TG 91 is pre-selected when it is offered, otherwise the first entry. Changing it while listening restarts the stream on the new talkgroup. |
+| `Find TG or name` | Shown when the host files have the BrandMeister list. Narrows the list to talkgroups whose number or name contains every word typed (`ukraine kyiv`, `2340`) and selects the first match. |
+| `Talkgroup` | Drop-down of the talkgroups: **Favourites** first, then **All BrandMeister talkgroups** with their names (`TG 25501 Ukraine Kyiv`). Without the BrandMeister list only the favourites are shown, as `TG <n>`. TG 91 is pre-selected when it is a favourite, otherwise the first entry. Changing it while listening restarts the stream on the new talkgroup. |
 | `Play` | Opens the relay. Must be a real click — the browser only lets audio start from a user gesture. |
 | `Stop` | Closes the relay and the audio context. |
 | `Status` | `Loading…`, `Talkgroups unavailable`, `Connecting to TG <n>…`, `Listening to TG <n>` (plus `: <caller>` while someone is talking, as a RadioID/QRZ link), an error, or `Stopped`. |
 
-**Where the talkgroup list comes from.** Two sources are merged, sorted and
-de-duplicated, keeping only 91…99999999:
+**Where the talkgroup list comes from.** The **favourites** are two sources
+merged, sorted and de-duplicated, keeping only 91…99999999:
 
 1. `HOSELINE_TALKGROUPS` in `gospot.conf` (shipped as `91,2504,2550,9990`).
 2. The hotspot's own BrandMeister profile — its static and dynamic
@@ -238,6 +239,11 @@ de-duplicated, keeping only 91…99999999:
    master whose name starts with `BM`, and a peer ID; the profile is public,
    so **no API key is read or sent**. The result is cached for 5 minutes
    (1 minute after a failure).
+
+After them comes **every BrandMeister talkgroup** of `TGList_BM.txt` in
+`/usr/local/etc`, with its name. That file comes with the host files
+(`HostFilesUpdate.sh`), so the list follows BrandMeister without any setting.
+The board accepts a favourite or any talkgroup of that list, nothing else.
 
 **How many listeners.** `HOSELINE_MAX_LISTENERS` (default `3`) is counted
 **per dashboard service**: the operator page on 8789 and the admin page on

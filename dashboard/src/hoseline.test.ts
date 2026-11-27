@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { JitterBuffer, MULAW, decodeMulaw, mulawSample, parseEvent, parseGroups, refusal, socketURL } from './hoseline';
+import { JitterBuffer, MULAW, decodeMulaw, findGroups, mulawSample, parseEvent, parseGroups, refusal, socketURL } from './hoseline';
 import { startAt, PREBUFFER } from './hoseline';
 
 test('μ-law decoding matches G.711', () => {
@@ -66,10 +66,13 @@ test('relay events and groups are validated', () => {
   assert.deepEqual(parseEvent('{"type":"end"}'), { type: 'end' });
   assert.deepEqual(parseEvent('{"type":"error","message":"Hoseline disconnected"}'), { type: 'error', message: 'Hoseline disconnected' });
   for (const bad of ['', '[]', 'null', '{"type":"listening","tg":"91"}', '{"type":"other"}']) assert.equal(parseEvent(bad), null, bad);
-  assert.deepEqual(parseGroups({ groups: [91, 2504], listeners: 1, max: 3 }), { groups: [91, 2504], listeners: 1, max: 3 });
+  assert.deepEqual(parseGroups({ groups: [91, 2504], listeners: 1, max: 3 }), { groups: [91, 2504], catalog: [], listeners: 1, max: 3 });
+  assert.deepEqual(parseGroups({ groups: [91], catalog: [[2340, 'UK Wide']], listeners: 0, max: 3 })?.catalog, [[2340, 'UK Wide']]);
+  assert.equal(parseGroups({ groups: [91], catalog: [['2340', 'UK']], listeners: 0, max: 3 }), null);
+  assert.equal(parseGroups({ groups: [91], catalog: [[2340]], listeners: 0, max: 3 }), null);
   assert.equal(parseGroups({ groups: ['91'], listeners: 0, max: 3 }), null);
-  assert.match(refusal({ groups: [91], listeners: 3, max: 3 }), /Too many listeners: all 3 Hoseline slots/);
-  assert.equal(refusal({ groups: [91], listeners: 1, max: 3 }), 'Hoseline relay unavailable');
+  assert.match(refusal({ groups: [91], catalog: [], listeners: 3, max: 3 }), /Too many listeners: all 3 Hoseline slots/);
+  assert.equal(refusal({ groups: [91], catalog: [], listeners: 1, max: 3 }), 'Hoseline relay unavailable');
   assert.equal(refusal(null), 'Hoseline relay unavailable');
 });
 
@@ -82,4 +85,13 @@ test('fallback scheduling plays frames back to back and rebuffers after a gap', 
   assert.equal(startAt(10, 0), 10 + PREBUFFER);      // first frame: prebuffer
   assert.equal(startAt(10, 10.5), 10.5);             // queued: continue seamlessly
   assert.equal(startAt(10, 10.01), 10 + PREBUFFER);  // underrun: rebuffer
+});
+
+test('talkgroup search matches number and name words', () => {
+  const catalog: [number, string][] = [[91, 'Worldwide'], [2340, 'UK Wide'], [2350, 'UK Call'], [25501, 'Ukraine Kyiv']];
+  assert.deepEqual(findGroups(catalog, '').length, 4);
+  assert.deepEqual(findGroups(catalog, '234').map(([id]) => id), [2340]);
+  assert.deepEqual(findGroups(catalog, 'uk wide').map(([id]) => id), [2340]);
+  assert.deepEqual(findGroups(catalog, 'UK').map(([id]) => id), [2340, 2350, 25501]);
+  assert.deepEqual(findGroups(catalog, 'nothing'), []);
 });

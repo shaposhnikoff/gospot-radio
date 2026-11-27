@@ -107,14 +107,26 @@ export function parseEvent(text: string): HoselineEvent | null {
 }
 
 // Talkgroups and listener use as /api/hoseline/groups reports them.
-export type Groups = { groups: number[]; listeners: number; max: number };
+// groups: the favourites (hotspot BM profile + HOSELINE_TALKGROUPS);
+// catalog: every BrandMeister talkgroup of the host files, [id, name].
+export type Groups = { groups: number[]; catalog: [number, string][]; listeners: number; max: number };
 
 export function parseGroups(x: unknown): Groups | null {
   if (!x || typeof x !== 'object') return null;
   const o = x as Record<string, unknown>;
   const int = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
   if (!Array.isArray(o.groups) || !o.groups.every(int) || !int(o.listeners) || !int(o.max)) return null;
-  return { groups: o.groups as number[], listeners: o.listeners as number, max: o.max as number };
+  const entry = (e: unknown) => Array.isArray(e) && e.length === 2 && int(e[0]) && typeof e[1] === 'string';
+  const catalog = o.catalog === undefined ? [] : o.catalog;
+  if (!Array.isArray(catalog) || !catalog.every(entry)) return null;
+  return { groups: o.groups as number[], catalog: catalog as [number, string][], listeners: o.listeners as number, max: o.max as number };
+}
+
+// The talkgroups matching a search ("91", "uk", "2340 uk"): every word must
+// be in the number or the name. An empty search matches all.
+export function findGroups(catalog: [number, string][], query: string): [number, string][] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return catalog.filter(([id, name]) => words.every(w => String(id).includes(w) || name.toLowerCase().includes(w)));
 }
 
 export const apiBase = (admin: boolean) => (admin ? '/manage' : '') + '/api/hoseline';
