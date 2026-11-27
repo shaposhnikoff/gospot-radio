@@ -461,3 +461,42 @@ YSFGateway и вышел без процесса, systemd счёл службу 
 перезагрузка платы поднимает ровно включённые режимы; ни одного
 радиопроцесса вне своего юнита (`systemd-cgls`); радио-INI не меняются,
 кроме ключей вывода демона в передний план.
+
+### MET-01
+
+Issue: [#15](https://github.com/shaposhnikoff/gospot-radio/issues/15)
+
+Метрики для Prometheus/Grafana: эндпоинт `/metrics` в текстовом формате
+Prometheus на панели состояния (`PANEL_PORT`, только чтение, без секретов).
+
+Сейчас (2026-11-28): метрик нет, есть только JSON — `/api/dashboard`
+(режимы, Network Status, радио, позывные с BER/Loss/RSSI, монитор),
+`/manage/api/system` (железо, нужен пароль), `/manage/api/monitor`. Старый
+`/api/status` панели — наследство апстрим-раскладки: ищет записи MMDVMHost и
+DMRGateway в journald и на плате с файловыми журналами врёт (модем
+«unknown», мастер «down»); интерфейс его не использует.
+
+Нужно:
+
+1. `/metrics`: `gospot_info{version,hostname,controller}`, температура CPU,
+   load average, память, корневой диск, uptime; по режимам
+   `gospot_mode_enabled{mode}`, `gospot_network_state{mode}` (0 выкл, 1
+   норма, 2 жёлтый, 3 красный); `gospot_monitor_down{mode}`,
+   `gospot_monitor_restarts_total{mode}`; вызовы — счётчики по режиму и
+   источнику (RF/Net), гистограммы длительности, последние BER, Loss, RSSI;
+   состояние радиоюнитов (`gospot_unit_active{unit}`) и перезапуски systemd
+   (`NRestarts`).
+2. Только чтение, ограничение частоты сбора (кеш как у `/api/dashboard`),
+   адрес и включение — ключи в `gospot.conf` (по умолчанию слушает тот же
+   порт панели; страница оператора не проксирует `/metrics`, если не
+   включено явно).
+3. `/api/status` починить на общих источниках (`dashInputs`, журнал по
+   `RADIO_LOG_SOURCE`) или убрать вместе с отрисовкой `/` панели.
+4. Документация: подключение к Prometheus (пример `scrape_config`) и
+   простая панель Grafana (JSON в `docs/`).
+
+**Приёмка:** юнит-тесты формата (promtool `check metrics`, если доступен,
+иначе разбор), значения сверяются с `/api/dashboard` и `/manage/api/monitor`
+на стенде; на `gospot3` Prometheus в контейнере на машине разработки
+собирает метрики 10 минут, падение YSFGateway видно в
+`gospot_network_state` и `gospot_monitor_restarts_total`.
