@@ -22,7 +22,7 @@ Russian version: [README.ru.md](README.ru.md) · Installation:
   installs those packages the normal way, with `apt`, inside the image.
 
 Two Debian packages come out of it: `gospot` (dashboard) and `gospot-radio`
-(radio services), version 0.3.x, architecture armhf. Services:
+(radio services), architecture armhf (current version in [Releases](https://github.com/shaposhnikoff/gospot-radio/releases)). Services:
 `gospot-panel` (the collector, internal, port 8787), `gospot-wizard` (HTTPS
 management, 8788) and `gospot-stage` (operator panel, 8789). Radio units are
 installed **disabled** and stay that way until the operator enables them.
@@ -49,11 +49,11 @@ keeps working. **Classic backups are compatible** too: Backup/Restore accepts a
 classic `Pi-Star_Config_*.zip` and renames the members it has to
 (`pistar-remote` → `gospot-remote`, `pistar-css.ini` → `gospot-css.ini`).
 
-**The names are not compatible on purpose**: `gospot` and `gospot-radio` replace
-`pistar-dashboard` and `pistar-radio` (via `Conflicts`/`Replaces`/`Provides`),
-the settings file is `/etc/gospot/gospot.conf` and the logs are in
-`/var/log/gospot`. A board upgraded from the Pi-Star packages is migrated
-automatically — see [docs/INSTALL.md](docs/INSTALL.md).
+**The names are not compatible on purpose**: the packages are `gospot` and
+`gospot-radio`, the settings file is `/etc/gospot/gospot.conf` and the logs are
+in `/var/log/gospot`. There is no in-place upgrade from a Pi-Star board: flash
+the image or install on a clean system and restore a classic backup — see
+[docs/INSTALL.md](docs/INSTALL.md).
 
 ## What works today
 
@@ -114,7 +114,7 @@ a stale-form revision, and is rolled back if the service fails to restart.
 ## Quick start
 
 Flash the image, or install the two packages on a Raspberry Pi OS you already
-run. Both routes, including the migration of an existing Pi-Star board, are in
+run. Both routes, including moving from an existing Pi-Star board, are in
 **[docs/INSTALL.md](docs/INSTALL.md)** ([Russian](docs/INSTALL.ru.md)).
 
 ## Repository layout
@@ -172,10 +172,12 @@ GoSpot's own code has no licence file yet.
 
 ## Planned
 
-On the backlog, not shipped (see [docs/BACKLOG.md](docs/BACKLOG.md)): arm64
-packages and image, a `gospot` command-line interface, a signed apt repository,
-openSPOT-style profiles, and monitoring of
-the network status of the enabled modes.
+On the backlog, not shipped (see [docs/BACKLOG.md](docs/BACKLOG.md) and the
+[issues](https://github.com/shaposhnikoff/gospot-radio/issues)): BrandMeister
+talkgroup subscriptions, openSPOT-style profiles, a `gospot` command-line
+interface, radio binaries built from g4klx sources, arm64 packages and image.
+Discussion: [GitHub Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions);
+guides: [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki).
 
 ## GoSpot repositories
 
@@ -185,4 +187,5 @@ the network status of the enabled modes.
   files and ID databases from primary sources, published on GitHub Pages, and
   the `HostFilesUpdate.sh` client that `gospot-radio` ships.
 - [gospot-repo](https://github.com/shaposhnikoff/gospot-repo) — the signed apt
-  repository for `gospot` and `gospot-radio` (being set up).
+  repository for `gospot` and `gospot-radio`, at
+  <https://shaposhnikoff.github.io/gospot-repo/>.

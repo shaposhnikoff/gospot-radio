@@ -23,7 +23,7 @@ English version: [README.md](README.md) · Установка:
   пакеты ставятся внутри образа штатно, через `apt`, а не копированием файлов.
 
 На выходе два пакета Debian: `gospot` (панель) и `gospot-radio` (радиослужбы),
-версия 0.3.x, архитектура armhf. Службы: `gospot-panel` (сборщик данных,
+архитектура armhf (текущая версия — в [релизах](https://github.com/shaposhnikoff/gospot-radio/releases)). Службы: `gospot-panel` (сборщик данных,
 внутренний, порт 8787), `gospot-wizard` (HTTPS-админка, 8788) и `gospot-stage`
 (операторская панель, 8789). Радиоюниты ставятся **выключенными** и остаются
 такими, пока оператор их не включит.
@@ -51,10 +51,10 @@ Backup/Restore принимает классический архив `Pi-Star_C
 переименовывает те файлы, которые надо (`pistar-remote` → `gospot-remote`,
 `pistar-css.ini` → `gospot-css.ini`).
 
-**Имена несовместимы намеренно**: `gospot` и `gospot-radio` заменяют
-`pistar-dashboard` и `pistar-radio` (через `Conflicts`/`Replaces`/`Provides`),
-файл настроек — `/etc/gospot/gospot.conf`, журналы — в `/var/log/gospot`.
-Плата, обновлённая с пакетов Pi-Star, переносится автоматически — см.
+**Имена несовместимы намеренно**: пакеты — `gospot` и `gospot-radio`, файл
+настроек — `/etc/gospot/gospot.conf`, журналы — в `/var/log/gospot`.
+Обновления «на месте» с платы Pi-Star нет: запишите образ или поставьте
+пакеты на чистую систему и восстановите классическую резервную копию — см.
 [docs/INSTALL.ru.md](docs/INSTALL.ru.md).
 
 ## Что уже работает
@@ -116,7 +116,7 @@ Backup/Restore принимает классический архив `Pi-Star_C
 ## Быстрый старт
 
 Либо записать образ, либо поставить два пакета на уже работающую Raspberry Pi
-OS. Оба пути, включая перевод существующей платы с Pi-Star, описаны в
+OS. Оба пути, включая переход с существующей платы Pi-Star, описаны в
 **[docs/INSTALL.ru.md](docs/INSTALL.ru.md)** ([English](docs/INSTALL.md)).
 
 ## Структура репозитория
@@ -176,10 +176,12 @@ DStarRepeater, MMDVMCal и межрежимные мосты. Они остаю�
 
 ## Что запланировано
 
-В бэклоге, не в поставке (см. [docs/BACKLOG.md](docs/BACKLOG.md)): пакеты и
-образ arm64, интерфейс командной строки `gospot`, подписанный apt-репозиторий,
-профили как в openSPOT и мониторинг
-сетевого статуса включённых режимов.
+В бэклоге, не в поставке (см. [docs/BACKLOG.md](docs/BACKLOG.md) и
+[issues](https://github.com/shaposhnikoff/gospot-radio/issues)): подписки
+BrandMeister, профили как в openSPOT, интерфейс командной строки `gospot`,
+радиобинарники из исходников g4klx, пакеты и образ arm64. Обсуждение —
+[GitHub Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions),
+руководства — [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki).
 
 ## Репозитории GoSpot
 
@@ -188,4 +190,5 @@ DStarRepeater, MMDVMCal и межрежимные мосты. Они остаю�
   справочники и базы ID из первоисточников на GitHub Pages и клиент
   `HostFilesUpdate.sh`, который ставит `gospot-radio`.
 - [gospot-repo](https://github.com/shaposhnikoff/gospot-repo) — подписанный
-  apt-репозиторий для `gospot` и `gospot-radio` (настраивается).
+  apt-репозиторий для `gospot` и `gospot-radio`:
+  <https://shaposhnikoff.github.io/gospot-repo/>.
