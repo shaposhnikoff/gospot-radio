@@ -207,17 +207,18 @@ def exercise_expert(v, stand, origin, original):
     host, gw = original
 
     def go(fragment, ready):
-        # Chromium applies the Basic credentials on its own first request, so
-        # the very first navigation can land on its 401 error page; retry it
-        # and only then follow the hash route.
+        # The editor fetches its file through the helper, which on a busy stand
+        # can take longer than one wait; re-open the route instead of failing.
+        last = None
         for attempt in range(3):
             v.command("/url", {"url": origin + "/manage/#expert"})
-            if v.js("return !!document.querySelector('.container')"):
-                break
-            if attempt == 2:
-                raise AssertionError("the admin page stayed unauthorised")
-        v.command("/url", {"url": origin + "/manage/#" + fragment})
-        wait(fragment + " did not load", lambda: v.js(ready))
+            v.command("/url", {"url": origin + "/manage/#" + fragment})
+            try:
+                wait(fragment + " did not load", lambda: v.js(ready), timeout=20)
+                return
+            except AssertionError as exc:
+                last = exc
+        raise last
 
     def post(api, body, csrf):
         return v.command('/execute/async', {'script': """const [url,body,csrf,done]=arguments;
@@ -1355,17 +1356,16 @@ def main():
     # TemporaryDirectory creates a mode-0700 directory for both download and upload.
     with TemporaryDirectory(prefix="write-browser-", dir=shared) as folder:
         with chromium(args.origin, args.key) as command:
-            auth = args.origin.replace("://", f"://gospot:{quote(password, safe='')}@", 1)
-            # Every later navigation goes to the plain origin and relies on the
-            # credentials Chromium caches here, so this one has to land before
-            # the scenario starts; otherwise the first page is its 401 error.
-            for attempt in range(5):
-                command("/url", {"url": auth + "/manage/"})
-                if command("/execute/sync", {"script": "return !!document.querySelector('.container')", "args": []}):
-                    break
-                if attempt == 4:
-                    raise AssertionError("the admin page never authorised in the browser")
-                time.sleep(2)
+            # Basic auth is sent as an explicit header for every request of
+            # this session: relying on the credentials Chromium caches from one
+            # URL made the first page of a scenario its 401 error page now and
+            # then, and the browser kept that page.
+            token = base64.b64encode(f"gospot:{password}".encode()).decode()
+            cdp(command, "Network.enable")
+            cdp(command, "Network.setExtraHTTPHeaders", headers={"Authorization": "Basic " + token})
+            command("/url", {"url": args.origin + "/manage/"})
+            wait("the admin page did not open in the browser",
+                 lambda: command("/execute/sync", {"script": "return !!document.querySelector('.container')", "args": []}))
             cdp(command, "Browser.setDownloadBehavior", behavior="allow", downloadPath=folder)
             v = Admin(command, args.origin + "/manage/", 1280, 900, False)
             # /manage/ is the classic admin page; the station settings, DMR
