@@ -32,7 +32,7 @@ if [[ $action == deploy ]]; then
     fi
     files+=("$ui")
 fi
-tmp=$(remote 'test "$(hostname -s)" = pistar3 && sudo -n true && mktemp -d /tmp/gospot-stage.XXXXXXXX')
+tmp=$(remote 'test "$(hostname -s)" = gospot3 && sudo -n true && mktemp -d /tmp/gospot-stage.XXXXXXXX')
 [[ $tmp =~ ^/tmp/gospot-stage\.[a-zA-Z0-9]{8}$ ]]
 trap 'remote "rm -rf -- $tmp"' EXIT
 tar -C "$root" "${tar_opts[@]}" -cf - "${files[@]}" | remote "tar -xf - -C $tmp"

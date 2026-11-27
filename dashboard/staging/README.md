@@ -1,13 +1,13 @@
-# Staging on pistar3
+# Staging on gospot3
 
 From `dashboard/`:
 
 ```sh
-./scripts/deploy-pistar3 --server-only  # Keep current UI, or serve a landing page on first install
-./scripts/deploy-pistar3                # Install the current dist/ after the final build
-./scripts/deploy-pistar3 --release release-VxoR4M  # Deploy the tested operator bundle without rebuilding
-./scripts/deploy-pistar3 --rollback     # Switch back to the previous healthy staging release
-./scripts/deploy-pistar3 --remove       # Remove the service, account, and all staging releases
+./scripts/deploy-gospot3 --server-only  # Keep current UI, or serve a landing page on first install
+./scripts/deploy-gospot3                # Install the current dist/ after the final build
+./scripts/deploy-gospot3 --release release-VxoR4M  # Deploy the tested operator bundle without rebuilding
+./scripts/deploy-gospot3 --rollback     # Switch back to the previous healthy staging release
+./scripts/deploy-gospot3 --remove       # Remove the service, account, and all staging releases
 ```
 
 The SSH destination is fixed at `max@192.168.210.194`. Deployment requires a

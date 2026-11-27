@@ -1,4 +1,4 @@
-"""Pipe to `ssh pistar3 python3 - --external` to test a temporary muted Firefox on the Pi."""
+"""Pipe to `ssh gospot3 python3 - --external` to test a temporary muted Firefox on the Pi."""
 import json, os, socket, subprocess, sys, tempfile, time
 from pathlib import Path
 
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not script("return !!document.querySelector('iframe')")
         print('PASS Raspberry Firefox: dashboard Hoseline page, TG91, no external frame before click',flush=True)
         if '--external' in sys.argv:
-            until("return document.querySelector('#seen')?.textContent?.includes('pistar3')")
+            until("return document.querySelector('#seen')?.textContent?.includes('gospot3')")
             print('PASS independent local Last Heard comparison',flush=True)
             url=script("return document.querySelector('#external').href")
             cmd('Navigate',{'url':url})

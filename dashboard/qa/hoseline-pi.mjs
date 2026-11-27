@@ -7,12 +7,12 @@ import assert from 'node:assert/strict';
 const reserve = net.createServer(); await new Promise(r=>reserve.listen(0,'127.0.0.1',r));
 const port=reserve.address().port; await new Promise(r=>reserve.close(r));
 const external=process.argv.includes('--external');
-const remote=`set -eu; test "$(hostname -s)" = pistar3; d=$(mktemp -d); pid=
+const remote=`set -eu; test "$(hostname -s)" = gospot3; d=$(mktemp -d); pid=
 trap 'test -z "$pid" || kill "$pid" 2>/dev/null || :; rm -rf -- "$d"' EXIT
 test -z "$(ss -H -ltn sport = :9574)"
 nice -n 10 chromium --remote-debugging-address=127.0.0.1 --remote-debugging-port=9574 --headless --mute-audio --no-proxy-server --disable-gpu --disable-background-networking --disable-dev-shm-usage --user-data-dir="$d" --no-first-run http://192.168.210.194:8789/hoseline.html >/dev/null 2>"$d/chromium.log" &
 pid=$!; timeout 90 cat >/dev/null || true`;
-const tunnel=spawn('ssh',['-T','-o','BatchMode=yes','-o','ExitOnForwardFailure=yes','-L',`${port}:127.0.0.1:9574`,'pistar3',remote],{stdio:['pipe','ignore','pipe']});
+const tunnel=spawn('ssh',['-T','-o','BatchMode=yes','-o','ExitOnForwardFailure=yes','-L',`${port}:127.0.0.1:9574`,'gospot3',remote],{stdio:['pipe','ignore','pipe']});
 let socket, next=1; const pending=new Map();
 async function eventually(fn, timeout=25000) {
   const end=Date.now()+timeout; let prev;
@@ -40,7 +40,7 @@ try {
     throw e;
   }
   assert.equal(await evaluate(`document.querySelectorAll('iframe').length`),0);
-  console.log('PASS pistar3 actual browser:', version.Browser, 'TG91 offered, no third-party player loaded initially');
+  console.log('PASS gospot3 actual browser:', version.Browser, 'TG91 offered, no third-party player loaded initially');
   if(external){
     // Open the standalone official player (documented fallback) in the same test tab.
     await cdp('Page.navigate',{url:'https://hose.brandmeister.network/?subscribe=91'},sessionId);

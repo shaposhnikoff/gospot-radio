@@ -504,7 +504,7 @@ The tag must match `^deb-[0-9]+-[0-9a-f]{12}$`. The script downloads
 list to be exactly one line, verifies the digest, checks the package's
 `Package` and `Architecture` fields, prints the release tag and the SHA-256,
 and streams the package over SSH to `DEPLOY_HOST` from the settings
-(`pistar3`) with `BatchMode=yes` and `StrictHostKeyChecking=yes`.
+(`gospot3`) with `BatchMode=yes` and `StrictHostKeyChecking=yes`.
 
 On the board it asserts the hostname and architecture, takes a **before**
 snapshot (the SHA-256, owner, group and mode of both radio INIs and the
@@ -526,8 +526,8 @@ PASS package installed: operator bytes match; both radio INIs, ownership,
 The other scripts in the tree are development aids, not release paths, and each
 says so: `panel/deploy.sh` and `panel/deploy-wizard.sh` install a
 freshly cross-built binary and a generated unit onto the fixed pilot board (see
-`panel/README.md` and `panel/WIZARD.md`); `scripts/release-pistar3` chains the
-checks, the build and both of those; `scripts/deploy-pistar3` manages the
+`panel/README.md` and `panel/WIZARD.md`); `scripts/release-gospot3` chains the
+checks, the build and both of those; `scripts/deploy-gospot3` manages the
 Python staging server under `/opt/gospot-stage/` and installs no package at
 all. Converting a board from the upstream radio layout to the Pi-Star layout is
 `radio/migrate-board <gospot-radio_*.deb>`, which backs everything up, has a

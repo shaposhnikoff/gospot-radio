@@ -1,4 +1,4 @@
-"""Run locally on pistar3 via `sudo python3 -`. Never submit an apply or rollback."""
+"""Run locally on gospot3 via `sudo python3 -`. Never submit an apply or rollback."""
 import re
 import base64
 import http.cookiejar
@@ -30,7 +30,7 @@ for name in ('', 'api/config', 'api/system', 'api/log', 'api/log/download','api/
         raise AssertionError('expected auth for '+name)
 print('PASS HTTPS authentication: all 7 admin routes')
 cfg = json.load(req('api/config')); assert cfg['config']['callsign'] and 'password' not in cfg['config']
-system = json.load(req('api/system')); assert system['hostname']=='pistar3' and system['memory']['totalBytes']>0
+system = json.load(req('api/system')); assert system['hostname']=='gospot3' and system['memory']['totalBytes']>0
 print('PASS system:',system['hostname'],system['model'],system['kernel'])
 rows=json.load(req('api/log'))['rows']; assert isinstance(rows,list)
 assert req('api/log/download').headers.get_content_type()=='text/plain'

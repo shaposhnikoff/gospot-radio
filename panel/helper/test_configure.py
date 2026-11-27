@@ -201,7 +201,7 @@ class BackupTest(unittest.TestCase):
         helper.FILES["dmrgateway"].write_text("[General]\nId=1\n")
         helper.MARKERS["mmdvmhost"].write_text("[Modem]\nHardware=zum\n")
         helper.MARKERS["dstarrepeater"].unlink(missing_ok=True)
-        helper.HOSTNAME.write_text("pistar3\n")
+        helper.HOSTNAME.write_text("gospot3\n")
         helper.FILES["ircddbgateway"].write_text(FLAT)
         Path(_settings_path("DHCPCD_CONF")).write_text("interface eth0\n#static ip_address=1.2.3.4/24\n")
 

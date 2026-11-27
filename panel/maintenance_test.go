@@ -107,7 +107,7 @@ func TestLiveLogDownloadName(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "MMDVM-2026-11-27.log"), []byte("M: line\n"), 0o644)
 	run := func(context.Context, string, string) error { return nil }
 	for host, want := range map[string]string{
-		"pistar3\n": `attachment; filename="GoSpot_pistar3_MMDVM-2026-11-27.log"`,
+		"gospot3\n": `attachment; filename="GoSpot_gospot3_MMDVM-2026-11-27.log"`,
 		"gospot\n":  `attachment; filename="GoSpot_MMDVM-2026-11-27.log"`,
 	} {
 		os.WriteFile(hostnameFile, []byte(host), 0o644)

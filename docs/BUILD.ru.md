@@ -519,7 +519,7 @@ scripts/install-release deb-<номер запуска>-<12 символов к�
 `SHA256SUMS` и единственный `.deb` из релиза GitHub, требует, чтобы список
 файлов состоял ровно из одной строки, проверяет дайджест, сверяет поля
 `Package` и `Architecture` пакета, печатает тег релиза и SHA-256 и передаёт
-пакет по SSH на `DEPLOY_HOST` из настроек (`pistar3`) с `BatchMode=yes` и
+пакет по SSH на `DEPLOY_HOST` из настроек (`gospot3`) с `BatchMode=yes` и
 `StrictHostKeyChecking=yes`.
 
 На плате он проверяет имя узла и архитектуру, делает снимок **до** (SHA-256,
@@ -544,8 +544,8 @@ PASS package installed: operator bytes match; both radio INIs, ownership,
 релиза, и каждый об этом говорит: `panel/deploy.sh` и
 `panel/deploy-wizard.sh` ставят свежесобранный бинарник и сгенерированный
 юнит на фиксированную пилотную плату (см. `panel/README.md` и
-`panel/WIZARD.md`); `scripts/release-pistar3` объединяет проверки, сборку и
-оба этих скрипта; `scripts/deploy-pistar3` управляет Python-сервером staging
+`panel/WIZARD.md`); `scripts/release-gospot3` объединяет проверки, сборку и
+оба этих скрипта; `scripts/deploy-gospot3` управляет Python-сервером staging
 под `/opt/gospot-stage/` и не ставит никакого пакета. Перевод платы с
 апстрим-раскладки радиочасти на раскладку Pi-Star — это
 `radio/migrate-board <gospot-radio_*.deb>`, который делает резервные копии,

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Run through scripts/deploy-pistar3.
+# Run through scripts/deploy-gospot3.
 set -euo pipefail
-[[ $(hostname -s) == pistar3 && $EUID == 0 ]]
+[[ $(hostname -s) == gospot3 && $EUID == 0 ]]
 src=$(cd "$(dirname "$0")" && pwd)
 base=/opt/gospot-stage
 svc=gospot-stage.service

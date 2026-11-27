@@ -15,8 +15,8 @@ if(write){
   assert.deepEqual(JSON.parse(execFileSync('ip',['-j','link'])).map(i=>i.ifname),['lo']);
   assert.equal(JSON.parse(execFileSync('ip',['-j','route','get',board]))[0].dev,'lo');
 }
-const ssh = cmd => execFileSync('ssh',['-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','pistar3',cmd],{encoding:'utf8'}).trim();
-assert.equal(ssh('hostname -s'),'pistar3');
+const ssh = cmd => execFileSync('ssh',['-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','gospot3',cmd],{encoding:'utf8'}).trim();
+assert.equal(ssh('hostname -s'),'gospot3');
 if(write) assert.equal(ssh('sudo -n cat /run/qa-isolated-dashboard'),'isolated synthetic radio INIs');
 const radio = () => ssh('sudo -n sha256sum /etc/MMDVM-Host.ini /etc/DMRGateway.ini && systemctl show -p InvocationID --value mmdvmhost dmrgateway');
 const before=radio();

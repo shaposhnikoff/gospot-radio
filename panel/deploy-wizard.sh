@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 if (($#)); then
-  echo "Usage: $0 (fixed target: pistar3)" >&2
+  echo "Usage: $0 (fixed target: gospot3)" >&2
   exit 2
 fi
 cd -- "$(dirname -- "$0")"
@@ -43,7 +43,7 @@ cat >"$tmp/install.sh" <<'INSTALL'
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-test "$(hostname -s)" = pistar3
+test "$(hostname -s)" = gospot3
 ip -4 -o addr show | grep -E ' inet 192\.168\.210\.194/' >/dev/null
 visudo -cf sudoers
 version=$(systemctl --version | awk 'NR==1 {print $2}')
@@ -69,7 +69,7 @@ fi
 test -s "$cfg/admin-password"
 if [[ ! -e $cfg/tls-key.pem && ! -e $cfg/tls-cert.pem ]]; then
   openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 825 \
-    -subj /CN=pistar3 -addext 'subjectAltName=DNS:pistar3,IP:192.168.210.194' \
+    -subj /CN=gospot3 -addext 'subjectAltName=DNS:gospot3,IP:192.168.210.194' \
     -keyout tls-key.pem -out tls-cert.pem
   install -m 0600 tls-key.pem "$cfg/tls-key.pem"
   install -m 0644 tls-cert.pem "$cfg/tls-cert.pem"
@@ -99,8 +99,8 @@ systemctl is-active gospot-wizard.service
 INSTALL
 
 tar -C "$tmp" -cf - gospot-wizard gospot-config gospot-wizard.service sudoers install.sh |
-  ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes pistar3 "sudo -n sh -ec '
-    test \"\$(hostname -s)\" = pistar3
+  ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes gospot3 "sudo -n sh -ec '
+    test \"\$(hostname -s)\" = gospot3
     umask 077
     d=\$(mktemp -d)
     trap \"rm -rf -- \\\"\$d\\\"\" EXIT

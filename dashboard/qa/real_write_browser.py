@@ -1113,7 +1113,7 @@ def exercise_backup(v, stand, origin, folder, original):
     with ZipFile(classic, "w") as z:
         z.writestr("mmdvmhost", host)
         z.writestr("pistar-css.ini", theme)
-    path = folder / "Pi-Star_Config_pistar3_2026-Nov-27.zip"
+    path = folder / "Pi-Star_Config_gospot3_2026-Nov-27.zip"
     path.write_bytes(classic.getvalue())
     v.command("/url", {"url": origin + "/manage/#expert"})
     v.command("/url", {"url": origin + "/manage/#backup"})

@@ -7,8 +7,8 @@ RF-подборка. При отсутствии данных панель ос�
 показывает причину. Обновление страницы — каждые 15 секунд.
 
 The coordinator runs this after merging the panel on the build host. Target:
-`pistar3` (`192.168.210.194`, ARMv7). Use Go locally, an already verified SSH
-host key for alias `pistar3`, and noninteractive sudo on the Pi. Port 8787 must
+`gospot3` (`192.168.210.194`, ARMv7). Use Go locally, an already verified SSH
+host key for alias `gospot3`, and noninteractive sudo on the Pi. Port 8787 must
 be available on the trusted management LAN: `:8787` listens on all interfaces.
 
 ## Baseline and install
@@ -16,7 +16,7 @@ be available on the trusted management LAN: `:8787` listens on all interfaces.
 From `panel/`, capture the boot ID and radio process identities before installation:
 
 ```sh
-ssh pistar3 'cat /proc/sys/kernel/random/boot_id; systemctl show mmdvmhost dmrgateway -p Id -p ActiveState -p MainPID -p InvocationID'
+ssh gospot3 'cat /proc/sys/kernel/random/boot_id; systemctl show mmdvmhost dmrgateway -p Id -p ActiveState -p MainPID -p InvocationID'
 go test ./...
 ./deploy.sh
 ```
@@ -31,9 +31,9 @@ IDs, PIDs and boot ID.
 ## Verify the first node
 
 ```sh
-ssh pistar3 'systemctl show gospot-panel -p ActiveState -p SubState -p DynamicUser -p SupplementaryGroups -p NRestarts; journalctl -u gospot-panel -b -n 30 --no-pager'
+ssh gospot3 'systemctl show gospot-panel -p ActiveState -p SubState -p DynamicUser -p SupplementaryGroups -p NRestarts; journalctl -u gospot-panel -b -n 30 --no-pager'
 curl -fsS --retry 3 --retry-delay 5 --max-time 5 http://192.168.210.194:8787/api/status
-ssh pistar3 'sudo -n journalctl --utc -u mmdvmhost -u dmrgateway --since "15 minutes ago" --no-pager'
+ssh gospot3 'sudo -n journalctl --utc -u mmdvmhost -u dmrgateway --since "15 minutes ago" --no-pager'
 ```
 
 Open `http://192.168.210.194:8787/` in a browser. Compare the displayed node,
@@ -69,10 +69,10 @@ time, and check the rendered status as well as the process staying responsive:
 
 ## Rollback
 
-For a failed first install, remove just the panel on `pistar3`:
+For a failed first install, remove just the panel on `gospot3`:
 
 ```sh
-ssh pistar3 'sudo -n systemctl disable --now gospot-panel.service && sudo -n rm -f /etc/systemd/system/gospot-panel.service /usr/local/bin/gospot-panel /usr/local/bin/gospot-panel.new && sudo -n systemctl daemon-reload'
+ssh gospot3 'sudo -n systemctl disable --now gospot-panel.service && sudo -n rm -f /etc/systemd/system/gospot-panel.service /usr/local/bin/gospot-panel /usr/local/bin/gospot-panel.new && sudo -n systemctl daemon-reload'
 ```
 
 Repeat the baseline check. For a later update, redeploy the last known-good

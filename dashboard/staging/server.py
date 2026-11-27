@@ -1,4 +1,4 @@
-"""Read-only HTTP frontend for pistar3. Uses only the Python standard library."""
+"""Read-only HTTP frontend for gospot3. Uses only the Python standard library."""
 import http.client
 import json
 import os

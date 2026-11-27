@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if (($#)); then
-  echo "Usage: $0 (fixed target: pistar3)" >&2
+  echo "Usage: $0 (fixed target: gospot3)" >&2
   exit 2
 fi
 cd -- "$(dirname -- "$0")"
@@ -37,9 +37,9 @@ WantedBy=multi-user.target
 UNIT
 
 tar -C "$tmp" -cf - gospot-panel gospot-panel.service |
-  ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes pistar3 '
+  ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes gospot3 '
     set -eu
-    test "$(hostname -s)" = pistar3 || { echo "Unexpected hostname" >&2; exit 1; }
+    test "$(hostname -s)" = gospot3 || { echo "Unexpected hostname" >&2; exit 1; }
     getent group systemd-journal >/dev/null
     sudo -n true
     if ! getent passwd gospot-panel >/dev/null; then
