@@ -150,17 +150,25 @@ RF- и Network-секции, права файла и неизменность D
 обновлялась обычными `apt update` и `apt upgrade`, а не скачиванием `.deb` из
 GitHub Releases.
 
-GitHub Packages формат Debian не поддерживает. Решение пользователя от
+GitHub Packages формат Debian не поддерживает. Решения пользователя от
 2026-11-27: статический репозиторий на GitHub Pages, бесплатный для
-публичного репозитория (сайт до 1 ГБ, около 100 ГБ трафика в месяц).
+публичного репозитория (сайт до 1 ГБ, около 100 ГБ трафика в месяц), в
+**отдельном репозитории `shaposhnikoff/gospot-repo`** — по образцу
+`gospot-hostfiles`: исходники `gospot-radio` не растут от бинарников, ключ
+подписи живёт только там, Pages `gospot-radio` остаются свободными. Адрес:
+`https://shaposhnikoff.github.io/gospot-repo`.
 
 Нужно:
 
-1. CI после сборки обоих пакетов обновляет репозиторий (`reprepro` или
-   `apt-ftparchive`): `dists/<выпуск>/main/binary-armhf/Packages`,
-   `Release`, подписанные `InRelease` и `Release.gpg`; выпуски `bookworm` и
-   `trixie`; старые версии остаются для отката.
-2. Ключ подписи хранится только в секретах GitHub Actions; открытый ключ
+1. Workflow в `gospot-repo` сам забирает пакеты из публичных релизов
+   `gospot-radio` (токен на запись в `gospot-radio` не нужен): по
+   расписанию, вручную и по `repository_dispatch` из CI `gospot-radio`.
+   Каждый прогон заново собирает репозиторий из всех релизов (`reprepro`):
+   `dists/<выпуск>/main/binary-armhf/Packages`, `Release`, подписанные
+   `InRelease` и `Release.gpg`; выпуски `bookworm` и `trixie`; старые версии
+   остаются для отката. Результат публикуется `actions/deploy-pages` как
+   артефакт, бинарники в git не коммитятся.
+2. Ключ подписи хранится только в секретах `gospot-repo`; открытый ключ
    публикуется на той же странице и ставится в
    `/usr/share/keyrings/gospot.gpg`.
 3. Пакет `gospot` (или образ) кладёт `/etc/apt/sources.list.d/gospot.sources`
