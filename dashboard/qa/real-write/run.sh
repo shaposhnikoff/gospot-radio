@@ -30,6 +30,8 @@ hoseline=false
 if [[ ${1:-} == --hoseline ]]; then scenario+=(--hoseline); hoseline=true; shift; fi
 monitor=false
 if [[ ${1:-} == --monitor ]]; then scenario+=(--monitor); monitor=true; shift; fi
+# --modes: CFG-01, the scenario installs the YSFGateway defaults itself.
+if [[ ${1:-} == --modes ]]; then scenario+=(--modes); shift; fi
 if (($#)); then
   [[ $# == 2 && $1 == --dist ]] || { echo "Usage: $0 [--dist build/release-.../ui]" >&2; exit 2; }
   dist=$(realpath -e "$2")

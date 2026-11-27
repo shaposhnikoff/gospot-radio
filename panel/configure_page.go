@@ -191,15 +191,78 @@ func buildCfgPage(c *cfgContext) []cfgSection {
 	return out
 }
 
-// runCfgAppliers runs every visible section's applier on form.
-func runCfgAppliers(c *cfgContext, revision string, form cfgForm) (*cfgPlan, error) {
+// cfgEffective is c as the mode switches in form would leave it (CFG-01):
+// the MMDVMHost Configuration toggles stage Enable/Enabled keys, and those
+// keys decide which sections the page shows. Only those keys are overlaid;
+// a form the general applier refuses leaves c as it is.
+func cfgEffective(c *cfgContext, form cfgForm) *cfgContext {
+	p := &cfgPlan{ctx: c}
+	if applyCtl(c, form, p) != nil {
+		return c
+	}
+	files := map[string]map[string]map[string]string{}
+	maps.Copy(files, c.St.Files)
+	cloned := map[string]bool{} // files copied before the first change
+	for file, sections := range p.change.Changes {
+		for section, keys := range sections {
+			for key, v := range keys {
+				if key != "Enable" && key != "Enabled" || files[file] == nil {
+					continue
+				}
+				cur, present := files[file][section][key]
+				if (v == nil && !present) || (v != nil && present && cur == *v) {
+					continue
+				}
+				if !cloned[file] {
+					files[file], cloned[file] = cloneINI(files[file]), true
+				}
+				if files[file][section] == nil {
+					files[file][section] = map[string]string{}
+				}
+				if v == nil {
+					delete(files[file][section], key)
+				} else {
+					files[file][section][key] = *v
+				}
+			}
+		}
+	}
+	if len(cloned) == 0 {
+		return c
+	}
+	st := c.St
+	st.Files = files
+	return &cfgContext{St: st, Now: c.Now}
+}
+
+func cloneINI(in map[string]map[string]string) map[string]map[string]string {
+	out := make(map[string]map[string]string, len(in))
+	for section, keys := range in {
+		out[section] = maps.Clone(keys)
+	}
+	return out
+}
+
+// runCfgAppliers runs the applier of every section the form shows. With
+// CFG-01 that is decided by the form's own mode switches (cfgEffective), so
+// switching a mode on and filling in its section is one Apply. The general
+// applier, which stages the switches, still sees the stored state.
+//
+// vis is the form whose mode switches decide visibility: the posted form, also
+// when planCfgApply runs the same sections on the displayed values.
+func runCfgAppliers(c *cfgContext, revision string, form, vis cfgForm) (*cfgPlan, error) {
 	p := &cfgPlan{ctx: c}
 	p.change.Revision = revision
+	eff := cfgEffective(c, vis)
 	for _, s := range cfgSections {
-		if s.Build(c) == nil || s.Apply == nil {
+		if s.Build(eff) == nil || s.Apply == nil {
 			continue
 		}
-		if err := s.Apply(c, form, p); err != nil {
+		ctx := eff
+		if s.ID == "general" {
+			ctx = c
+		}
+		if err := s.Apply(ctx, form, p); err != nil {
 			return nil, err
 		}
 	}
@@ -209,8 +272,12 @@ func runCfgAppliers(c *cfgContext, revision string, form cfgForm) (*cfgPlan, err
 // cfgDisplayed is the value every named control shows on the page (the first
 // control wins, as in Configure.svelte).
 func cfgDisplayed(c *cfgContext) map[string]string {
+	return cfgDisplayedIn(buildCfgPage(c))
+}
+
+func cfgDisplayedIn(page []cfgSection) map[string]string {
 	out := map[string]string{}
-	for _, s := range buildCfgPage(c) {
+	for _, s := range page {
 		for _, row := range s.Rows {
 			for _, cell := range row.Cells {
 				for _, ctl := range cell.Controls {
@@ -231,7 +298,7 @@ func cfgDisplayed(c *cfgContext) map[string]string {
 // planCfgRaw is what the appliers stage for form, minus anything already
 // stored, with the restart decision; section tests exercise it directly.
 func planCfgRaw(c *cfgContext, revision string, form cfgForm) (configChange, error) {
-	p, err := runCfgAppliers(c, revision, form)
+	p, err := runCfgAppliers(c, revision, form, form)
 	if err != nil {
 		return configChange{}, err
 	}
@@ -246,19 +313,25 @@ func planCfgRaw(c *cfgContext, revision string, form cfgForm) (configChange, err
 // appliers stage on any save) is dropped, as is anything already stored, so
 // an untouched form writes and restarts nothing.
 func planCfgApply(c *cfgContext, revision string, form cfgForm) (configChange, error) {
-	p, err := runCfgAppliers(c, revision, form)
+	p, err := runCfgAppliers(c, revision, form, form)
 	if err != nil {
 		return configChange{}, err
 	}
-	shown := cfgDisplayed(c)
+	// The base run shows the same sections as the posted form (CFG-01), with
+	// every field as displayed: the stored page for what it shows (the mode
+	// switches included, so a switched mode stays an edit), the preview for
+	// the fields a switched-on mode revealed.
+	shown, revealed := cfgDisplayed(c), cfgDisplayedIn(buildCfgPage(cfgEffective(c, form)))
 	baseForm := cfgForm{}
 	for k, v := range form {
 		if d, ok := shown[k]; ok {
 			v = d
+		} else if d, ok := revealed[k]; ok {
+			v = d
 		}
 		baseForm[k] = v
 	}
-	base, err := runCfgAppliers(c, revision, baseForm)
+	base, err := runCfgAppliers(c, revision, baseForm, form)
 	if err != nil {
 		base = &cfgPlan{ctx: c}
 	}
@@ -369,8 +442,15 @@ func serveConfigure(w http.ResponseWriter, r *http.Request, run configHelperFunc
 		var in struct {
 			Revision string  `json:"revision"`
 			Form     cfgForm `json:"form"`
+			// Preview: the sections this form's mode switches would show;
+			// nothing is written (CFG-01).
+			Preview bool `json:"preview"`
 		}
 		if !maintenancePost(w, r, &in) {
+			return
+		}
+		if in.Preview {
+			writeJSON(w, 200, map[string]any{"revision": state.Revision, "sections": buildCfgPage(cfgEffective(c, in.Form))})
 			return
 		}
 		req, err := planCfgApply(c, in.Revision, in.Form)

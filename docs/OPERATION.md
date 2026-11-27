@@ -408,6 +408,16 @@ draws them in the classic layout. A section that the classic page would
 hide is not sent at all — and a section that is not sent is **not applied**
 either, so a hidden mode can never be written by accident.
 
+**Switching a mode shows its section at once.** In MMDVMHost Configuration,
+turning a mode switch on (DMR, D-Star, M17, YSF, P25, NXDN, the cross modes,
+POCSAG) asks the board which sections the page shows with the switches as
+they are now — nothing is saved. The new section appears immediately with
+the values the board would use; what you have already typed elsewhere stays.
+One **Apply Changes** then writes the switch and the new section together.
+Turning a mode off hides its section; the mode's own settings stay in the
+files, so they are back the next time you turn it on. Leaving the page
+without Apply writes nothing.
+
 ### 4.1 The sections, in page order
 
 | Section | Shown when |

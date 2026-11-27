@@ -392,6 +392,121 @@ def exercise_configure(v, stand, origin, original):
           "then written 0600 without radio restarts", flush=True)
 
 
+def ini_sections(text):
+    """section -> {key: value} of an INI as text (first value wins)."""
+    out, section = {}, ""
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            out.setdefault(section, {})
+        elif "=" in line and not line.startswith(("#", ";")):
+            k, v = line.split("=", 1)
+            out.setdefault(section, {}).setdefault(k.strip(), v.strip())
+    return out
+
+
+def exercise_modes(v, stand, origin, original):
+    """CFG-01: switching a mode in Configuration > MMDVMHost shows its section at
+    once; one Apply writes the switch and the section; switching it off keeps the
+    section's settings; leaving without Apply writes nothing (desktop and phone)."""
+    host, gw = original
+    conf = stand_settings(stand)
+    marker, ysf_file = "/etc/dstar-radio.mmdvmhost", conf["CONF_YSFGATEWAY"]
+    zip_path = conf["RADIO_SHARE_DIR"] + "/config_clean.zip"
+    stand.exec("sh", "-c", f"printf '[Modem]\\nHardware=zumspotgpio\\n' > {marker}")
+    stand.exec("python3", "-I", "-c", "import sys, zipfile; open(sys.argv[2], 'wb').write(zipfile.ZipFile(sys.argv[1]).read('ysfgateway'))",
+               zip_path, ysf_file)
+    stand.exec("chmod", "644", ysf_file)
+    ysf_before = stand.read(ysf_file)
+    stat = lambda path: stand.exec("stat", "-c", "%U:%G %a", path).stdout.decode().strip()
+    host_stat = stat("/etc/MMDVM-Host.ini")
+    history = stand.restarts()
+    sections = lambda: v.js("return [...document.querySelectorAll('.section h2')].map(h => h.textContent)")
+    YSF = "Yaesu System Fusion Configuration"
+
+    def load():
+        v.command("/url", {"url": origin + "/manage/#expert"})
+        # Back to Configuration through the page menu, as an operator does.
+        wait("menu", lambda: v.js("return !![...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Configuration')"))
+        v.js("[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Configuration').click()")
+        wait("configuration did not load", lambda: v.js("return document.querySelectorAll('.section h2').length > 3"), timeout=20)
+
+    def switch(name):
+        v.js("document.getElementById(arguments[0]).click()", "toggle-" + name)
+
+    def applied():
+        wait("page reloaded after Apply", lambda: v.js(
+            "return !window.qaBeforeApply && document.body.innerText.includes('Your configuration has been applied.')"
+            " && !document.body.innerText.includes('Reloading') && document.querySelectorAll('.section h2').length > 3"), timeout=25)
+
+    def apply_first():
+        v.js("window.qaBeforeApply = 1; document.querySelector('.section input[value=\"Apply Changes\"]').click()")
+
+    load()
+    equal("DMR switched on", v.js("return document.getElementById('toggle-MMDVMModeDMR').checked"), True)
+    if YSF in sections():
+        raise AssertionError("YSF section shown while YSF is off")
+    # 1. switching YSF on shows its section at once, without a save or reload
+    v.js("window.qaNoReload = 1")
+    switch("MMDVMModeFUSION")
+    wait("YSF section revealed", lambda: YSF in sections())
+    equal("no reload on the switch", v.js("return window.qaNoReload"), 1)
+    same_pair("switch alone writes nothing", stand.pair(), original)
+    equal("switch alone leaves ysfgateway", stand.read(ysf_file), ysf_before)
+    equal("switch alone restarts nothing", stand.restarts(), history)
+    # 2. one Apply: the switch and a YSF setting (WiresX passthrough) together
+    switch("wiresXCommandPassthrough")
+    apply_first()
+    applied()
+    after = stand.read("/etc/MMDVM-Host.ini").decode()
+    ini, ini0 = ini_sections(after), ini_sections(host.decode())
+    equal("YSF RF on", ini["System Fusion"].get("Enable"), "1")
+    equal("YSF network on", ini["System Fusion Network"].get("Enable"), "1")
+    for section in ("General", "DMR", "DMR Network", "Modem"):
+        equal(f"[{section}] unchanged", ini.get(section), ini0.get(section))
+    equal("MMDVMHost file owner and mode", stat("/etc/MMDVM-Host.ini"), host_stat)
+    equal("WiresX passthrough written", ini_sections(stand.read(ysf_file).decode())["General"].get("WiresXCommandPassthrough"), "1")
+    equal("DMRGateway untouched", stand.pair()[1], gw)
+    history = stand.restarts()
+    if not history or history[-1] != "mmdvmhost.service ok":
+        raise AssertionError(f"MMDVMHost not restarted: {history}")
+    # 3. reopened through the menu: YSF shown with the saved value
+    load()
+    if YSF not in sections():
+        raise AssertionError("YSF section missing after the reload")
+    equal("passthrough reread", v.js("return document.getElementById('toggle-wiresXCommandPassthrough').checked"), True)
+    # 4. switching YSF off hides the section and keeps its settings
+    switch("MMDVMModeFUSION")
+    wait("YSF section hidden", lambda: YSF not in sections())
+    apply_first()
+    applied()
+    ini_off = ini_sections(stand.read("/etc/MMDVM-Host.ini").decode())
+    equal("YSF RF off", ini_off["System Fusion"].get("Enable"), "0")
+    equal("YSF network off", ini_off["System Fusion Network"].get("Enable"), "0")
+    for section in ("General", "DMR", "DMR Network", "Modem"):
+        equal(f"[{section}] unchanged after off", ini_off.get(section), ini0.get(section))
+    equal("YSF settings kept", ini_sections(stand.read(ysf_file).decode())["General"].get("WiresXCommandPassthrough"), "1")
+    # 5. on a phone: the switch reveals the section; leaving without Apply writes nothing
+    off_pair, off_ysf, history = stand.pair(), stand.read(ysf_file), stand.restarts()
+    v.cdp("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": True})
+    load()
+    switch("MMDVMModeFUSION")
+    wait("YSF revealed on a phone", lambda: YSF in sections())
+    v.js("[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Admin').click()")
+    wait("left Configuration", lambda: not v.js("return document.querySelectorAll('.section h2').length > 3"))
+    same_pair("leaving without Apply", stand.pair(), off_pair)
+    equal("leaving without Apply: ysfgateway", stand.read(ysf_file), off_ysf)
+    equal("leaving without Apply: restarts", stand.restarts(), history)
+    v.cdp("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+    stand.exec("rm", "-f", marker)
+    print("PASS Chromium modes (CFG-01): with DMR on, switching YSF on shows the YSF section at once with no write, reload or "
+          "restart; one Apply sets [System Fusion] and [System Fusion Network] Enable=1 and WiresX passthrough in ysfgateway, "
+          "[General]/[DMR]/[DMR Network]/[Modem], owner and mode unchanged, MMDVMHost restarted; reopened through the menu it "
+          "shows the saved value; switching YSF off hides the section, writes Enable=0 and keeps the YSF settings; on a 390 px "
+          "phone the switch reveals the section and leaving without Apply writes and restarts nothing", flush=True)
+
+
 def exercise_css(v, stand, origin, original):
     """Expert > CSS Tool and the theme it applies, through Chromium against the real helper."""
     css = "/etc/gospot-css.ini"
@@ -1460,6 +1575,7 @@ def main():
     parser.add_argument("--hoseline", action="store_true")
     parser.add_argument("--dstar", action="store_true")
     parser.add_argument("--monitor", action="store_true")
+    parser.add_argument("--modes", action="store_true")
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--container", type=stand_name, required=True)
@@ -1496,7 +1612,7 @@ def main():
             # /manage/ is the classic admin page; the station settings, DMR
             # services and backup pages live under their own sections.
             if not (args.expert or args.backup or args.configure or args.css or args.factory or args.wifi or args.calibration or args.jitter or args.tgif
-                    or args.hoseline or args.dstar or args.monitor):
+                    or args.hoseline or args.dstar or args.monitor or args.modes):
                 command("/url", {"url": args.origin + "/manage/#settings"})
                 wait("workspace menu did not load", lambda: v.js("return !!document.querySelector('nav a[href=\"#services\"]')"))
             try:
@@ -1531,6 +1647,8 @@ def run_scenario(args, v, stand, folder, original, changed):
         exercise_tgif(v, stand, args.origin, original)
     elif args.hoseline:
         exercise_hoseline(v, stand, args.origin, original)
+    elif args.modes:
+        exercise_modes(v, stand, args.origin, original)
     elif args.monitor:
         exercise_monitor(v, stand, args.origin, original)
     elif args.dstar:

@@ -52,12 +52,12 @@ npm ci
 ```sh
 cd dashboard
 scripts/build-deb                       # no arguments, no options
-DEB_VERSION=0.4.0+local.1 scripts/build-deb
+DEB_VERSION=0.5.0+local.1 scripts/build-deb
 ```
 
 The script takes **no arguments**; the only input is `DEB_VERSION`. Without
 it, the version is the `Version:` line of `debian/control`
-(currently `0.4.0-1`); CI uses `${base}+ci.${GITHUB_RUN_NUMBER}`. The version
+(currently `0.5.0-1`); CI uses `${base}+ci.${GITHUB_RUN_NUMBER}`. The version
 must match `^[0-9][A-Za-z0-9.+~-]*$` and pass `dpkg --validate-version`.
 
 What it does, in order:
@@ -126,7 +126,7 @@ cd radio
 ./build-libs.sh  [bookworm|trixie]      # default bookworm
 ./build-dstar.sh [bookworm|trixie]      # default bookworm
 ./build-deb      [bookworm|trixie]      # default bookworm; chains the two above
-DEB_VERSION=0.4.0+local.1 ./build-deb trixie
+DEB_VERSION=0.5.0+local.1 ./build-deb trixie
 ```
 
 `build-libs.sh` builds the three shared libraries Debian does not ship but the
@@ -415,6 +415,7 @@ qa/real-write/run.sh --dstar
 qa/real-write/run.sh --tgif
 qa/real-write/run.sh --hoseline
 qa/real-write/run.sh --monitor
+qa/real-write/run.sh --modes
 qa/real-write/run.sh --preview             # interactive stand, no assertions
 qa/real-write/run.sh --dist build/release-<id>/ui   # ship a built release instead of rebuilding
 ```
@@ -439,6 +440,7 @@ set of scenario flags and what each one proves:
 | `--tgif` | Against a local HTTPS TGIF double: the classic table with placeholders and then static and dynamic groups; Set Static add/remove and Set Dynamic remove each send exactly one request with the classic JSON and a `Bearer` token; `TG 0` refused without a request; with no token the legacy manager sends one token-less `GET sessions/update/<id>/1/91`; the token is absent from the page, the request bodies and the service log |
 | `--hoseline` | Against a local spotter double: the table under Local RF Activity lists the configured talkgroups; Play opens exactly one relay (the spotter saw the page token, the `Origin` and the `spotter` subprotocol, then the subscription); μ-law frames and start/end events arrive and the status links the caller; Stop closes the upstream connection; at `HOSELINE_MAX_LISTENERS` Play shows the limit error without a new relay; audio also works without AudioWorklet; no CSP errors |
 | `--monitor` | YSF on with a `YSFGateway` stand-in, `MONITOR_INTERVAL=2`, `MONITOR_FAIL_AFTER=2`, `MONITOR_MODES=YSF`: the monitor shows YSF green; the stand-in is killed and restarted once through `sudo gospot-monitor` (the test `systemctl` records it), the API and the admin page report `YSF Net down since HH:MM, restarted 1×`; the second restart revives it and the line disappears; the wizard log has the down / restarted / up again lines; radio files and the DMR/MMDVMHost units untouched. Other scenarios run with `MONITOR_ENABLE=0`. |
+| `--modes` | CFG-01, with DMR on and the YSFGateway defaults installed: switching YSF on shows its section without a write, reload or restart; one Apply writes `[System Fusion]`/`[System Fusion Network]` `Enable=1` and WiresX passthrough, keeps `[General]`, `[DMR]`, `[DMR Network]`, `[Modem]`, owner and mode; reopened through the menu it shows the saved value; switching YSF off writes `Enable=0` and keeps the YSF settings; on a 390 px phone leaving without Apply writes nothing. |
 | `--preview` | Builds and runs `preview.go` as a loopback HTTP gateway and prints its URL for manual inspection. It is not part of any release and not meant for a real board |
 
 How the isolation works, and therefore what the result means:

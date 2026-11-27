@@ -145,7 +145,7 @@ their dependencies from the Raspberry Pi OS archive:
 
 ```sh
 sudo apt update
-sudo apt install ./gospot_0.4.0-1_armhf.deb ./gospot-radio_0.4.0-1_armhf.deb
+sudo apt install ./gospot_0.5.0-1_armhf.deb ./gospot-radio_0.5.0-1_armhf.deb
 ```
 
 Install them in one command: `gospot-radio` provides the layout that `gospot`

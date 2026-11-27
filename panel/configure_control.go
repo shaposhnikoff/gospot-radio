@@ -99,6 +99,13 @@ func ctlToggle(name string, on bool, aria string) cfgControl {
 	return t
 }
 
+// ctlReveal marks a mode switch: changing it asks the server which sections
+// the page shows now (CFG-01 preview), before anything is saved.
+func ctlReveal(t cfgControl) cfgControl {
+	t.Attrs["reveal"] = "1"
+	return t
+}
+
 func ctlOptionValues(options []linkOption) []string {
 	out := make([]string, len(options))
 	for i, o := range options {
@@ -445,7 +452,7 @@ func buildCtlMMDVM(c *cfgContext) *cfgSection {
 	for _, m := range ctlNativeModes {
 		rows = append(rows, cfgRow{ID: m.toggle, Cells: []cfgCell{
 			ctlLabel(m.label, m.title, "Turn on "+strings.TrimSuffix(m.title, " Mode")+" Features"),
-			td(ctlToggle(m.toggle, c.get(ctlMM, m.section, "Enable") == "1", m.aria)),
+			td(ctlReveal(ctlToggle(m.toggle, c.get(ctlMM, m.section, "Enable") == "1", m.aria))),
 			{Controls: []cfgControl{
 				static("RF Hangtime: "), ctlText(m.rf, ctlHang(c, m.section), "7", "3"),
 				static("Net Hangtime: "), ctlText(m.net, ctlHang(c, m.section+" Network"), "7", "3"),
@@ -458,7 +465,7 @@ func buildCtlMMDVM(c *cfgContext) *cfgSection {
 		}
 		cells := []cfgCell{
 			ctlLabel(m.label, m.title, "Turn on "+strings.TrimSuffix(m.title, " Mode")+" Features"),
-			td(ctlToggle(m.toggle, ctlCrossOn(c, m), m.aria)),
+			td(ctlReveal(ctlToggle(m.toggle, ctlCrossOn(c, m), m.aria))),
 		}
 		if m.span {
 			cells[1] = ctlSpan(cells[1])

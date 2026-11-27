@@ -52,12 +52,12 @@ npm ci
 ```sh
 cd dashboard
 scripts/build-deb                       # без аргументов и без опций
-DEB_VERSION=0.4.0+local.1 scripts/build-deb
+DEB_VERSION=0.5.0+local.1 scripts/build-deb
 ```
 
 Скрипт **не принимает аргументов**; единственный вход — переменная окружения
 `DEB_VERSION`. Без неё версия берётся из строки `Version:` в
-`debian/control` (сейчас `0.4.0-1`); CI использует
+`debian/control` (сейчас `0.5.0-1`); CI использует
 `${base}+ci.${GITHUB_RUN_NUMBER}`. Версия должна подходить под
 `^[0-9][A-Za-z0-9.+~-]*$` и пройти `dpkg --validate-version`.
 
@@ -130,7 +130,7 @@ cd radio
 ./build-libs.sh  [bookworm|trixie]      # по умолчанию bookworm
 ./build-dstar.sh [bookworm|trixie]      # по умолчанию bookworm
 ./build-deb      [bookworm|trixie]      # по умолчанию bookworm; сам вызывает два предыдущих
-DEB_VERSION=0.4.0+local.1 ./build-deb trixie
+DEB_VERSION=0.5.0+local.1 ./build-deb trixie
 ```
 
 `build-libs.sh` собирает три разделяемые библиотеки, которых нет в Debian, но
@@ -429,6 +429,7 @@ qa/real-write/run.sh --dstar
 qa/real-write/run.sh --tgif
 qa/real-write/run.sh --hoseline
 qa/real-write/run.sh --monitor
+qa/real-write/run.sh --modes
 qa/real-write/run.sh --preview             # интерактивный стенд, без проверок
 qa/real-write/run.sh --dist build/release-<id>/ui   # взять готовый релиз вместо пересборки
 ```
@@ -453,6 +454,7 @@ qa/real-write/run.sh --dist build/release-<id>/ui   # взять готовый 
 | `--tgif` | Против локального HTTPS-дублёра TGIF: классическая таблица с заполнителями, затем статические и динамические группы; Set Static (добавление и удаление) и Set Dynamic (удаление) каждый раз отправляют ровно один запрос с классическим JSON и токеном `Bearer`; `TG 0` отвергается без запроса; без токена старый менеджер отправляет один `GET sessions/update/<id>/1/91` без авторизации; токена нет ни на странице, ни в телах запросов, ни в журнале службы |
 | `--hoseline` | Против локального дублёра споттера: таблица под Local RF Activity перечисляет настроенные группы; Play открывает ровно один релей (споттер видел токен страницы, `Origin` и подпротокол `spotter`, затем подписку); приходят кадры μ-law и события начала и конца, статус связывает вызывающего; Stop закрывает исходящее соединение; при достижении `HOSELINE_MAX_LISTENERS` Play показывает ошибку лимита без нового релея; звук работает и без AudioWorklet; ошибок CSP нет |
 | `--monitor` | YSF включён, вместо `YSFGateway` — заглушка, `MONITOR_INTERVAL=2`, `MONITOR_FAIL_AFTER=2`, `MONITOR_MODES=YSF`: монитор показывает YSF зелёным; заглушку убивают, и она один раз перезапускается через `sudo gospot-monitor` (тестовый `systemctl` это записывает), API и админка сообщают `YSF Net down since HH:MM, restarted 1×`; второй перезапуск её поднимает, строка исчезает; в журнале мастера есть строки о падении, перезапуске и восстановлении; радиофайлы и юниты DMR/MMDVMHost не тронуты. Остальные сценарии идут с `MONITOR_ENABLE=0`. |
+| `--modes` | CFG-01, DMR включён, установлены значения YSFGateway по умолчанию: включение YSF показывает его раздел без записи, перезагрузки и перезапуска; одно Apply пишет `Enable=1` в `[System Fusion]`/`[System Fusion Network]` и WiresX passthrough, не трогает `[General]`, `[DMR]`, `[DMR Network]`, `[Modem]`, владельца и права; после повторного открытия через меню значение на месте; выключение YSF пишет `Enable=0` и сохраняет настройки YSF; на телефоне 390 px уход без Apply ничего не пишет. |
 | `--preview` | Собирает и запускает `preview.go` как loopback-шлюз HTTP и печатает его адрес для ручного осмотра. В релиз не входит и для настоящей платы не предназначен |
 
 Как устроена изоляция — и, значит, что означает результат:

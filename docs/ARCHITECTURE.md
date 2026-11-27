@@ -431,13 +431,26 @@ because `apply` and every editor check the revision on the root side.
 
 ### Plan
 
+Which sections a form applies to follows the form's own mode switches
+(CFG-01). `cfgEffective` runs the general applier on the posted form and
+overlays only the `Enable`/`Enabled` keys it stages on the stored state;
+`runCfgAppliers` decides visibility with that state, so switching a mode on
+and filling in its section is one Apply, and a mode switched off is not
+applied (its keys stay in the files). The general applier itself, which
+stages the switches, still runs on the stored state. The same overlay
+answers the page's preview (`POST /manage/api/configure` with
+`"preview": true`, which writes nothing): Configure.svelte asks for it when a
+control marked `reveal` (the mode switches) changes and redraws the sections.
+
 A posted form is turned into a change set by `planCfgApply`, and this is where
 the two rules that keep the page honest live:
 
 1. **An untouched form writes nothing.** The appliers are run twice: once on
    the posted form, and once on a *base* form in which every control that the
    page actually rendered is reset to the value it displayed
-   (`cfgDisplayed`). Anything the base run would also have staged — classic
+   (`cfgDisplayed`; a field a switched-on mode revealed takes the value the
+   preview displayed, and the base run shows the same sections as the posted
+   form). Anything the base run would also have staged — classic
    defaults and normalisations that the appliers stage on *any* save — is
    dropped from the real plan. `dropStored` then drops anything already equal
    to what is on disk. The result: opening the page and pressing *Apply

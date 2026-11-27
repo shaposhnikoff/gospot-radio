@@ -1,7 +1,8 @@
 <script lang="ts">
   // admin/configure.php: the server sends every visible section as rows of
   // cells and controls (panel/configure_*.go); this page renders them in the
-  // classic markup and posts the whole form on any "Apply Changes".
+  // classic markup and posts the whole form on any "Apply Changes". Switching
+  // a mode previews its sections at once (CFG-01).
   import { onMount } from 'svelte';
   import GoSpotFrame from './GoSpotFrame.svelte';
 
@@ -41,12 +42,9 @@
   async function apply(formName = 'config') {
     if (busy) return;
     busy = true; message = ''; error = '';
-    const names = new Set<string>();
-    for (const s of sections ?? []) if ((s.form ?? 'config') === formName) for (const row of s.rows) for (const c of row.cells) for (const ctl of c.controls ?? []) if (ctl.name) names.add(ctl.name);
-    const posted = Object.fromEntries(Object.entries(form).filter(([k]) => names.has(k)));
     const r = await fetch('/manage/api/configure', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GoSpot-CSRF': csrf },
-      body: JSON.stringify({ revision, form: posted }),
+      body: JSON.stringify({ revision, form: posted(formName) }),
     }).catch(() => null);
     busy = false;
     if (!r || !r.ok) { error = r ? (await r.text()).trim() : 'No response from the board'; return; }
@@ -74,7 +72,36 @@
     setTimeout(() => { void load(); }, 5000);
   }
 
-  function toggled(name: string, e: Event) { form[name] = (e.currentTarget as HTMLInputElement).checked ? 'ON' : 'OFF'; }
+  function toggled(ctl: Control, e: Event) {
+    form[ctl.name!] = (e.currentTarget as HTMLInputElement).checked ? 'ON' : 'OFF';
+    if (ctl.attrs?.reveal === '1') void preview();
+  }
+
+  // CFG-01: a mode switch asks the board which sections the page shows with
+  // the switches as they are now; nothing is saved. Values already typed are
+  // kept; the fields a mode reveals start with the values the board shows.
+  let previewing = 0;
+  async function preview() {
+    const mine = ++previewing;
+    const r = await fetch('/manage/api/configure', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GoSpot-CSRF': csrf },
+      body: JSON.stringify({ revision, form: posted('config'), preview: true }),
+    }).catch(() => null);
+    if (mine !== previewing) return; // a later switch answers instead
+    if (!r || !r.ok) { error = r ? (await r.text()).trim() : 'No response from the board'; return; }
+    const d: { sections: Section[] } = await r.json();
+    for (const s of d.sections) for (const row of s.rows) for (const c of row.cells) for (const ctl of c.controls ?? []) {
+      if (ctl.name && !['static', 'button', 'link'].includes(ctl.kind) && !(ctl.name in form)) form[ctl.name] = ctl.value ?? '';
+    }
+    sections = d.sections;
+  }
+
+  // The values of the controls the page shows in one form (Apply posts these).
+  function posted(formName: string): Record<string, string> {
+    const names = new Set<string>();
+    for (const s of sections ?? []) if ((s.form ?? 'config') === formName) for (const row of s.rows) for (const c of row.cells) for (const ctl of c.controls ?? []) if (ctl.name) names.add(ctl.name);
+    return Object.fromEntries(Object.entries(form).filter(([k]) => names.has(k)));
+  }
 </script>
 
 {#snippet tooltip(cell: Cell)}
@@ -99,7 +126,7 @@
     {/each}
   {:else if ctl.kind === 'toggle'}
     <div class="switch">
-      <input id={'toggle-' + ctl.name} class="toggle toggle-round-flat" type="checkbox" checked={form[ctl.name!] === 'ON'} onchange={e => toggled(ctl.name!, e)} aria-label={ctl.attrs?.label ?? ctl.name} />
+      <input id={'toggle-' + ctl.name} class="toggle toggle-round-flat" type="checkbox" checked={form[ctl.name!] === 'ON'} onchange={e => toggled(ctl, e)} aria-label={ctl.attrs?.label ?? ctl.name} />
       <label for={'toggle-' + ctl.name}></label>
     </div>
     {#if ctl.text}{ctl.text}{/if}
