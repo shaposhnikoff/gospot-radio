@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -184,6 +185,21 @@ func applySettings(s settings) error {
 		path(key)
 	}
 	pp, mp, op := port("PANEL_PORT"), port("MANAGEMENT_PORT"), port("OPERATOR_PORT")
+	met := metricsSettings{enable: s["METRICS_ENABLE"] == "1", listen: s["METRICS_LISTEN"]}
+	if v := s["METRICS_ENABLE"]; v != "0" && v != "1" {
+		errs = append(errs, "METRICS_ENABLE must be 0 or 1")
+	}
+	if err := checkMetricsListen(met.listen, pp, mp, op); err != nil {
+		errs = append(errs, err.Error())
+	}
+	if met.enable {
+		// Only read with metrics on: the watchdog lists are otherwise its own.
+		units, err := radioUnits(s)
+		if err != nil {
+			errs = append(errs, err.Error())
+		}
+		met.units = units
+	}
 	mon := monitorSettings{enable: s["MONITOR_ENABLE"] == "1", action: s["MONITOR_ACTION"],
 		interval: seconds("MONITOR_INTERVAL", 2, 3600), grace: seconds("MONITOR_START_GRACE", 0, 3600),
 		window: seconds("MONITOR_RESTART_WINDOW", 60, 86400), stateFile: path("MONITOR_STATE_FILE"),
@@ -241,8 +257,45 @@ func applySettings(s settings) error {
 	gospotKeeperLog = keeperLog
 	cfgPanelPort, cfgManagementPort, cfgOperatorPort = pp, mp, op
 	monitorCfg = mon
-	modemDiagnostic, masterDiagnostic = diagnosticFor(modem, modemRules), diagnosticFor(master, masterRules)
+	metricsCfg = met
 	return nil
+}
+
+// checkMetricsListen accepts "panel" (the status panel's own listener) or an
+// [IP]:port that no other GoSpot listener uses.
+func checkMetricsListen(v string, ports ...int) error {
+	if v == "panel" {
+		return nil
+	}
+	bad := fmt.Errorf("METRICS_LISTEN must be panel or [IP]:port on a port other than PANEL_PORT, MANAGEMENT_PORT and OPERATOR_PORT")
+	host, p, err := net.SplitHostPort(v)
+	n, perr := strconv.Atoi(p)
+	if err != nil || perr != nil || n < 1 || n > 65535 || slices.Contains(ports, n) || (host != "" && net.ParseIP(host) == nil) {
+		return bad
+	}
+	return nil
+}
+
+// radioUnits lists the systemd units of WATCHDOG_*_PROCESSES ("comm:unit"
+// pairs), each once, for gospot_unit_active and gospot_unit_restarts_total.
+func radioUnits(s settings) ([]string, error) {
+	unitName := regexp.MustCompile(`^[A-Za-z0-9@_.-]+\.service$`)
+	var units []string
+	for _, key := range []string{"WATCHDOG_MMDVMHOST_PROCESSES", "WATCHDOG_DSTARREPEATER_PROCESSES", "WATCHDOG_COMMON_PROCESSES"} {
+		if s[key] == "" {
+			continue
+		}
+		for _, pair := range strings.Split(s[key], ",") {
+			comm, unit, ok := strings.Cut(pair, ":")
+			if !ok || comm == "" || !unitName.MatchString(unit) {
+				return nil, fmt.Errorf("%s must list comm:unit.service pairs (METRICS_ENABLE=1 reads the radio units from it)", key)
+			}
+			if !slices.Contains(units, unit) {
+				units = append(units, unit)
+			}
+		}
+	}
+	return units, nil
 }
 
 // talkgroupList parses a comma separated list of BrandMeister talkgroups.

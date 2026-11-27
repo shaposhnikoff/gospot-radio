@@ -512,33 +512,45 @@ func gatherDashboard(now time.Time) dashboard {
 	return d
 }
 
-// dashboardHandler serves one shared snapshot rebuilt at most every 500 ms,
-// so several open browsers polling each second cost one build.
-func dashboardHandler() http.HandlerFunc {
-	var mu sync.Mutex
-	var snap dashboard
-	var built time.Time
-	return func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		if time.Since(built) > 500*time.Millisecond || built.IsZero() {
-			snap, built = gatherDashboard(time.Now()), time.Now()
-		}
-		d := snap
-		mu.Unlock()
-		// The CSS Tool theme is read per request (one stat) so a page opened
-		// right after a save or reset never shows the previous colours.
-		d.Theme = currentTheme()
-		out, err := json.Marshal(d)
-		if err != nil {
-			http.Error(w, "dashboard unavailable", 500)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(out)
-	}
+// dashSnapshot is one shared dashboard rebuilt at most every 500 ms, so
+// several open browsers polling each second (and /metrics scrapes) cost one
+// build.
+type dashSnapshot struct {
+	mu     sync.Mutex
+	snap   dashboard
+	built  time.Time
+	gather func(time.Time) dashboard
 }
+
+func newDashSnapshot() *dashSnapshot { return &dashSnapshot{gather: gatherDashboard} }
+
+func (c *dashSnapshot) get() dashboard {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if time.Since(c.built) > 500*time.Millisecond || c.built.IsZero() {
+		c.snap, c.built = c.gather(time.Now()), time.Now()
+	}
+	return c.snap
+}
+
+func (c *dashSnapshot) serve(w http.ResponseWriter, r *http.Request) {
+	d := c.get()
+	// The CSS Tool theme is read per request (one stat) so a page opened
+	// right after a save or reset never shows the previous colours.
+	d.Theme = currentTheme()
+	out, err := json.Marshal(d)
+	if err != nil {
+		http.Error(w, "dashboard unavailable", 500)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(out)
+}
+
+// dashboardHandler serves /api/dashboard from a snapshot of its own.
+func dashboardHandler() http.HandlerFunc { return newDashSnapshot().serve }
 
 // classicClock formats like PHP date('H:i:s M jS') in the server time zone.
 func classicClock(t time.Time) string {

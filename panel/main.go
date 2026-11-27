@@ -9,23 +9,8 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"sync/atomic"
 	"time"
 )
-
-type Signal struct {
-	State, Detail, Source string
-	At                    time.Time
-}
-
-type Status struct {
-	Node           string
-	Modem, Master  Signal
-	Radio          RadioInfo
-	Heard          []HeardRow
-	HeardAvailable bool
-	UpdatedAt      time.Time
-}
 
 func main() {
 	config := flag.String("config", settingsPath, "dashboard settings file (gospot.conf)")
@@ -65,24 +50,33 @@ func main() {
 		}
 		log.Fatal(srv.ListenAndServeTLS(*cert, *key))
 	}
-	var snapshot atomic.Pointer[Status]
-	// One journalctl follower feeds last-heard, modem firmware and DMR login
-	// state; pages never fork a log scan.
+	dash, status := newDashSnapshot(), newStatusSource()
+	// Before the log follower starts, so it counts every call it sees end.
+	metrics := startMetrics(metricsCfg, dash.get)
+	// One log follower (journal or files, RADIO_LOG_SOURCE) feeds last-heard,
+	// modem firmware and state and the DMR login state; pages never fork a
+	// log scan.
 	go followRadioLogs(context.Background())
-	go func() {
-		for {
-			s := collect()
-			s.Radio = readRadio()
-			rows, _, ok := recentHeard.live()
-			s.Heard, s.HeardAvailable, s.UpdatedAt = rows, ok, time.Now().UTC()
-			snapshot.Store(&s)
-			time.Sleep(5 * time.Second)
-		}
-	}()
+	panelMetrics := metrics
+	if metrics != nil && metricsCfg.listen != "panel" {
+		panelMetrics = nil
+		ms := &http.Server{Addr: metricsCfg.listen, Handler: metricsHandler(metrics), ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
+		go func() { log.Fatal(ms.ListenAndServe()) }()
+	}
+	srv := &http.Server{Addr: *listen, Handler: statusMux(dash, status, panelMetrics), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
+	log.Fatal(srv.ListenAndServe())
+}
+
+// statusMux is the status panel listener; /metrics only with a collector.
+func statusMux(dash *dashSnapshot, status *statusSource, metrics *metricsCollector) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/dashboard", dashboardHandler())
+	mux.HandleFunc("GET /api/dashboard", dash.serve)
+	if metrics != nil {
+		mux.HandleFunc("GET /metrics", metrics.serve)
+	}
 	mux.HandleFunc("GET /api/last_heard.php", func(w http.ResponseWriter, r *http.Request) {
-		serveLegacyHeard(w, r, snapshot.Load())
+		serveLegacyHeard(w, r, status.get())
 	})
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" && r.URL.Path != "/api/status" {
@@ -91,12 +85,7 @@ func main() {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		s := snapshot.Load()
-		if s == nil {
-			w.Header().Set("Retry-After", "5")
-			http.Error(w, "Сбор первого снимка", http.StatusServiceUnavailable)
-			return
-		}
+		s := status.get()
 		if r.URL.Path == "/api/status" {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(s)
@@ -110,6 +99,5 @@ func main() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = b.WriteTo(w)
 	})
-	srv := &http.Server{Addr: *listen, Handler: mux, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
-	log.Fatal(srv.ListenAndServe())
+	return mux
 }

@@ -10,6 +10,22 @@ if sys.argv[1:4] == ["show", "-p", "LoadState"] and len(sys.argv) == 6 and sys.a
     print("loaded" if sys.argv[5] in ("dmrgateway.service", "mmdvmhost.service") else "not-found")
     sys.exit(0)
 qa = pathlib.Path("/run/gospot-qa")
+# /metrics (METRICS_ENABLE=1) asks for every radio unit in one call. The two QA
+# units are active; the YSFGateway stand-in is active while its process runs
+# and has restarted as often as gospot-monitor restarted it; others are absent.
+if sys.argv[1:4] == ["show", "--no-pager", "--property=Id,LoadState,ActiveState,NRestarts"]:
+    ysf = any(p.read_text().strip() == "YSFGateway" for p in pathlib.Path("/proc").glob("[0-9]*/comm") if p.exists())
+    log = qa / "monitor-restarts"
+    restarts = len(log.read_text().splitlines()) if log.exists() else 0
+    for unit in sys.argv[4:]:
+        if unit in ("dmrgateway.service", "mmdvmhost.service"):
+            state = ("loaded", "active", 0)
+        elif unit == "ysfgateway.service":
+            state = ("loaded", "active" if ysf else "inactive", restarts)
+        else:
+            state = ("not-found", "inactive", 0)
+        print(f"Id={unit}\nLoadState={state[0]}\nActiveState={state[1]}\nNRestarts={state[2]}\n")
+    sys.exit(0)
 # gospot-calibrate holds MMDVMHost around MMDVMCal: only the two QA units are
 # active; a stop or start is recorded (no unit changes), a restart goes below.
 if len(sys.argv) == 4 and sys.argv[1:3] == ["is-active", "--quiet"]:

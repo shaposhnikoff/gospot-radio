@@ -129,7 +129,5 @@ func (h *heardHistory) observeOther(at time.Time, message string) {
 	if row.Duration != nil && (at.Sub(row.At).Seconds()-*row.Duration > 5 || *row.Duration-at.Sub(row.At).Seconds() > 5) {
 		return // stale pairing
 	}
-	if i := h.rowIndex(row); i >= 0 {
-		h.rows[i] = row
-	}
+	h.finish(row, at)
 }
