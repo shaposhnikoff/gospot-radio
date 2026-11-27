@@ -117,8 +117,24 @@ def apply_settings(v, fail=False):
         v.ready(CHANGED)
 
 
+def check_status_panel(stand):
+    """METRICS_ENABLE=0 (the shipped default): no /metrics. /api/status is built
+    from the shared inputs: the stand runs no MMDVMHost, so the modem is down by
+    its process, not 'unknown' from a journal it does not have."""
+    code, _ = panel_get(stand, "/metrics")
+    equal("/metrics with METRICS_ENABLE=0", code, 404)
+    code, body = panel_get(stand, "/api/status")
+    equal("/api/status", code, 200)
+    status = json.loads(body)
+    equal("/api/status modem", (status["Modem"]["State"], status["Modem"]["Source"]), ("down", "process: MMDVMHost"))
+    equal("/api/status master", (status["Master"]["State"], status["Master"]["Source"]), ("down", "process: DMRGateway"))
+    print("PASS status panel: /metrics 404 with METRICS_ENABLE=0; /api/status modem and master from the process table "
+          "and the shared log follower (down: no MMDVMHost/DMRGateway on the stand)", flush=True)
+
+
 def exercise(v, stand, folder, original, changed):
     """Station settings: apply, confirmed operator rollback and an injected service failure."""
+    check_status_panel(stand)
     history = stand.restarts()
     v.ready(INITIAL)
     apply_settings(v)
@@ -1551,6 +1567,59 @@ DSTAR_ACCEPTED = "remotecontrold: command accepted by the gateway/starnetserver"
 
 
 MONITOR_RESTARTS = "/run/gospot-qa/monitor-restarts"
+# GET from the status panel inside the stand (it listens on PANEL_PORT there).
+PANEL_GET = """import sys, urllib.error, urllib.request
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+try:
+    r = opener.open(sys.argv[1], timeout=5)
+    code, body = r.status, r.read()
+except urllib.error.HTTPError as e:
+    code, body = e.code, e.read()
+sys.stdout.buffer.write(str(code).encode() + b"\\n" + body)
+"""
+NETWORK_STATE = {"off": 0, "on": 1, "warn": 2, "fail": 3}
+
+
+def panel_get(stand, path):
+    port = stand_settings(stand)["PANEL_PORT"]
+    out = stand.exec("python3", "-I", "-c", PANEL_GET, f"http://127.0.0.1:{port}{path}").stdout
+    code, _, body = out.partition(b"\n")
+    return int(code), body
+
+
+def scrape_metrics(stand):
+    """The panel's /metrics as {series: value}; the series keep the labels as served."""
+    code, body = panel_get(stand, "/metrics")
+    equal("/metrics status", code, 200)
+    series = {}
+    for line in body.decode().splitlines():
+        if line and not line.startswith("#"):
+            name, value = line.rsplit(" ", 1)
+            series[name] = float(value)
+    return series
+
+
+def metrics_agree(stand, monitor, ysf_state, down, restarts):
+    """/metrics agrees with the panel's /api/dashboard and /manage/api/monitor,
+    and YSF is as expected; returns a description, or None to retry."""
+    m = scrape_metrics(stand)
+    code, body = panel_get(stand, "/api/dashboard")
+    equal("/api/dashboard status", code, 200)
+    networks = json.loads(body)["Networks"]
+    for cell in networks:
+        mode = cell["label"].removesuffix(" Net")
+        if m.get(f'gospot_network_state{{mode="{mode}"}}') != NETWORK_STATE[cell["state"]]:
+            return None
+    for mode in monitor["modes"]:
+        if (m.get(f'gospot_monitor_down{{mode="{mode["mode"]}"}}') != float(mode["down"])
+                or m.get(f'gospot_monitor_restarts{{mode="{mode["mode"]}"}}') != mode["restarts"]):
+            return None
+    ysf = (m.get('gospot_network_state{mode="YSF"}'), m.get('gospot_monitor_down{mode="YSF"}'),
+           m.get('gospot_monitor_restarts{mode="YSF"}'), m.get('gospot_unit_restarts_total{unit="ysfgateway.service"}'),
+           m.get('gospot_unit_active{unit="mmdvmhost.service"}'), m.get('gospot_monitor_active'))
+    if ysf != (NETWORK_STATE[ysf_state], float(down), restarts, restarts, 1, 1):
+        return None
+    return f"YSF network_state={ysf[0]:g} monitor_down={ysf[1]:g} monitor_restarts={ysf[2]:g} unit_restarts_total={ysf[3]:g}"
 MONITOR_REVIVE = "/run/gospot-qa/ysf-revive"
 
 
@@ -1587,12 +1656,14 @@ def exercise_monitor(v, stand, origin, original):
     equal("monitor action", (st["enabled"], st["action"], st["interval"]), (True, "restart", interval))
     equal("only YSF watched", sorted(m["mode"] for m in st["modes"] if m["state"] != "off"), ["YSF"])
     equal("no alert while green", alerts(), [])
+    agreed = [wait("/metrics agrees while YSF is green", lambda: metrics_agree(stand, state(), "on", False, 0), timeout=15)]
     # 2. YSFGateway dies: after MONITOR_FAIL_AFTER red checks it is restarted once
     stand.exec("sh", "-c", 'for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = YSFGateway ] && kill "${p#/proc/}"; done; true')
     wait("restart requested", lambda: restarts() == ["ysfgateway.service"], timeout=detect)
     y = ysf()
     equal("YSF down after the restart", (y["state"], y["down"], y["restarts"], y["lastAction"], y["process"]),
           ("fail", True, 1, "restarted YSFGateway", "YSFGateway"))
+    agreed.append(wait("/metrics agrees while YSF is down", lambda: metrics_agree(stand, state(), "fail", True, 1), timeout=15))
     # 3. the page shows it above Network Status while it stays down
     wait("alert on the admin page", lambda: any(re.fullmatch(r"YSF Net down since \d\d:\d\d, restarted 1×", a) for a in alerts()),
          timeout=15)
@@ -1601,6 +1672,7 @@ def exercise_monitor(v, stand, origin, original):
     wait("second restart", lambda: restarts() == ["ysfgateway.service"] * 2, timeout=detect)
     wait("YSF up again", lambda: ysf().get("state") == "on" and not ysf().get("down"), timeout=detect)
     wait("alert gone", lambda: alerts() == [], timeout=15)
+    agreed.append(wait("/metrics agrees when YSF is back", lambda: metrics_agree(stand, state(), "on", False, 2), timeout=15))
     log = stand.read("/tmp/gospot-wizard.log").decode()
     for line in ("monitor: YSF Net down since", "monitor: YSF Net: restarted YSFGateway (1 in the last 1h0m0s)",
                  "monitor: YSF Net: restarted YSFGateway (2 in the last 1h0m0s)", "monitor: YSF Net is up again"):
@@ -1614,6 +1686,8 @@ def exercise_monitor(v, stand, origin, original):
           "reports YSF down with 1 restart and the admin page shows \"YSF Net down since HH:MM, restarted 1×\" above "
           "Network Status; the next restart brings it back, the alert disappears, the wizard log records down / restarted / "
           "up again; radio files and the DMR/MMDVMHost units untouched", flush=True)
+    print("PASS /metrics (METRICS_ENABLE=1): every gospot_network_state equals the panel's /api/dashboard Network Status "
+          "cell and gospot_monitor_down/restarts equal /manage/api/monitor at each step: " + "; ".join(agreed), flush=True)
 
 
 def exercise_dstar(v, stand, origin, original):

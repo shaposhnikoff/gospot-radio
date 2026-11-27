@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -22,10 +21,8 @@ var operatorHeard = regexp.MustCompile(`^/api/last_heard\.php(?:\?num_transmissi
 
 func operatorHandler(assetDir, upstream string, managementPort int) http.Handler {
 	client := &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	var requests atomic.Uint64
 	hose := newHoseline()
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		requests.Add(1)
 		writer.Header().Set("Cache-Control", "no-store")
 		writer.Header().Set("X-Content-Type-Options", "nosniff")
 		writer.Header().Set("Referrer-Policy", "no-referrer")
@@ -46,9 +43,6 @@ func operatorHandler(assetDir, upstream string, managementPort int) http.Handler
 				return
 			}
 			operatorReply(writer, request, 200, "text/plain", []byte("ok\n"))
-			return
-		case "/metrics":
-			operatorReply(writer, request, 200, "text/plain; version=0.0.4", []byte(fmt.Sprintf("# TYPE gospot_operator_requests_total counter\ngospot_operator_requests_total %d\n", requests.Load())))
 			return
 		case "/runtime.json":
 			operatorReply(writer, request, 200, "application/json", []byte(fmt.Sprintf(`{"backend":"gospot-go","wizardPort":%d}`, managementPort)))

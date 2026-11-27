@@ -161,6 +161,14 @@ func systemRootDisk(statfs func(string, *syscall.Statfs_t) error) *systemUsage {
 }
 
 func readSystem(ctx context.Context, root fs.FS, statfs func(string, *syscall.Statfs_t) error, run diagRun) systemSnapshot {
+	s := readHost(root, statfs)
+	s.Services = systemServices(ctx, run)
+	return s
+}
+
+// readHost is the host part of the snapshot (no unit states): files under
+// root and one statfs of /.
+func readHost(root fs.FS, statfs func(string, *syscall.Statfs_t) error) systemSnapshot {
 	s := systemSnapshot{
 		At: time.Now().UTC(), Hostname: systemLabel(root, "proc/sys/kernel/hostname"),
 		Model: systemLabel(root, "sys/firmware/devicetree/base/model"), Kernel: systemLabel(root, "proc/sys/kernel/osrelease"),
@@ -190,7 +198,6 @@ func readSystem(ctx context.Context, root fs.FS, statfs func(string, *syscall.St
 		s.Temp = &c
 	}
 	s.Memory, s.Swap = systemMemory(systemText(root, "proc/meminfo"))
-	s.Services = systemServices(ctx, run)
 	return s
 }
 

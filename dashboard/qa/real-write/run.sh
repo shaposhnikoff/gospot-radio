@@ -87,10 +87,12 @@ sed 's|@DASHBOARD_LIB_DIR@|/usr/local/libexec|g' debian/sudoers >"$work/sudoers"
 stand_conf=()
 if $wifi; then stand_conf=(-e 's|^WIFI_BACKEND=.*|WIFI_BACKEND=wpa_supplicant|'); fi
 # The network status monitor runs only in --monitor, fast and on YSF only (the
-# stand has no radio processes, so every other mode would read red).
+# stand has no radio processes, so every other mode would read red); there
+# /metrics (METRICS_ENABLE=1) is checked against the dashboard and the monitor.
 if $monitor; then
   stand_conf+=(-e 's|^MONITOR_INTERVAL=.*|MONITOR_INTERVAL=2|' -e 's|^MONITOR_FAIL_AFTER=.*|MONITOR_FAIL_AFTER=2|'
-               -e 's|^MONITOR_START_GRACE=.*|MONITOR_START_GRACE=4|' -e 's|^MONITOR_MODES=.*|MONITOR_MODES=YSF|')
+               -e 's|^MONITOR_START_GRACE=.*|MONITOR_START_GRACE=4|' -e 's|^MONITOR_MODES=.*|MONITOR_MODES=YSF|'
+               -e 's|^METRICS_ENABLE=.*|METRICS_ENABLE=1|')
 else
   stand_conf+=(-e 's|^MONITOR_ENABLE=.*|MONITOR_ENABLE=0|')
 fi

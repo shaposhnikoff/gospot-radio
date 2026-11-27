@@ -36,6 +36,9 @@ The ports are `OPERATOR_PORT`, `PANEL_PORT` and `MANAGEMENT_PORT` in
 `/api/dashboard`, `/api/status` and `/api/last_heard.php` to the panel on
 8787; it accepts **GET and HEAD only**, so nothing on the open port can
 change the node.
+With `METRICS_ENABLE=1` the panel port also serves Prometheus metrics at
+`/metrics` ([section 15](#15-metrics-prometheus-and-grafana)); the operator
+port never does.
 
 ### Logging in to the admin dashboard
 
@@ -1638,3 +1641,138 @@ a YSF room, configured per mode in that file. Edit it under
 **Expert → Full Edit → GoSpot-Remote**.
 
 ---
+
+## 15. Metrics (Prometheus and Grafana)
+
+GoSpot can publish its state for [Prometheus](https://prometheus.io/): host
+health, the Modes and Network Status cells, the network status monitor, call
+counts and durations, and the radio units. The endpoint is **off by
+default**; with `METRICS_ENABLE=0` there is no `/metrics` at all (`404`) and
+nothing is collected.
+
+### 15.1 Turning them on
+
+```sh
+sudo sed -i 's/^METRICS_ENABLE=.*/METRICS_ENABLE=1/' /etc/gospot/gospot.conf
+sudo systemctl restart gospot-panel
+curl -s http://127.0.0.1:8787/metrics | head
+```
+
+`METRICS_LISTEN` says where `/metrics` is served:
+
+* `panel` (the default) — on the status panel itself,
+  `http://<board>:PANEL_PORT/metrics` (8787). `gospot-panel` listens on all
+  interfaces (`-listen :8787`).
+* `[IP]:port`, e.g. `127.0.0.1:9101` or `:9101` — a separate listener in
+  `gospot-panel` that serves only `/metrics`; the panel port then answers
+  `404`. The port must differ from `PANEL_PORT`, `MANAGEMENT_PORT` and
+  `OPERATOR_PORT`; `gospot-panel` refuses to start otherwise and names the
+  key in its journal.
+
+The operator port (8789) never serves or proxies `/metrics`. The endpoint has
+no password: it is read-only and carries no secrets — no passwords, keys,
+addresses or heard callsigns; the labels hold mode, source and unit names,
+the GoSpot version, the host name and the controller. Scrape it from a
+network you trust, or bind it to `127.0.0.1` and reach it through an SSH
+tunnel.
+
+A scrape costs almost nothing: the document is rebuilt at most once a second,
+its dashboard part is the same 500 ms snapshot `/api/dashboard` serves, and
+the host probe and the single `systemctl show` for all radio units run at
+most every 5 seconds. Calls are counted by the log follower when a call's
+end record arrives, once per call, never by a scrape.
+
+### 15.2 The metrics
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `gospot_info` | gauge | `version`, `hostname`, `controller` | Always 1; the labels carry the information |
+| `gospot_heard_ready` | gauge | | 1 when the radio logs (`RADIO_LOG_SOURCE`) are readable |
+| `gospot_cpu_temperature_celsius` | gauge | | CPU temperature (`thermal_zone0`) |
+| `gospot_load1`, `gospot_load5`, `gospot_load15` | gauge | | Load averages |
+| `gospot_memory_total_bytes`, `gospot_memory_available_bytes` | gauge | | Memory (`MemAvailable`) |
+| `gospot_root_disk_total_bytes`, `gospot_root_disk_available_bytes` | gauge | | Root file system, space available to users |
+| `gospot_uptime_seconds` | gauge | | Time since boot |
+| `gospot_mode_enabled` | gauge | `mode` | 1 when the mode is on in MMDVMHost (its Modes cell is not grey) |
+| `gospot_network_state` | gauge | `mode` | Network Status cell: 0 off (grey), 1 ok (green), 2 amber (DMR master login failed), 3 red (gateway not running) — the rules of section 2.4 |
+| `gospot_monitor_active` | gauge | | 1 when the network status monitor runs and its state is fresh |
+| `gospot_monitor_down` | gauge | `mode` | 1 when the monitor reports the mode down |
+| `gospot_monitor_restarts` | gauge | `mode` | Restarts by the monitor within `MONITOR_RESTART_WINDOW`; it falls as restarts age out, so it is not a counter |
+| `gospot_calls_total` | counter | `mode`, `source` | Finished calls since `gospot-panel` started; `source` is `RF` or `Net` |
+| `gospot_call_duration_seconds` | histogram | `mode`, `source` | Duration of finished calls that report one (buckets 1 s to 300 s) |
+| `gospot_call_last_ber_percent` | gauge | `mode`, `source` | BER of the last finished call |
+| `gospot_call_last_loss_percent` | gauge | `mode` | Packet loss of the last network call |
+| `gospot_call_last_rssi_dbm` | gauge | `mode` | RSSI of the last RF call |
+| `gospot_call_last_timestamp_seconds` | gauge | `mode`, `source` | Start of the last finished call (Unix time) |
+| `gospot_unit_active` | gauge | `unit` | 1 when the radio unit is active; installed units of the `WATCHDOG_*_PROCESSES` lists |
+| `gospot_unit_restarts_total` | counter | `unit` | systemd's `NRestarts`: automatic restarts of the unit; reset when the unit is started by hand |
+
+Modes are `D-Star`, `DMR`, `YSF`, `P25`, `NXDN`, `M17`, `FM` and `POCSAG`;
+`gospot_network_state` also has the cross-mode cells (`DMR2YSF`, `YSF2DMR`
+and the others). With the DStarRepeater controller the per-mode series are
+absent, as the Modes and Network Status panels are. The last-call gauges come
+from the same rows as Gateway Activity. Calls that ended before
+`gospot-panel` started are not counted, so a restart resets the counters and
+Prometheus handles the reset in `rate()` and `increase()`.
+
+### 15.3 Prometheus
+
+```yaml
+scrape_configs:
+  - job_name: gospot
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['192.168.1.50:8787']   # the board, PANEL_PORT or METRICS_LISTEN
+        labels:
+          board: gospot
+```
+
+A few queries:
+
+```promql
+# Modes whose Network Status is amber or red right now
+gospot_network_state >= 2
+
+# The modes the monitor reports down
+gospot_monitor_down == 1
+
+# Radio unit restarts by systemd in the last hour
+increase(gospot_unit_restarts_total[1h]) > 0
+
+# The most monitor restarts per mode within the last hour
+max_over_time(gospot_monitor_restarts[1h])
+
+# Calls per mode in the last hour
+sum by (mode) (increase(gospot_calls_total[1h]))
+
+# Median call duration per mode over the last hour
+histogram_quantile(0.5, sum by (le, mode) (rate(gospot_call_duration_seconds_bucket[1h])))
+
+# Hot CPU, nearly full root disk
+gospot_cpu_temperature_celsius > 70
+gospot_root_disk_available_bytes / gospot_root_disk_total_bytes < 0.1
+```
+
+An alerting rule for a mode that stays red:
+
+```yaml
+groups:
+  - name: gospot
+    rules:
+      - alert: GoSpotNetworkDown
+        expr: gospot_network_state == 3
+        for: 5m
+        annotations:
+          summary: '{{ $labels.mode }} network is red on {{ $labels.instance }}'
+```
+
+### 15.4 Grafana
+
+[`docs/grafana/gospot.json`](grafana/gospot.json) is a small dashboard:
+temperature, load, memory, disk, uptime and version; Network Status as a
+state timeline (grey, green, amber, red); calls per 5 minutes by mode and
+source; median and 90th-percentile call duration; last BER, RSSI and packet
+loss; monitor and systemd restarts; the radio units as a state timeline. In
+Grafana: **Dashboards → New → Import**, upload the file and choose your
+Prometheus data source. The **Board** selector at the top picks one or more
+boards by their `instance` label.

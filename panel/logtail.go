@@ -149,7 +149,12 @@ func primeFirmwareFiles(f *logFile, now time.Time) {
 			if end < 0 {
 				end = len(data) - i
 			}
-			journal.observe(f.unit, string(data[start:i+end]))
+			line := string(data[start : i+end])
+			at := time.Time{}
+			if m := logStamp.FindStringSubmatch(line); m != nil {
+				at, _ = time.ParseInLocation("2006-01-02 15:04:05.000", m[1], time.UTC)
+			}
+			journal.observe(f.unit, line, at)
 		}
 	}
 }
