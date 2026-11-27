@@ -21,7 +21,7 @@ English version: [README.md](README.md) · Установка:
   пакеты ставятся внутри образа штатно, через `apt`, а не копированием файлов.
 
 На выходе два пакета Debian: `gospot` (панель) и `gospot-radio` (радиослужбы),
-версия 0.2.0-x, архитектура armhf. Службы: `gospot-panel` (сборщик данных,
+версия 0.3.x, архитектура armhf. Службы: `gospot-panel` (сборщик данных,
 внутренний, порт 8787), `gospot-wizard` (HTTPS-админка, 8788) и `gospot-stage`
 (операторская панель, 8789). Радиоюниты ставятся **выключенными** и остаются
 такими, пока оператор их не включит.
@@ -154,9 +154,9 @@ OS. Оба пути, включая перевод существующей пл
 
 ## Куда сообщать о проблемах
 
-Ошибки, вопросы и пожелания — <https://github.com/shaposhnikoff/gospot/issues>;
+Ошибки, вопросы и пожелания — <https://github.com/shaposhnikoff/gospot-radio/issues>;
 релизы (оба пакета `.deb`, образ, контрольные суммы) —
-<https://github.com/shaposhnikoff/gospot/releases>.
+<https://github.com/shaposhnikoff/gospot-radio/releases>.
 
 ## Лицензии и авторство
 

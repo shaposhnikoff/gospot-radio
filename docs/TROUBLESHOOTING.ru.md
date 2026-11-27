@@ -739,33 +739,39 @@ sudo /usr/local/sbin/HostFilesUpdate.sh; echo "exit=$?"
 
 ### Когда он ничего не делает
 
-* **Нет IP-адреса.** Скрипт молча выходит, когда `hostname -I` пуст.
-  Сначала почините сеть.
-* **Нет разрешения имён или маршрута до `www.pistar.uk`.** Все файлы
-  забираются оттуда:
+`HostFilesUpdate.sh` — собственный обновлятор GoSpot (`client/` репозитория
+[gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles)). Он
+скачивает файлы с сайта справочников GoSpot из `HOSTFILES_BASE_URL` в
+`/etc/gospot/gospot.conf` и пишет по строке на каждое решение:
+
+* **`checked N s ago; nothing to do`.** Запуск в пределах
+  `HOSTFILES_MIN_INTERVAL` секунд после последней полной проверки ничего не
+  делает. Обновить сейчас: `sudo /usr/local/sbin/HostFilesUpdate.sh --force`.
+* **`the host-file site has not changed`.** `manifest.json` не менялся с
+  прошлого запуска, скачивать нечего.
+* **`...; host files left as they are`.** Сайт недоступен, или загрузка
+  оборвалась, не совпала по размеру или контрольной сумме, или заняла больше
+  `HOSTFILES_TIMEOUT`. Установленные файлы остаются ровно такими, как были.
+  Проверьте сайт с платы:
 
 ```sh
-getent hosts www.pistar.uk
-curl -fsI http://www.pistar.uk/downloads/DMR_Hosts.txt | head -n 1
+. /etc/gospot/gospot.conf
+curl -fsS "$HOSTFILES_BASE_URL/manifest.json" | head -c 300; echo
 ```
 
-* **Неполный прогон.** Скрипт хранит по одной предыдущей копии каждого
-  файла как `<файл>.1`, поэтому можно посмотреть, что изменилось, и
-  откатиться:
-
-```sh
-ls -l /usr/local/etc/DMR_Hosts.txt*
-sudo cp -a /usr/local/etc/DMR_Hosts.txt.1 /usr/local/etc/DMR_Hosts.txt
-```
-
+* **`X: not published, keeping the current copy`.** Сайт этот файл не
+  публикует; ваша копия остаётся.
 * **Имена всё ещё пустые после обновления.** `DMRIds.dat` большой и
   разбирается в фоне, поэтому имена появляются через несколько секунд после
-  изменения файла. Проверьте, что файл выглядит правдоподобно:
+  изменения файла. Проверьте, что файл правдоподобен:
 
 ```sh
 wc -l /usr/local/etc/DMRIds.dat
 head -n 3 /usr/local/etc/DMRIds.dat
 ```
+
+Ваши добавления в `HOSTFILES_LOCAL_DIR` (`/root`, как в Pi-Star) вливаются
+при каждом запуске; см. README gospot-hostfiles.
 
 `CCS_Hosts.txt` среди загружаемых файлов нет — так и задумано.
 
@@ -1109,7 +1115,7 @@ sed -i -E 's/(Password|AuthKey|apikey|psk|PASS)=.*/\1=REDACTED/I' "$out"
 * работали ли вообще когда-нибудь на этой плате модем, мастер DMR и тот
   режим, о котором речь.
 
-Сообщайте на <https://github.com/shaposhnikoff/gospot/issues>.
+Сообщайте на <https://github.com/shaposhnikoff/gospot-radio/issues>.
 
 ---
 

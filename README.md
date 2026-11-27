@@ -20,7 +20,7 @@ Russian version: [README.ru.md](README.ru.md) · Installation:
   installs those packages the normal way, with `apt`, inside the image.
 
 Two Debian packages come out of it: `gospot` (dashboard) and `gospot-radio`
-(radio services), version 0.2.0-x, architecture armhf. Services:
+(radio services), version 0.3.x, architecture armhf. Services:
 `gospot-panel` (the collector, internal, port 8787), `gospot-wizard` (HTTPS
 management, 8788) and `gospot-stage` (operator panel, 8789). Radio units are
 installed **disabled** and stay that way until the operator enables them.
@@ -151,9 +151,9 @@ hard-codes a path.
 ## Reporting issues
 
 Bugs, questions and feature requests go to
-<https://github.com/shaposhnikoff/gospot/issues>; releases (both `.deb`
+<https://github.com/shaposhnikoff/gospot-radio/issues>; releases (both `.deb`
 packages, the image, the checksums) are at
-<https://github.com/shaposhnikoff/gospot/releases>.
+<https://github.com/shaposhnikoff/gospot-radio/releases>.
 
 ## Licence and attribution
 

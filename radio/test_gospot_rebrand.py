@@ -12,8 +12,18 @@ HERE = Path(__file__).resolve().parent
 TOOL = HERE / "gospot-rebrand"
 TABLE = HERE / "gospot-rename.table"
 SETTINGS = HERE.parent / "dashboard" / "gospot.conf"
-SBIN = HERE.parent / "Pi-Star_Binaries_sbin"
-ZIP = HERE.parent / "Pi-Star_v4_Binaries_Bin" / "config_clean.zip"
+
+
+def setting(key):
+    for line in SETTINGS.read_text().splitlines():
+        if line.startswith(key + "="):
+            return line.split("=", 1)[1]
+    raise KeyError(key)
+
+
+# The reference checkouts, where gospot.conf says (relative to dashboard/).
+SBIN = (SETTINGS.parent / setting("REFERENCE_BINARIES_SBIN_DIR")).resolve()
+ZIP = (SETTINGS.parent / setting("REFERENCE_BINARIES_BIN_DIR")).resolve() / "config_clean.zip"
 # Shipped by radio/build-deb besides the tool rules of the table.
 HANDLERS = ("mmdvmhost dmrgateway ysfgateway ysfparrot p25gateway p25parrot nxdngateway nxdnparrot nxdn2dmr "
             "dapnetgateway m17gateway dgidgateway aprsgateway ysf2dmr ysf2nxdn ysf2p25 dmr2ysf dmr2nxdn mobilegps "
@@ -117,7 +127,7 @@ class Rebrand(unittest.TestCase):
     @unittest.skipUnless(SBIN.is_dir(), "Pi-Star_Binaries_sbin is not checked out here")
     def test_every_shipped_script(self):
         names = [line.split()[0] for line in run("tools", str(self.table)).stdout.decode().splitlines()]
-        names += ["HostFilesUpdate.sh"] + [h + ".service" for h in HANDLERS]
+        names += [h + ".service" for h in HANDLERS]
         out = {}
         bin_dir = ZIP.parent
         for name in names + ["platformDetect.sh"]:
@@ -136,8 +146,6 @@ class Rebrand(unittest.TestCase):
         self.assertIn(f"/Hardware/ {{print $2}}' {s['GOSPOT_RELEASE_FILE']})", out["pistar-modemupgrade"])
         self.assertIn("systemctl stop gospot-watchdog.service", out["pistar-mmdvmcal"])
         self.assertIn("gospot-bmapi addtg", out["pistar-bmapi"])
-        self.assertEqual(out["HostFilesUpdate.sh"].count('--user-agent "Pi-Star_${gospotVersion}"'),
-                         (SBIN / "HostFilesUpdate.sh").read_text().count('--user-agent "Pi-Star_${pistarCurVersion}"'))
         motd = out["pistar-motdgen"]
         self.assertIn("/etc/update-motd.d/50-gospot-motd", motd)
         self.assertIn("Welcome to GoSpot:", motd)

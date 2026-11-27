@@ -11,19 +11,15 @@
 Свой загрузчик справочников вместо `HostFilesUpdate.sh` из Pi-Star, и отказ
 от `pistar.uk`: данные берутся только из первоисточников.
 
-Сейчас: скрипт Pi-Star по таймеру `gospot-hostfiles.timer` (через 10 минут
-после загрузки, затем раз в сутки со случайной задержкой до двух часов)
-скачивает с `pistar.uk` в `GOSPOT_HOSTS_DIR` списки серверов (DMR, YSF, FCS,
-P25, NXDN, M17, XLX, DCS, DExtra, DPlus, APRS), базы позывных `DMRIds.dat` и
-`NXDN.csv` и списки групп `TGList_*`.
-
-Уже начато: отдельный репозиторий `gospot-hostfiles` (локально в корне
-дерева, коммитов ещё нет) с `scripts/build-site.sh`, `hostfiles.conf` и
-`sources.list`. Он собирает файлы из первоисточников и публикует их на GitHub Pages
-`shaposhnikoff.github.io/gospot-hostfiles`, проверяет каждый файл по
-минимальному числу строк и по падению объёма больше `MAX_SHRINK_PERCENT`,
-а негодный заменяет уже опубликованной копией. Страница пока не
-опубликована (404).
+Сейчас (с `gospot-radio` 0.3.1): по таймеру `gospot-hostfiles.timer` работает
+собственный `HostFilesUpdate.sh` — `client/` репозитория
+<https://github.com/shaposhnikoff/gospot-hostfiles> на коммите
+`HOSTFILES_CLIENT_REV` из `gospot.conf`, который `radio/build-deb` кладёт в
+пакет. Он качает с зеркала `HOSTFILES_BASE_URL`
+(`shaposhnikoff.github.io/gospot-hostfiles`), которое собирается из
+первоисточников в CI того репозитория. Скрипт Pi-Star и `pistar.uk` больше не
+используются. Зеркало и клиент развиваются в `gospot-hostfiles`; здесь
+меняется только закреплённый коммит.
 
 Нужно:
 
@@ -147,3 +143,33 @@ RF- и Network-секции, права файла и неизменность D
 авторизованный запрос. Обновление страницы не должно повторять команду.
 Проверить отказ при отсутствии/неверном ключе и HTTP 503: оператор видит
 причину ошибки, ложного сообщения об успехе нет, подписки не изменены.
+
+### APT-01
+
+Свой apt-репозиторий для пакетов `gospot` и `gospot-radio`, чтобы плата
+обновлялась обычными `apt update` и `apt upgrade`, а не скачиванием `.deb` из
+GitHub Releases.
+
+GitHub Packages формат Debian не поддерживает. Решение пользователя от
+2026-11-27: статический репозиторий на GitHub Pages, бесплатный для
+публичного репозитория (сайт до 1 ГБ, около 100 ГБ трафика в месяц).
+
+Нужно:
+
+1. CI после сборки обоих пакетов обновляет репозиторий (`reprepro` или
+   `apt-ftparchive`): `dists/<выпуск>/main/binary-armhf/Packages`,
+   `Release`, подписанные `InRelease` и `Release.gpg`; выпуски `bookworm` и
+   `trixie`; старые версии остаются для отката.
+2. Ключ подписи хранится только в секретах GitHub Actions; открытый ключ
+   публикуется на той же странице и ставится в
+   `/usr/share/keyrings/gospot.gpg`.
+3. Пакет `gospot` (или образ) кладёт `/etc/apt/sources.list.d/gospot.sources`
+   с `Signed-By`; адрес репозитория — ключ в `gospot.conf`.
+4. `scripts/install-release` и документация установки переходят на
+   `apt install gospot gospot-radio`.
+
+**Приёмка:** на чистой Raspberry Pi OS Bookworm после добавления источника
+`apt install gospot gospot-radio` ставит оба пакета с зависимостями; после
+нового релиза `apt upgrade` обновляет их; подмена `Packages` без подписи
+отвергается apt; на `gospot3` обновление не меняет радио-INI и состояние
+радиослужб.

@@ -1,4 +1,4 @@
-name: Build and publish GoSpot Bookworm deb
+name: Build and publish GoSpot Bookworm debs
 on: push
 
 permissions:
@@ -56,8 +56,56 @@ jobs:
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
 
+  # gospot-radio: the Pi-Star PS4 binaries and sbin tools at the commits pinned
+  # in gospot.conf, the D-Star daemons and libraries rebuilt in an armv7
+  # container (cached by the scripts that build them), and HostFilesUpdate.sh
+  # from gospot-hostfiles at HOSTFILES_CLIENT_REV.
+  radio:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out the pinned reference binaries
+        working-directory: dashboard
+        run: |
+          . ./gospot.conf
+          clone() { git init -q "$1"; git -C "$1" fetch -q --depth 1 "$2" "$3"; git -C "$1" checkout -q FETCH_HEAD; }
+          clone "$REFERENCE_BINARIES_BIN_DIR" "$REFERENCE_BINARIES_BIN_REPO" "$REFERENCE_BINARIES_BIN_REV"
+          clone "$REFERENCE_BINARIES_SBIN_DIR" "$REFERENCE_BINARIES_SBIN_REPO" "$REFERENCE_BINARIES_SBIN_REV"
+      - name: Run the radio tests against them
+        run: python3 -B -m unittest discover -s radio -p 'test_gospot_*.py'
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            radio/build/bookworm/lib
+            radio/build/bookworm/dstar
+          key: radio-bookworm-${{ hashFiles('radio/build-libs.sh', 'radio/build-dstar.sh') }}
+      - name: Build and check armhf package
+        run: |
+          base=$(sed -n 's/^Version: //p' radio/debian/control)
+          export DEB_VERSION="${base}+ci.${GITHUB_RUN_NUMBER}"
+          radio/build-deb bookworm
+          deb=radio/build/bookworm/gospot-radio_${DEB_VERSION}_armhf.deb
+          test "$(dpkg-deb -f "$deb" Package)" = gospot-radio
+          test "$(dpkg-deb -f "$deb" Version)" = "$DEB_VERSION"
+          test "$(dpkg-deb -f "$deb" Architecture)" = armhf
+          dpkg-deb -c "$deb" | grep -q ' ./usr/local/sbin/HostFilesUpdate.sh$'
+          mkdir "$RUNNER_TEMP/release"
+          cp "$deb" "$RUNNER_TEMP/release/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bookworm-armhf-radio
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
   release:
-    needs: build
+    needs: [build, radio]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -67,17 +115,23 @@ jobs:
         with:
           name: bookworm-armhf
           path: release
-      - name: Publish package and SHA-256 in GitHub Releases
+      - uses: actions/download-artifact@v4
+        with:
+          name: bookworm-armhf-radio
+          path: release
+      - name: Publish both packages and their SHA-256 in GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: release
         run: |
           sha256sum -c SHA256SUMS
+          sha256sum gospot_*_armhf.deb gospot-radio_*_armhf.deb > SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" = 2
           tag="deb-${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:12}"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" *.deb SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$tag" *.deb SHA256SUMS --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --title "Bookworm armhf · build $GITHUB_RUN_NUMBER" \
-              --notes "Debian package built from commit $GITHUB_SHA."
+              --notes "Debian packages gospot (dashboard) and gospot-radio (radio binaries) built from commit $GITHUB_SHA."
           fi

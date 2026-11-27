@@ -732,24 +732,28 @@ sudo /usr/local/sbin/HostFilesUpdate.sh; echo "exit=$?"
 
 ### When it does nothing
 
-* **No IP address.** The script exits silently when `hostname -I` is empty.
-  Fix the network first.
-* **No name resolution or no route to `www.pistar.uk`.** Every file is
-  fetched from there:
+`HostFilesUpdate.sh` is GoSpot's own updater (`client/` of
+[gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles)). It
+downloads from the GoSpot host-file site in `HOSTFILES_BASE_URL` of
+`/etc/gospot/gospot.conf` and logs one line per decision:
+
+* **`checked N s ago; nothing to do`.** A run within `HOSTFILES_MIN_INTERVAL`
+  seconds of the last full check does nothing. Update now with
+  `sudo /usr/local/sbin/HostFilesUpdate.sh --force`.
+* **`the host-file site has not changed`.** `manifest.json` was not modified
+  since the last run, so nothing needed downloading.
+* **`...; host files left as they are`.** The site is unreachable, or a
+  download was cut short, had the wrong size or checksum, or took longer than
+  `HOSTFILES_TIMEOUT`. The installed files stay exactly as they were. Check
+  the site from the board:
 
 ```sh
-getent hosts www.pistar.uk
-curl -fsI http://www.pistar.uk/downloads/DMR_Hosts.txt | head -n 1
+. /etc/gospot/gospot.conf
+curl -fsS "$HOSTFILES_BASE_URL/manifest.json" | head -c 300; echo
 ```
 
-* **A partial run.** The script keeps one previous copy of each file as
-  `<file>.1`, so you can see what changed and fall back:
-
-```sh
-ls -l /usr/local/etc/DMR_Hosts.txt*
-sudo cp -a /usr/local/etc/DMR_Hosts.txt.1 /usr/local/etc/DMR_Hosts.txt
-```
-
+* **`X: not published, keeping the current copy`.** The site does not publish
+  that file; your copy stays.
 * **Names still blank after an update.** `DMRIds.dat` is large and is parsed
   in the background, so names appear a few seconds after the file changes.
   Check the file is plausible:
@@ -758,6 +762,9 @@ sudo cp -a /usr/local/etc/DMR_Hosts.txt.1 /usr/local/etc/DMR_Hosts.txt
 wc -l /usr/local/etc/DMRIds.dat
 head -n 3 /usr/local/etc/DMRIds.dat
 ```
+
+Your own additions in `HOSTFILES_LOCAL_DIR` (`/root`, as on Pi-Star) are
+merged in on every run; see the gospot-hostfiles README.
 
 `CCS_Hosts.txt` is not among the downloads — that is by design.
 
@@ -1096,7 +1103,7 @@ Also say, in words:
 * whether the modem, the DMR master and the mode in question had ever
   worked on this board before.
 
-Report it at <https://github.com/shaposhnikoff/gospot/issues>.
+Report it at <https://github.com/shaposhnikoff/gospot-radio/issues>.
 
 ---
 

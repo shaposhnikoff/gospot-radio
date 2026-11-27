@@ -60,7 +60,7 @@ if [[ ! -e $MARKER_MMDVMHOST ]]; then sudo -n touch "$MARKER_MMDVMHOST"; marker_
 sudo -n systemctl disable --now "$UNIT_MMDVMHOST" "$UNIT_DMRGATEWAY"
 sudo -n rm -f "/etc/systemd/system/$UNIT_MMDVMHOST" "/etc/systemd/system/$UNIT_DMRGATEWAY"
 sudo -n systemctl daemon-reload
-sudo -n dpkg -i "$stage/$deb"
+sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$stage/$deb"  # apt pulls missing dependencies
 for f in DMRIds.dat NXDN.csv RSSI.dat; do
   if [[ ! -e $GOSPOT_HOSTS_DIR/$f && -f $MIGRATE_FROM_DATA_DIR/$f ]]; then
     sudo -n cp -a "$MIGRATE_FROM_DATA_DIR/$f" "$GOSPOT_HOSTS_DIR/$f"

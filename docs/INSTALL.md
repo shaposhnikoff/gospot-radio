@@ -145,7 +145,7 @@ their dependencies from the Raspberry Pi OS archive:
 
 ```sh
 sudo apt update
-sudo apt install ./gospot_0.2.0-1_armhf.deb ./gospot-radio_0.2.0-1_armhf.deb
+sudo apt install ./gospot_0.3.1-1_armhf.deb ./gospot-radio_0.3.1-1_armhf.deb
 ```
 
 Install them in one command: `gospot-radio` provides the layout that `gospot`
@@ -200,44 +200,20 @@ sudo cat /etc/gospot/wizard/admin-password
   configurations are seeded from the Pi-Star defaults rewritten for the GoSpot
   layout; **existing configuration files are never touched.**
 
-### Migrating an existing Pi-Star board
+### Moving from an existing Pi-Star board
 
-The packages declare `Conflicts`/`Replaces`/`Provides` on `pistar-dashboard`
-and `pistar-radio`, so `apt` removes the old packages and installs these in
-their place. The migration then runs by itself, from the `postinst` scripts:
+There is **no in-place upgrade** from the classic Pi-Star or `pistar-*`
+packages: GoSpot 0.3 is a new line, and its packages declare no
+`Conflicts`/`Replaces`/`Provides` on the old ones and carry no migration code.
+Flash the image (section 1), or install the packages on a clean Raspberry Pi
+OS. Take a classic backup first (Configuration > Backup/Restore); its radio
+settings restore on GoSpot.
 
-- **Settings** — `/etc/pistar-dashboard/pistar.conf` becomes
-  `/etc/gospot/gospot.conf`: the new packaged file, with your values for every
-  key that still exists (`PISTAR_*` → `GOSPOT_*`). A value that matched the old
-  packaged default takes the new default; build-time settings (install paths,
-  ports, unit names) always take the new default.
-- **Credentials and state** — the admin password, the TLS key and certificate,
-  the helper state directory and the BrandMeister cache are copied with their
-  modes and times; files owned by the old service accounts move to the new
-  ones. The API key files change owner. The old `pistar-panel`,
-  `pistar-wizard` and `psdash-stage` units are stopped and disabled so the
-  GoSpot services can take their ports.
-- **Logs** — `/var/log/pi-star/*` moves to `/var/log/gospot` (the files
-  themselves are moved, no symlink), and **the log paths inside the radio
-  configurations are rewritten** to match. If logs or configurations moved, the
-  active radio units are restarted, because a running daemon would keep writing
-  to the old path.
-- **Other files** — `/etc/pistar-release` → `/etc/gospot-release`
-  (`[Pi-Star]` → `[GoSpot]`), `/etc/pistar-css.ini` → `/etc/gospot-css.ini`,
-  `/etc/pistar-remote` → `/etc/gospot-remote`, the Keeper logbook, the MOTD
-  generator, and the Wi-Fi country modprobe file.
-- **Unit enablement** — an enabled `pistar-watchdog`, `pistar-remote` or
-  `pistar-hostfiles` unit results in the matching `gospot-*` unit being
-  enabled; a running one is stopped and its GoSpot counterpart started.
+A board running the upstream layout (`MMDVM-Host.ini`, logs in the journal)
+can be moved once to the GoSpot layout with `radio/migrate-board`, which
+backs everything up first and rolls back on any failure.
 
-**Your admin login becomes `gospot`, with the password you already used.** The
-old `pi-star` name is gone; the password is unchanged.
-
-Both migrations are idempotent and **delete nothing**: an old file whose new
-location already exists stays where it is and is reported in the install log. A
-marker in `/var/lib/gospot` makes later runs a no-op, so your edits to the new
-settings file are never overwritten. Read the install output, or
-`journalctl -u gospot-panel -u gospot-wizard`, if anything looks off.
+The admin login is **`gospot`** (classic Pi-Star used `pi-star`).
 
 ### Modem and UART on an existing system
 

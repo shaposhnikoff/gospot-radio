@@ -526,7 +526,10 @@ class Settings(Fixture):
 
     def test_pi_star_default_config(self):
         """config_clean.zip member pistar-remote (the Pi-Star name), seeded as gospot-remote: disabled, four commands per mode."""
-        zip_path = HERE.parent / "Pi-Star_v4_Binaries_Bin" / "config_clean.zip"
+        settings_file = HERE.parent / "dashboard" / "gospot.conf"  # REFERENCE_BINARIES_BIN_DIR is relative to it
+        bin_dir = next(line.split("=", 1)[1] for line in settings_file.read_text().splitlines()
+                       if line.startswith("REFERENCE_BINARIES_BIN_DIR="))
+        zip_path = (settings_file.parent / bin_dir).resolve() / "config_clean.zip"
         if not zip_path.exists():
             self.skipTest("Pi-Star_v4_Binaries_Bin is not checked out here")
         import zipfile

@@ -3,7 +3,8 @@
 # sbin tools and service handlers (renamed and rewritten for the GoSpot layout
 # by gospot-rebrand with gospot-rename.table), the Python 3 ports
 # gospot-watchdog and gospot-remote (radio/sbin), systemd units for them, the
-# shared libraries Debian lacks and a daily host-file update timer.
+# shared libraries Debian lacks, and the host-file updater HostFilesUpdate.sh
+# (client/ of gospot-hostfiles at HOSTFILES_CLIENT_REV) with its daily timer.
 # All paths come from dashboard/gospot.conf.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -14,6 +15,19 @@ source ../dashboard/gospot.conf
 settings_dir=$PWD/../dashboard
 bin_src=$(cd "$settings_dir/$REFERENCE_BINARIES_BIN_DIR" && pwd)
 sbin_src=$(cd "$settings_dir/$REFERENCE_BINARIES_SBIN_DIR" && pwd)
+for pin in "$bin_src:$REFERENCE_BINARIES_BIN_REV" "$sbin_src:$REFERENCE_BINARIES_SBIN_REV"; do
+  [[ $(git -C "${pin%:*}" rev-parse HEAD) == "${pin##*:}" ]] ||
+    { echo "${pin%:*} is not at the pinned commit ${pin##*:}" >&2; exit 1; }
+done
+# The host-file updater at its pinned commit, fetched once into build/.
+client=$PWD/build/hostfiles-client/$HOSTFILES_CLIENT_REV
+if [[ ! -s $client/HostFilesUpdate.sh ]]; then
+  rm -rf "$client.tmp"; git init -q "$client.tmp"
+  git -C "$client.tmp" fetch -q --depth 1 "$HOSTFILES_CLIENT_REPO" "$HOSTFILES_CLIENT_REV"
+  mkdir -p "$client"
+  git -C "$client.tmp" show "$HOSTFILES_CLIENT_REV:client/HostFilesUpdate.sh" >"$client/HostFilesUpdate.sh.part"
+  mv "$client/HostFilesUpdate.sh.part" "$client/HostFilesUpdate.sh"; rm -rf "$client.tmp"
+fi
 libs=$PWD/build/$suite/lib
 [[ -e $libs/libArduiPi_OLED.so.1.0 ]] || ./build-libs.sh "$suite"
 dstar=$PWD/build/$suite/dstar
@@ -86,7 +100,12 @@ find "$p$GOSPOT_BIN_DIR/firmware" -type d -exec chmod 755 {} + -o -type f -exec 
 install -m644 "$bin_src/config_clean.zip" "$p$RADIO_SHARE_DIR/config_clean.zip"
 # Pi-Star tools without references to the PHP dashboard, nginx or /var/www,
 # installed under the names of the table's tool rules.
-rebrand "$sbin_src/HostFilesUpdate.sh" HostFilesUpdate.sh "$p$GOSPOT_SBIN_DIR/HostFilesUpdate.sh"
+# The host-file updater is GoSpot's own: it reads the paths file below and
+# downloads from HOSTFILES_BASE_URL.
+sed "s|@RADIO_SHARE_DIR@|$RADIO_SHARE_DIR|g" "$client/HostFilesUpdate.sh" >"$p$GOSPOT_SBIN_DIR/HostFilesUpdate.sh"
+chmod 755 "$p$GOSPOT_SBIN_DIR/HostFilesUpdate.sh"
+if grep -q '@RADIO_SHARE_DIR@' "$p$GOSPOT_SBIN_DIR/HostFilesUpdate.sh"; then echo "placeholder left in HostFilesUpdate.sh" >&2; exit 1; fi
+python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$p$GOSPOT_SBIN_DIR/HostFilesUpdate.sh"
 while read -r src dst; do
   rebrand "$sbin_src/$src" "$src" "$p$GOSPOT_SBIN_DIR/$dst"
 done < <(./gospot-rebrand tools "$table")
@@ -180,7 +199,9 @@ paths_keys=(GOSPOT_LOG_DIR GOSPOT_HOSTS_DIR GOSPOT_RELEASE_FILE GOSPOT_CSS_FILE 
   WATCHDOG_DSTARREPEATER_PROCESSES WATCHDOG_MMDVMHOST_PROCESSES WATCHDOG_COMMON_PROCESSES
   REMOTE_MMDVMHOST_STOP_UNITS REMOTE_DSTARREPEATER_STOP_UNITS REMOTE_DMR_RESTART_UNITS REMOTE_P25_RESTART_UNITS
   REMOTE_DSTAR_RESTART_UNITS REMOTE_YSF_RESTART_UNITS REMOTE_DSTARREPEATER_RESTART_UNITS
-  IP_BIN IW_BIN SYSFS_NET_DIR WIFI_INTERFACE)
+  IP_BIN IW_BIN SYSFS_NET_DIR WIFI_INTERFACE
+  FLAG_HOSTFILES_NODEXTRA FLAG_HOSTFILES_YSFUPPER HOSTFILES_BASE_URL HOSTFILES_CACHE_DIR HOSTFILES_LOCAL_DIR
+  HOSTFILES_TIMEOUT HOSTFILES_MIN_INTERVAL)
 mapfile -t conf_keys < <(compgen -v CONF_ | LC_ALL=C sort)
 RADIO_UNITS=$(IFS=,; echo "${radio_units[*]}")
 for key in "${paths_keys[@]}" "${conf_keys[@]}" RADIO_UNITS; do

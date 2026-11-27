@@ -32,14 +32,18 @@ arm64. На выходе — два пакета Debian и один образ �
 Пакету радиочасти дополнительно нужны два дерева бинарников Pi-Star рядом с
 `dashboard/`, по путям из настроек (`REFERENCE_BINARIES_BIN_DIR`,
 `REFERENCE_BINARIES_SBIN_DIR` — по умолчанию `../Pi-Star_v4_Binaries_Bin` и
-`../Pi-Star_Binaries_sbin`). В git-worktree их нужно подключить ссылками. Это
-не submodule-и, и обычный клон их не выкачивает.
+`../Pi-Star_Binaries_sbin`) на коммитах `REFERENCE_BINARIES_BIN_REV` и
+`REFERENCE_BINARIES_SBIN_REV` (с другими `radio/build-deb` работать
+отказывается). В git-worktree их нужно подключить ссылками. Это не
+submodule-и, и обычный клон их не выкачивает. Сборка также берёт
+`HostFilesUpdate.sh` из `HOSTFILES_CLIENT_REPO` на коммите
+`HOSTFILES_CLIENT_REV` и кладёт его в `radio/build/`.
 
 Первоначальная подготовка:
 
 ```sh
-git clone --recurse-submodules git@github.com:shaposhnikoff/gospot.git
-cd gospot/dashboard
+git clone git@github.com:shaposhnikoff/gospot-radio.git
+cd gospot-radio/dashboard
 npm ci
 ```
 
@@ -48,12 +52,12 @@ npm ci
 ```sh
 cd dashboard
 scripts/build-deb                       # без аргументов и без опций
-DEB_VERSION=0.2.0+local.1 scripts/build-deb
+DEB_VERSION=0.3.1+local.1 scripts/build-deb
 ```
 
 Скрипт **не принимает аргументов**; единственный вход — переменная окружения
 `DEB_VERSION`. Без неё версия берётся из строки `Version:` в
-`debian/control` (сейчас `0.2.0-1`); CI использует
+`debian/control` (сейчас `0.3.1-1`); CI использует
 `${base}+ci.${GITHUB_RUN_NUMBER}`. Версия должна подходить под
 `^[0-9][A-Za-z0-9.+~-]*$` и пройти `dpkg --validate-version`.
 
@@ -126,7 +130,7 @@ cd radio
 ./build-libs.sh  [bookworm|trixie]      # по умолчанию bookworm
 ./build-dstar.sh [bookworm|trixie]      # по умолчанию bookworm
 ./build-deb      [bookworm|trixie]      # по умолчанию bookworm; сам вызывает два предыдущих
-DEB_VERSION=0.2.0+local.1 ./build-deb trixie
+DEB_VERSION=0.3.1+local.1 ./build-deb trixie
 ```
 
 `build-libs.sh` собирает три разделяемые библиотеки, которых нет в Debian, но
@@ -479,9 +483,9 @@ HTTPS-ответа и результатами systemd по каждому пе�
 
 ## 6. CI
 
-`.github/workflows/deb-release.yml`, *Build and publish GoSpot Bookworm deb*,
-запускается **на каждый push** (`on: push`, любая ветка или тег; задание
-сборки пропускается при удалении ветки). Права верхнего уровня —
+`.github/workflows/deb-release.yml`, *Build and publish GoSpot Bookworm debs*,
+запускается **на каждый push** (`on: push`, любая ветка или тег; задания
+сборки пропускаются при удалении ветки). Права верхнего уровня —
 `contents: read`.
 
 Задание `build` на `ubuntu-24.04` делает checkout без submodule-ей и без
@@ -493,17 +497,29 @@ HTTPS-ответа и результатами systemd по каждому пе�
 запускает на нём `scripts/test-deb-entry` и выгружает `.deb` вместе с
 `SHA256SUMS` как артефакт `bookworm-armhf`.
 
-Задание `release` скачивает артефакт, повторно проверяет `sha256sum -c` и
-публикует его в GitHub Releases под тегом этого запуска
+Параллельно идёт задание `radio`. Оно клонирует два репозитория бинарников
+Pi-Star на коммитах, закреплённых в `gospot.conf`
+(`REFERENCE_BINARIES_*_REPO`/`_REV`), в пути `REFERENCE_BINARIES_*_DIR`,
+прогоняет на них тесты радиочасти, регистрирует QEMU для armv7 и берёт
+D-Star-демоны и общие библиотеки из кеша (ключ — `radio/build-libs.sh` и
+`radio/build-dstar.sh`; первый запуск собирает их в armv7-контейнере, это
+долго). Затем оно собирает `gospot-radio` с той же версией `+ci.<запуск>`.
+`radio/build-deb` отказывается работать с деревьями бинарников не на
+закреплённых коммитах и берёт `HostFilesUpdate.sh` из `client/` репозитория
+`gospot-hostfiles` на коммите `HOSTFILES_CLIENT_REV`. Задание проверяет поля
+пакета и наличие в нём `HostFilesUpdate.sh` и выгружает его как артефакт
+`bookworm-armhf-radio`.
+
+Задание `release` ждёт оба. Оно повторно проверяет сумму пакета дашборда,
+пишет `SHA256SUMS` из двух строк для `gospot` и `gospot-radio` и публикует
+оба пакета в GitHub Releases под тегом этого запуска
 `deb-<номер запуска>-<первые 12 символов коммита>` — создавая релиз или
 перезаписывая файлы с `--clobber`, если тот же тег используется повторно.
 
-Таким образом CI собирает и публикует **только пакет дашборда**: один `.deb` и
-один `SHA256SUMS` на коммит. Пакет `gospot-radio` в CI не собирается (ему
-нужны деревья бинарников Pi-Star и armhf-контейнеры Docker), а **образ ОС в
-CI не собирается никогда** — это отдельный продукт, который собирается
-локально, а проверки дашборда выполняются на фикстурах. В самих релизах лежат
-оба пакета, образ ОС, контрольные суммы и описание изменений на двух языках.
+Таким образом у каждого коммита есть релиз с **обоими пакетами** и их
+`SHA256SUMS`. **Образ ОС в CI не собирается никогда**: он собирается
+локально (`image/build.sh`) и проверяется `image/verify-artifact.sh` и
+`image/boot-test.sh`.
 
 ## 7. Деплой релиза на плату
 
@@ -516,28 +532,29 @@ scripts/install-release deb-<номер запуска>-<12 символов к�
 ```
 
 Тег должен соответствовать `^deb-[0-9]+-[0-9a-f]{12}$`. Скрипт скачивает
-`SHA256SUMS` и единственный `.deb` из релиза GitHub, требует, чтобы список
-файлов состоял ровно из одной строки, проверяет дайджест, сверяет поля
-`Package` и `Architecture` пакета, печатает тег релиза и SHA-256 и передаёт
-пакет по SSH на `DEPLOY_HOST` из настроек (`gospot3`) с `BatchMode=yes` и
-`StrictHostKeyChecking=yes`.
+`SHA256SUMS` и оба `.deb` из релиза GitHub, требует, чтобы список состоял ровно
+из двух строк (`gospot` и `gospot-radio`), проверяет дайджесты, сверяет поля
+`Package` и `Architecture` каждого пакета, печатает тег релиза и контрольные
+суммы и передаёт оба пакета по SSH на `DEPLOY_HOST` из настроек (`gospot3`) с
+`BatchMode=yes` и `StrictHostKeyChecking=yes`.
 
 На плате он проверяет имя узла и архитектуру, делает снимок **до** (SHA-256,
-владелец, группа и режим обоих радио-INI плюс `InvocationID` у
-`mmdvmhost.service` и `dmrgateway.service`), повторно сверяет хеш переданного
-файла, ставит пакет через `sudo -n dpkg -i`, проверяет, что
-`pistar-dashboard` больше не установлен (перехват через
-`Conflicts`/`Replaces`), выполняет `dpkg -V gospot`, допуская только строку
-conffile, проверяет активность `gospot-stage`, `gospot-wizard`,
-`gospot-panel`, `mmdvmhost.service` и `dmrgateway.service`, проверяет, что
+владелец, группа и режим обоих радио-INI плюс `ActiveState` и
+`InvocationID` у `mmdvmhost.service` и `dmrgateway.service`), повторно сверяет
+хеши переданных файлов, ставит оба пакета одним `sudo -n apt-get install` (а
+не `dpkg -i`, чтобы недостающая на плате зависимость пришла из архива),
+выполняет `dpkg -V gospot gospot-radio`, допуская только строку conffile,
+проверяет активность `gospot-stage`, `gospot-wizard`, `gospot-panel` и
+`gospot-hostfiles.timer` (радиослужбы
+остаются в том состоянии, в каком были), проверяет, что
 слушатель управления отвечает `401` без учётных данных с собственным
 сертификатом платы, проверяет, что страница оператора побайтово совпадает с
 установленным `index.html`, и делает снимок заново, требуя, чтобы он не
 изменился:
 
 ```
-PASS package installed: operator bytes match; both radio INIs, ownership,
-     modes and InvocationIDs unchanged
+PASS both packages installed: operator bytes match; both radio INIs, ownership,
+     modes, unit states and InvocationIDs unchanged
 ```
 
 Остальные скрипты в дереве — вспомогательные для разработки, а не пути

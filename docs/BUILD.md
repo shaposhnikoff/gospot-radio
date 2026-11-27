@@ -32,15 +32,18 @@ Russian version: [BUILD.ru.md](BUILD.ru.md). How the pieces fit together:
 The radio package additionally needs the two Pi-Star binary trees next to
 `dashboard/`, at the paths the settings name
 (`REFERENCE_BINARIES_BIN_DIR`, `REFERENCE_BINARIES_SBIN_DIR` — by default
-`../Pi-Star_v4_Binaries_Bin` and `../Pi-Star_Binaries_sbin`). In a git
-worktree, link them in. They are not submodules and are not checked out by a
-plain clone.
+`../Pi-Star_v4_Binaries_Bin` and `../Pi-Star_Binaries_sbin`), checked out
+at the commits `REFERENCE_BINARIES_BIN_REV` and `REFERENCE_BINARIES_SBIN_REV`
+(`radio/build-deb` refuses any other). In a git worktree, link them in. They
+are not submodules and are not checked out by a plain clone. The build also
+fetches `HostFilesUpdate.sh` from `HOSTFILES_CLIENT_REPO` at
+`HOSTFILES_CLIENT_REV` into `radio/build/`.
 
 First-time setup:
 
 ```sh
-git clone --recurse-submodules git@github.com:shaposhnikoff/gospot.git
-cd gospot/dashboard
+git clone git@github.com:shaposhnikoff/gospot-radio.git
+cd gospot-radio/dashboard
 npm ci
 ```
 
@@ -49,12 +52,12 @@ npm ci
 ```sh
 cd dashboard
 scripts/build-deb                       # no arguments, no options
-DEB_VERSION=0.2.0+local.1 scripts/build-deb
+DEB_VERSION=0.3.1+local.1 scripts/build-deb
 ```
 
 The script takes **no arguments**; the only input is `DEB_VERSION`. Without
 it, the version is the `Version:` line of `debian/control`
-(currently `0.2.0-1`); CI uses `${base}+ci.${GITHUB_RUN_NUMBER}`. The version
+(currently `0.3.1-1`); CI uses `${base}+ci.${GITHUB_RUN_NUMBER}`. The version
 must match `^[0-9][A-Za-z0-9.+~-]*$` and pass `dpkg --validate-version`.
 
 What it does, in order:
@@ -123,7 +126,7 @@ cd radio
 ./build-libs.sh  [bookworm|trixie]      # default bookworm
 ./build-dstar.sh [bookworm|trixie]      # default bookworm
 ./build-deb      [bookworm|trixie]      # default bookworm; chains the two above
-DEB_VERSION=0.2.0+local.1 ./build-deb trixie
+DEB_VERSION=0.3.1+local.1 ./build-deb trixie
 ```
 
 `build-libs.sh` builds the three shared libraries Debian does not ship but the
@@ -464,9 +467,9 @@ Linux. The first run needs Debian package access to build the container.
 
 ## 6. CI
 
-`.github/workflows/deb-release.yml`, *Build and publish GoSpot Bookworm deb*,
-runs **on every push** (`on: push`, any branch or tag; the build job is skipped
-for a branch deletion). Top-level permissions are `contents: read`.
+`.github/workflows/deb-release.yml`, *Build and publish GoSpot Bookworm debs*,
+runs **on every push** (`on: push`, any branch or tag; the build jobs are
+skipped for a branch deletion). Top-level permissions are `contents: read`.
 
 The `build` job on `ubuntu-24.04` checks out without submodules and without
 persisted credentials, sets up Node 22 (npm cache keyed on
@@ -477,17 +480,29 @@ list from §5, installs `qemu-user-static`, builds the dashboard package with
 `scripts/test-deb-entry` on it, and uploads the `.deb` plus a `SHA256SUMS` as
 the `bookworm-armhf` artifact.
 
-The `release` job downloads the artifact, re-verifies `sha256sum -c`, and
-publishes it to GitHub Releases under the per-run tag
+The `radio` job runs in parallel. It clones the two Pi-Star binary
+repositories at the commits pinned in `gospot.conf`
+(`REFERENCE_BINARIES_*_REPO`/`_REV`) to the `REFERENCE_BINARIES_*_DIR`
+paths, runs the radio tests against them, registers QEMU for armv7 and
+restores the D-Star daemons and shared libraries from the cache (keyed on
+`radio/build-libs.sh` and `radio/build-dstar.sh`; the first run builds them
+in an armv7 container, which takes long). It then builds `gospot-radio` with
+the same `+ci.<run>` version. `radio/build-deb` refuses reference checkouts
+that are not at the pinned commits and fetches `HostFilesUpdate.sh` from
+`client/` of `gospot-hostfiles` at `HOSTFILES_CLIENT_REV`. The job checks the
+package fields and that `HostFilesUpdate.sh` is in the package, and uploads
+it as the `bookworm-armhf-radio` artifact.
+
+The `release` job needs both. It re-verifies the dashboard checksum, writes a
+two-line `SHA256SUMS` for `gospot` and `gospot-radio`, and publishes both
+packages to GitHub Releases under the per-run tag
 `deb-<run number>-<first 12 of the commit>` — creating the release or
 `--clobber`-ing the files if a re-run uses the same tag.
 
-So CI builds and publishes **only the dashboard package**, one `.deb` and one
-`SHA256SUMS` per commit. The `gospot-radio` package is not built in CI (it
-needs the Pi-Star binary trees and armhf Docker containers), and **the OS image
-is never built in CI** — it is a separate product, built locally, and dashboard
-checks are done on fixtures instead. Releases themselves carry both packages,
-the OS image, the checksums and bilingual release notes.
+So every commit gets a release with **both packages** and their
+`SHA256SUMS`. **The OS image is never built in CI**: it is built locally
+(`image/build.sh`) and checked by `image/verify-artifact.sh` and
+`image/boot-test.sh`.
 
 ## 7. Deploying a release to a board
 
@@ -500,27 +515,28 @@ scripts/install-release deb-<run number>-<commit12>
 ```
 
 The tag must match `^deb-[0-9]+-[0-9a-f]{12}$`. The script downloads
-`SHA256SUMS` and the single `.deb` from the GitHub release, requires the file
-list to be exactly one line, verifies the digest, checks the package's
-`Package` and `Architecture` fields, prints the release tag and the SHA-256,
-and streams the package over SSH to `DEPLOY_HOST` from the settings
-(`gospot3`) with `BatchMode=yes` and `StrictHostKeyChecking=yes`.
+`SHA256SUMS` and both `.deb` files from the GitHub release, requires the list
+to be exactly two lines (`gospot` and `gospot-radio`), verifies the digests,
+checks each package's `Package` and `Architecture` fields, prints the release
+tag and the checksums, and streams both packages over SSH to `DEPLOY_HOST`
+from the settings (`gospot3`) with `BatchMode=yes` and
+`StrictHostKeyChecking=yes`.
 
 On the board it asserts the hostname and architecture, takes a **before**
 snapshot (the SHA-256, owner, group and mode of both radio INIs and the
-`InvocationID` of `mmdvmhost.service` and `dmrgateway.service`), re-verifies the
-transferred file's hash, installs with `sudo -n dpkg -i`, asserts that
-`pistar-dashboard` is gone (the `Conflicts`/`Replaces` takeover), runs
-`dpkg -V gospot` tolerating only the conffile line, checks that
-`gospot-stage`, `gospot-wizard`, `gospot-panel`, `mmdvmhost.service` and
-`dmrgateway.service` are active, checks that the management listener answers
+`ActiveState` and `InvocationID` of `mmdvmhost.service` and
+`dmrgateway.service`), re-verifies the transferred files' hashes, installs both in one
+`sudo -n apt-get install` (not `dpkg -i`, so a dependency missing on the board
+comes from the archive), runs `dpkg -V gospot gospot-radio` tolerating only the
+conffile line, checks that `gospot-stage`, `gospot-wizard`, `gospot-panel` and
+`gospot-hostfiles.timer` are active (the radio services keep whatever state they had), checks that the management listener answers
 `401` without credentials using the board's own certificate, checks that the
 operator page is byte-identical to the installed `index.html`, and re-takes the
 snapshot requiring it to be unchanged:
 
 ```
-PASS package installed: operator bytes match; both radio INIs, ownership,
-     modes and InvocationIDs unchanged
+PASS both packages installed: operator bytes match; both radio INIs, ownership,
+     modes, unit states and InvocationIDs unchanged
 ```
 
 The other scripts in the tree are development aids, not release paths, and each

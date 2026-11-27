@@ -20,8 +20,9 @@
 #   allow-comment  OLD is a regular expression that stays on comment lines only
 #                  (the attribution banners of the Pi-Star scripts).
 
-# Pi-Star sbin tools shipped by gospot-radio (HostFilesUpdate.sh and the
-# *.service handlers keep their Pi-Star names: they carry no "pistar").
+# Pi-Star sbin tools shipped by gospot-radio (the *.service handlers keep
+# their Pi-Star names: they carry no "pistar"; HostFilesUpdate.sh is GoSpot's
+# own, from gospot-hostfiles client/, and is not rewritten by this table).
 tool	pistar-bmapi	gospot-bmapi
 tool	pistar-dapnetapi	gospot-dapnetapi
 tool	pistar-tgifapi	gospot-tgifapi
