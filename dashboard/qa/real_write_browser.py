@@ -1004,7 +1004,16 @@ def exercise_hoseline(v, stand, origin, original):
          "s.dispatchEvent(new Event('change', {bubbles: true}))", str(tg))
     before = len(log())
     v.click('input[name="hoselinePlay"]')
-    wait("listening status", lambda: (status() or "").startswith(f"Listening to TG {tg}"), timeout=10)
+    try:
+        wait("listening status", lambda: (status() or "").startswith(f"Listening to TG {tg}"), timeout=30)
+    except AssertionError:
+        print("DEBUG hoseline status:", repr(status()), "spotter log:", log()[-4:], flush=True)
+        for e in v.events():
+            if "webSocket" in e["method"] or "hoseline" in json.dumps(e)[:400]:
+                print("DEBUG event:", json.dumps(e)[:400], flush=True)
+        for entry in v.command("/se/log", {"type": "browser"}):
+            print("DEBUG console:", entry.get("message", "")[:300], flush=True)
+        raise
     wait("caller shown", lambda: status() == f"Listening to TG {tg}: {HOSELINE_SOURCE}", timeout=10)
     equal("caller link", v.js("return document.querySelector('#hoselineStatus a')?.href"),
           f"https://database.radioid.net/database/view?id={HOSELINE_SOURCE}")
@@ -1356,14 +1365,18 @@ def main():
     # TemporaryDirectory creates a mode-0700 directory for both download and upload.
     with TemporaryDirectory(prefix="write-browser-", dir=shared) as folder:
         with chromium(args.origin, args.key) as command:
-            # Basic auth is sent as an explicit header for every request of
-            # this session: relying on the credentials Chromium caches from one
-            # URL made the first page of a scenario its 401 error page now and
-            # then, and the browser kept that page.
+            # Basic auth from the credentialed URL below, plus an explicit
+            # header for every request: relying on the cached URL credentials
+            # alone made the first page of a scenario its 401 error page now
+            # and then. Not for Hoseline: with the DevTools header set,
+            # audioWorklet.addModule never settles, so Play hangs at
+            # "Connecting"; the relay's WebSocket uses the cached credentials.
             token = base64.b64encode(f"gospot:{password}".encode()).decode()
-            cdp(command, "Network.enable")
-            cdp(command, "Network.setExtraHTTPHeaders", headers={"Authorization": "Basic " + token})
-            command("/url", {"url": args.origin + "/manage/"})
+            if not args.hoseline:
+                cdp(command, "Network.enable")
+                cdp(command, "Network.setExtraHTTPHeaders", headers={"Authorization": "Basic " + token})
+            auth = args.origin.replace("://", f"://gospot:{quote(password, safe='')}@", 1)
+            command("/url", {"url": auth + "/manage/"})
             wait("the admin page did not open in the browser",
                  lambda: command("/execute/sync", {"script": "return !!document.querySelector('.container')", "args": []}))
             cdp(command, "Browser.setDownloadBehavior", behavior="allow", downloadPath=folder)

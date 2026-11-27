@@ -16,12 +16,15 @@ check() {
 
 check "the script never deletes a tree recursively" test -z "$(grep -nE 'rm -rf|rm +-[a-z]*r' "$script")"
 check "the script mounts no host directory into the image" test -z "$(grep -nE '\-\-r?bind' "$script")"
+check "the probe ports come from the settings file" test -z "$(grep -nE '\b[1-9][0-9]{3,4}\b' "$script")"
 check "the clean-up checks for leftover mounts" grep -q 'findmnt -rn -o TARGET | grep -q' "$script"
 
 # The clean-up, with a mount it failed to remove: nothing inside may be lost.
 work=$(mktemp -d "${TMPDIR:-/tmp}/boot-test-selftest.XXXXXXXX")
 root=$work/root
-trap 'sudo umount "$root/dev" 2>/dev/null; sudo rm -rf -- "$work"' EXIT
+# Remove the sandbox only once nothing is mounted in it (the rule under test).
+trap 'set +e; mountpoint -q "$root/dev" && sudo umount "$root/dev"
+	findmnt -rn -o TARGET | grep -q "^$work" || sudo rm -rf -- "$work"' EXIT
 mkdir -p "$root/dev"
 sudo mount -t tmpfs tmpfs "$root/dev"
 sudo touch "$root/dev/precious-node"

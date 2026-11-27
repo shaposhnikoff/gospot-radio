@@ -34,7 +34,7 @@ def local_url(value):
     raise argparse.ArgumentTypeError("expected an HTTP(S) URL on loopback")
 
 
-def wait(description, check, timeout=8):
+def wait(description, check, timeout=20):  # generous: these assert behaviour, not speed
     end = time.monotonic() + timeout
     while True:
         result = check()

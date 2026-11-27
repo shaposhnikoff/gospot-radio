@@ -233,7 +233,7 @@ release.
 
 ```sh
 image/verify-artifact.sh IMAGE RADIO_DEB DASHBOARD_DEB
-image/qemu-boot.sh IMAGE [BOARDS]
+image/boot-test.sh IMAGE
 ```
 
 `verify-artifact.sh` is an **offline** check: it attaches the root and boot
@@ -254,16 +254,16 @@ directory present with `$GOSPOT_LOG_DIR` at mode `775`; the radio
 configurations seeded; every program in `$GOSPOT_BIN_DIR` executable and
 resolving its libraries; and `enable_uart=1` with no serial console.
 
-`qemu-boot.sh` boots fresh copies of the image under QEMU `raspi2b` — the
-Raspberry Pi 2 B of the target boards, using the image's own `kernel7.img`,
-device tree and initramfs — inside a throw-away Docker container, and probes
-each "board" from inside that container, so **nothing listens on host ports**.
-It checks the operator panel (`200`), `/manage/` without credentials (`401`)
-and with the defaults (`200`), SSH, the first-boot state and the unit states.
-With two or more boards it compares TLS certificate and SSH host key
-fingerprints to prove nothing is shared between boards flashed from one image.
-It prints fingerprints, never passwords or keys. Waiting for a board to come
-up can take a long time; the script gives up after 60 minutes per board.
+`boot-test.sh` checks that the installed system actually runs: it enters a
+copy of the image with `chroot` through qemu-user, runs first boot, starts the
+three panel listeners as their units do and probes them on loopback (23
+checks: packages and units, first-boot credentials and TLS key pair, the
+status API, operator UI, kiosk, and `/manage/` refusing no or wrong
+credentials and accepting the first-boot password). It never mounts a host
+directory into the image and never deletes a tree recursively.
+[IMAGE-TESTING.md](IMAGE-TESTING.md) describes how it works, its safety rules
+and why `image/qemu-boot.sh` (QEMU `raspi2b`, whose emulated USB Ethernet never
+comes up) is not an acceptance check.
 
 The first-boot logic has its own unprivileged unit test:
 

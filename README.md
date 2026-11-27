@@ -144,8 +144,9 @@ hard-codes a path.
   packages and files, enabled and disabled units, absence of PHP/nginx/php-fpm
   and of per-board secrets, the packaged settings file against the repository
   copy, `visudo -c`, the Pi-Star layout, library resolution, UART settings.
-  `image/qemu-boot.sh` then boots two "boards" and checks that their TLS
-  certificates and SSH host keys differ.
+- 23 checks of the running system (`image/boot-test.sh`): the image entered
+  with `chroot` through qemu-user, first boot, the three services and every
+  listener; see [docs/IMAGE-TESTING.md](docs/IMAGE-TESTING.md).
 
 ## Reporting issues
 

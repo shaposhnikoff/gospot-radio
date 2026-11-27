@@ -35,7 +35,7 @@ settings point at (see the top-level `README.md`).
 ./image/build.sh                    # packages + image + offline verification
 ./image/build.sh --prepare-only     # packages + pi-gen context, no Docker build
 RADIO_DEB=… DASHBOARD_DEB=… ./image/build.sh   # reuse built packages
-./image/qemu-boot.sh /var/tmp/gospot-*-build.*/pi-gen/deploy/*.img.xz 2  # boot two "boards"
+./image/boot-test.sh /var/tmp/gospot-*-build.*/pi-gen/deploy/*.img.xz  # run the system in a chroot
 ```
 
 Each run creates `IMAGE_BUILD_PARENT/$IMAGE_NAME-build.XXXXXXXXXX/` (default
@@ -105,11 +105,15 @@ openssl x509 -in /etc/gospot/wizard/tls-cert.pem -noout -fingerprint -sha256
   nginx and php-fpm, absence of credentials and SSH host keys, the packaged
   `gospot.conf` against the repository copy, sudoers (`visudo -c` in the
   image), the Pi-Star layout, library resolution and the UART settings.
-- `image/qemu-boot.sh IMAGE [BOARDS]` boots fresh copies under QEMU
-  `raspi2b` with the image's kernel inside a disposable container and probes
-  `:8789`, `:8788/manage/` (401 without credentials, 200 with the defaults),
-  SSH, first-boot state and unit states; with two boards it checks that TLS
-  certificates and SSH host keys differ.
+- `image/boot-test.sh IMAGE` enters a copy of the image with `chroot` through
+  qemu-user, runs first boot, starts the three panel listeners as their units
+  do and probes the status API, the operator UI, `/kiosk` and `/manage/`
+  (401 without or with wrong credentials, 200 with the first-boot password);
+  23 checks. `image/test-boot-test.sh` keeps its safety rules (no host
+  directory mounted into the image, no recursive delete). Details in
+  [../docs/IMAGE-TESTING.md](../docs/IMAGE-TESTING.md).
+- `image/qemu-boot.sh` (QEMU `raspi2b`) is kept but is not an acceptance
+  check: the emulated USB Ethernet never comes up.
 
 `image/stage-mmdvm/00-install/files/` is not part of the image any more: it
 holds the two INI fixtures (`MMDVM-Host.ini`, `DMRGateway.ini`) that the

@@ -32,14 +32,20 @@ panel_user=${wizard_user%-wizard}-panel
 stage_user=${wizard_user%-wizard}-stage
 web_user=${wizard_user%-wizard}
 
-free_port() { # a listening port nothing else on this machine uses
+chosen=()
+free_port() { # near the configured port: one nothing listens on and not chosen yet
 	local p
 	for p in $(seq "$1" "$(($1 + 40))"); do
-		ss -ltn "sport = :$p" | grep -q LISTEN || { echo "$p"; return; }
+		[[ " ${chosen[*]} " == *" $p "* ]] && continue
+		ss -ltn "sport = :$p" | grep -q LISTEN || { chosen+=("$p"); echo "$p"; return; }
 	done
 	echo "no free port near $1" >&2; exit 1
 }
-panel_port=$(free_port 18787) operator_port=$(free_port 18830) wizard_port=$(free_port 18880)
+# The chroot shares this machine's network, so the services listen on free
+# ports near their configured ones; command substitution would lose `chosen`.
+free_port "$PANEL_PORT" >/dev/null; panel_port=${chosen[-1]}
+free_port "$OPERATOR_PORT" >/dev/null; operator_port=${chosen[-1]}
+free_port "$MANAGEMENT_PORT" >/dev/null; wizard_port=${chosen[-1]}
 command -v qemu-arm-static >/dev/null || { echo "qemu-arm-static is not installed" >&2; exit 1; }
 [[ -e /proc/sys/fs/binfmt_misc/qemu-arm ]] ||
 	{ echo "binfmt_misc has no qemu-arm handler (install qemu-user-static)" >&2; exit 1; }
