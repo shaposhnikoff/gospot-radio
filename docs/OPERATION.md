@@ -169,7 +169,7 @@ restore) and after a restart, so applying settings never triggers it.
 `MONITOR_MODES` limits it to some modes (`DMR,YSF`); `MONITOR_ENABLE=0` turns
 it off. The settings are in `/etc/gospot/gospot.conf`; restart
 `gospot-wizard` after changing them. The current state, per mode, is at
-`/manage/api/monitor`.
+`/manage/api/monitor` ([API reference](API.md#get-manageapimonitor)).
 
 `gospot-watchdog` still runs: it checks every five minutes that the radio
 processes exist. The monitor is faster, follows the Network Status colours
@@ -1337,6 +1337,9 @@ board refuses anything else (an unknown id, a path such as
 with `400` before opening any file. To add or change a source, edit
 `LOG_SOURCES` (the format is described next to it) and restart
 `gospot-wizard`.
+
+To read or follow a log from a script, see
+[`/manage/api/livelog`](API.md#get-manageapilivelog) in the API reference.
 
 ---
 
