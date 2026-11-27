@@ -79,6 +79,10 @@ These go to the admin dashboard over HTTPS on port 8788:
 
 ## 2. The operator dashboard
 
+![The operator dashboard on a live board (DMR and YSF enabled)](screenshots/dashboard.png)
+
+![The same page on a phone, 390 px wide](screenshots/dashboard-mobile.png)
+
 Open `http://<host>:8789/`. The page is the classic Pi-Star layout: a header,
 a narrow menu column on the left, a wide content column, and a footer. It is
 fixed at 820 px; below 829 px the left column is hidden and wide tables
@@ -218,6 +222,8 @@ Same table, RF only, POCSAG excluded, up to 20 rows. `Loss` is replaced by:
 
 ### 2.9 The BrandMeister Hoseline player
 
+![The Hoseline player: favourites first, then every BrandMeister talkgroup, with a search field](screenshots/hoseline.png)
+
 Directly below Local RF Activity, heading **`BrandMeister Hoseline`**. It is a
 **listen-only** relay: the board subscribes to one BrandMeister talkgroup and
 streams the audio to your browser. There is no transmit path of any kind.
@@ -309,6 +315,8 @@ in a second tab or open `/kiosk`, which does say `Connection lost`.
 
 ## 3. The admin dashboard
 
+![The admin dashboard: hardware, service status, BrandMeister connections and manager](screenshots/admin.png)
+
 `https://<host>:8788/manage/` is the same classic page with the admin
 controls added. Its link row is:
 
@@ -361,6 +369,8 @@ Configuration page's *Wireless Configuration* section, or by typing
 ---
 
 ## 4. Configuration
+
+![The Configuration page; secrets are shown masked](screenshots/configuration.png)
 
 `/manage/#configuration`. The whole page is built on the board: the server
 sends every visible section as rows, cells and controls, and the browser
@@ -676,6 +686,8 @@ in **Control Software** and apply — that is expected, not a failure.
 ---
 
 ## 5. Expert
+
+![The Expert editors menu](screenshots/expert.png)
 
 `/manage/#expert`. The landing page is the classic warning: these editors
 let you reach settings the main Configuration page does not expose, and
@@ -1147,6 +1159,8 @@ MMDVMCal's raw output as well.
 
 ## 9. Live Logs
 
+![Live Logs following the MMDVMHost log](screenshots/live-logs.png)
+
 `/manage/#logs`. Shows **today's controller log**, appended live:
 
 * `/var/log/gospot/MMDVM-<YYYY-MM-DD>.log` with the MMDVMHost controller;
@@ -1167,6 +1181,8 @@ being dragged back down. There is no filter and no pause.
 ---
 
 ## 10. Power
+
+![The Power page](screenshots/power.png)
 
 `/manage/#power`. Two buttons, `Reboot` and `Shutdown`, each behind a
 browser `Are you sure?`. The command is scheduled three seconds ahead so the
@@ -1210,6 +1226,8 @@ package set, considerably more.
 ---
 
 ## 12. Backup and Restore
+
+![The Backup/Restore page](screenshots/backup-restore.png)
 
 `/manage/#backup`. Two halves: `Download Configuration` and
 `Restore Configuration`.
@@ -1265,6 +1283,8 @@ services again and tells you
 ---
 
 ## 13. The /kiosk wall screen
+
+![/kiosk at 1280×720](screenshots/kiosk.png)
 
 `http://<host>:8789/kiosk` is a full-screen, dark, read-only view of
 incoming calls, meant for a monitor or TV next to the hotspot. It is served

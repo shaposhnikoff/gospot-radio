@@ -6,6 +6,8 @@ be Pi-Star compatible on disk and PHP-free in operation.
 Russian version: [README.ru.md](README.ru.md) · Installation:
 [docs/INSTALL.md](docs/INSTALL.md)
 
+![GoSpot operator dashboard on a live board](docs/screenshots/dashboard.png)
+
 ## What GoSpot is
 
 - A **Go backend** ([`panel/`](panel)) that serves the dashboard, the HTTPS

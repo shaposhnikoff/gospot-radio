@@ -381,6 +381,18 @@ harness, after a build:
 npm run build && python3 -B qa/kiosk_screens.py --out <dir>
 ```
 
+The pictures in `docs/screenshots/` come from the live pilot board
+(`DEPLOY_HOST`), read-only:
+
+```sh
+python3 -B qa/board_screens.py --out ../docs/screenshots
+```
+
+It opens SSH tunnels to the operator and management listeners, pins the
+board's TLS key, keeps the admin password in memory only, clicks and saves
+nothing, blanks secret-like fields before each picture, and skips the Wi-Fi,
+API key and password pages.
+
 ### The isolated Chromium stand (`qa/real-write`)
 
 This is the end-to-end gate: a real Svelte bundle, the real Go binary, the

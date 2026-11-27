@@ -82,6 +82,10 @@ openssl x509 -in host.crt -noout -fingerprint -sha256 -dates -ext subjectAltName
 
 ## 2. Панель оператора
 
+![Панель оператора на живой плате (включены DMR и YSF)](screenshots/dashboard.png)
+
+![Та же страница на телефоне, ширина 390 px](screenshots/dashboard-mobile.png)
+
 Откройте `http://<host>:8789/`. Это классическая раскладка Pi-Star: шапка,
 узкое меню слева, широкая колонка содержимого и подвал. Ширина фиксирована —
 820 px; на экранах уже 829 px левая колонка скрывается, а широкие таблицы
@@ -224,6 +228,8 @@ DMR — `MMDVMHost` или `DMRGateway`, если DMR идёт через шлю
 
 ### 2.9 Плеер BrandMeister Hoseline
 
+![Плеер Hoseline: сначала избранное, затем все группы BrandMeister, есть поиск](screenshots/hoseline.png)
+
 Сразу под Local RF Activity, заголовок **`BrandMeister Hoseline`**. Это
 **только прослушивание**: плата подписывается на одну разговорную группу
 BrandMeister и отдаёт звук в ваш браузер. Никакого пути на передачу нет.
@@ -316,6 +322,8 @@ StarNet видны и на публичной странице.
 
 ## 3. Админка
 
+![Админка: оборудование, состояние служб, подключения и менеджер BrandMeister](screenshots/admin.png)
+
 `https://<host>:8788/manage/` — та же классическая страница плюс
 административные элементы. Её строка ссылок:
 
@@ -367,6 +375,8 @@ Configuration* страницы Configuration, либо адрес `/manage/#wif
 ---
 
 ## 4. Configuration
+
+![Страница Configuration; секреты показаны замаскированными](screenshots/configuration.png)
 
 `/manage/#configuration`. Страница целиком собирается на плате: сервер
 отдаёт каждый видимый раздел в виде строк, ячеек и элементов управления, а
@@ -696,6 +706,8 @@ MMDVMHost, YSFGateway и NXDNGateway на `127.0.0.1:7834`. Файл
 ---
 
 ## 5. Expert
+
+![Меню редакторов Expert](screenshots/expert.png)
 
 `/manage/#expert`. Начальная страница — классическое предупреждение: эти
 редакторы дают доступ к настройкам, которых нет на обычной странице
@@ -1171,6 +1183,8 @@ MMDVMHost восстанавливается через 30 секунд
 
 ## 9. Live Logs
 
+![Live Logs: журнал MMDVMHost в реальном времени](screenshots/live-logs.png)
+
 `/manage/#logs`. Показывает **сегодняшний журнал контроллера**, по мере
 дописывания:
 
@@ -1192,6 +1206,8 @@ MMDVMHost восстанавливается через 30 секунд
 ---
 
 ## 10. Power
+
+![Страница Power](screenshots/power.png)
 
 `/manage/#power`. Две кнопки, `Reboot` и `Shutdown`, каждая за браузерным
 `Are you sure?`. Команда планируется с задержкой в три секунды, чтобы
@@ -1236,6 +1252,8 @@ MMDVMHost восстанавливается через 30 секунд
 ---
 
 ## 12. Резервная копия и восстановление
+
+![Страница Backup/Restore](screenshots/backup-restore.png)
 
 `/manage/#backup`. Две половины: `Download Configuration` и
 `Restore Configuration`.
@@ -1292,6 +1310,8 @@ Configuration restored.
 ---
 
 ## 13. Экран на стену /kiosk
+
+![/kiosk при 1280×720](screenshots/kiosk.png)
 
 `http://<host>:8789/kiosk` — полноэкранный тёмный экран входящих вызовов
 только для чтения, предназначенный для монитора или телевизора рядом с

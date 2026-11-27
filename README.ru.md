@@ -6,6 +6,8 @@
 English version: [README.md](README.md) · Установка:
 [docs/INSTALL.ru.md](docs/INSTALL.ru.md)
 
+![Панель оператора GoSpot на живой плате](docs/screenshots/dashboard.png)
+
 ## Что такое GoSpot
 
 - **Бэкенд на Go** ([`panel/`](panel)): панель, HTTPS-админка и все записи в
