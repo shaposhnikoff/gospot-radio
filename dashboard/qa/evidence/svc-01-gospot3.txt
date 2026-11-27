@@ -1,0 +1,17 @@
+SVC-01 acceptance on the pilot board gospot3, release deb-15-06b003974e0f (0.6.0-1+ci.15), 2026-11-28 (EET)
+
+install-release: both packages installed; radio INIs, owners, modes, unit states and InvocationIDs unchanged
+  (the first run stopped before its PASS line, a rerun passed; no radio change in either)
+gospot-radio-takeover --check: every radio daemon runs in its unit (they had been started through systemctl)
+
+1) restart with the new units: mmdvmhost, ysfgateway, ysfparrot active, MainPID = the daemon; dmrgateway inactive
+2a) kill -9 YSFGateway 1465 -> systemd restarted it as 10816 (NRestarts=1, "Scheduled restart job")
+2b) kill -9 MMDVMHost 1461 -> systemd restarted it as 10899 (NRestarts=1)
+3) restart of all 24 radio units in the Configuration Apply order:
+   active: mmdvmhost, ysfgateway, ysfparrot, gospot-watchdog; every other unit inactive (exec-condition)
+   systemctl status dmrgateway: "Result: exec-condition", journal:
+   "dmrgateway: not started: MMDVMHost does not use the local DMRGateway"
+   gospot-radio-takeover --check: every radio daemon runs in its unit
+4) reboot: system "running", no failed units; mmdvmhost (enabled) pulled in ysfgateway and ysfparrot;
+   systemd-cgls: mmdvmhost.service -> MMDVMHost, ysfgateway.service -> YSFGateway, nothing outside its unit
+   monitor (MONITOR_ACTION=restart): DMR on, YSF on; dashboard Network Status: DMR Net on, YSF Net on
