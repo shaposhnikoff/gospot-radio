@@ -507,6 +507,323 @@ def exercise_modes(v, stand, origin, original):
           "phone the switch reveals the section and leaving without Apply writes and restarts nothing", flush=True)
 
 
+def exercise_profiles(v, stand, origin, original, folder):
+    """PROF-01: configuration profiles. Profile A (DMR, simplex 438.800, colour
+    code 1) and profile B (YSF on, 433.450, a YSF startup host) are saved from
+    the Configuration page, then switched on the Profiles page: diff, confirm,
+    apply; independent checks of the INIs, owners, modes and restarts; a
+    rollback on an injected failure; stale 409; export/import/rename/delete;
+    nothing secret in responses, the page or the export (desktop and phone)."""
+    host0, gw0 = original
+    conf = stand_settings(stand)
+    marker, ysf_file = "/etc/dstar-radio.mmdvmhost", conf["CONF_YSFGATEWAY"]
+    profiles_dir, state_file = conf["PROFILES_DIR"], conf["PROFILE_STATE_FILE"]
+    zip_path = conf["RADIO_SHARE_DIR"] + "/config_clean.zip"
+    stand.exec("sh", "-c", f"printf '[Modem]\\nHardware=zumspotgpio\\n' > {marker}")
+    stand.exec("python3", "-I", "-c", "import sys, zipfile; open(sys.argv[2], 'wb').write(zipfile.ZipFile(sys.argv[1]).read('ysfgateway'))",
+               zip_path, ysf_file)
+    stand.exec("chmod", "644", ysf_file)
+    files = ("/etc/MMDVM-Host.ini", "/etc/DMRGateway.ini", ysf_file)
+    secrets = [b"test-only"]
+    stat = lambda: [stand.exec("stat", "-c", "%U:%G %a", f).stdout.decode().strip() for f in files]
+    triple = lambda: tuple(stand.read(f) for f in files)
+    parsed = lambda t: [ini_sections(x.decode()) for x in t]
+    stats0 = stat()
+    YSF = "Yaesu System Fusion Configuration"
+    sections = lambda: v.js("return [...document.querySelectorAll('.section h2')].map(h => h.textContent)")
+
+    def no_secret(stage, text):
+        data = text.encode() if isinstance(text, str) else text
+        for secret in secrets:
+            if secret in data:
+                raise AssertionError(f"{stage}: a secret is shown")
+
+    def configuration():
+        v.command("/url", {"url": origin + "/manage/#expert"})
+        wait("menu", lambda: v.js("return !![...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Configuration')"))
+        v.js("[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Configuration').click()")
+        wait("configuration did not load", lambda: v.js("return document.querySelectorAll('.section h2').length > 3"), timeout=20)
+
+    def config_apply():
+        v.js("window.qaBeforeApply = 1; document.querySelector('.section input[value=\"Apply Changes\"]').click()")
+        wait("page reloaded after Apply", lambda: v.js(
+            "return !window.qaBeforeApply && document.body.innerText.includes('Your configuration has been applied.')"
+            " && !document.body.innerText.includes('Reloading') && document.querySelectorAll('.section h2').length > 3"), timeout=25)
+
+    def choose(label, value):
+        v.js("const s=document.querySelector(`select[aria-label=\"${arguments[0]}\"]`); s.value=arguments[1];"
+             "s.dispatchEvent(new Event('change',{bubbles:true}))", label, value)
+        equal(label + " chosen", v.js("return document.querySelector(`select[aria-label=\"${arguments[0]}\"]`).value", label), value)
+
+    def profiles_page():
+        # From Configuration through its Profiles link, as an operator does.
+        configuration()
+        v.js("[...document.querySelectorAll('.header a')].find(a => a.textContent.trim() === 'Profiles').click()")
+        wait("profiles page", lambda: v.js("return !!document.querySelector('[data-testid=profile-list]')"), timeout=15)
+
+    def message():
+        wait("profile result", lambda: v.js("return !!document.querySelector('[data-testid=profile-message], [data-testid=profile-error]')"), timeout=40)
+        ok = v.js("return document.querySelector('[data-testid=profile-message]')?.innerText || ''")
+        err = v.js("return document.querySelector('[data-testid=profile-error]')?.innerText || ''")
+        return ok, err
+
+    def save_profile(name, description):
+        profiles_page()
+        v.type_into('input[aria-label="Profile name"]', name)
+        v.type_into('input[aria-label="Profile description"]', description)
+        v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Save Profile').click()")
+        ok, err = message()
+        if err or "saved" not in ok:
+            raise AssertionError(f"save {name}: {err or ok}")
+
+    def stored():
+        names = stand.exec("sh", "-c", f"cd {profiles_dir} && ls").stdout.decode().split()
+        out = {}
+        for n in names:
+            if n.endswith(".json"):
+                equal(f"{n} owner and mode", stand.exec("stat", "-c", "%U:%G %a", f"{profiles_dir}/{n}").stdout.decode().strip(),
+                      "gospot-wizard:gospot-wizard 600")
+                p = json.loads(stand.read(f"{profiles_dir}/{n}"))
+                out[p["name"]] = p
+        return out
+
+    def preview(name):
+        profiles_page()
+        v.js("document.querySelector(`tr[data-profile=\"${arguments[0]}\"] input[value=Apply]`).click()", name)
+        wait("difference shown", lambda: v.js("return !!document.querySelector('[data-testid=profile-preview]')"), timeout=20)
+        text = v.js("return document.querySelector('[data-testid=profile-preview]').innerText")
+        no_secret("preview on the page", text)
+        return text
+
+    def confirm():
+        v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Confirm Apply').click()")
+        return message()
+
+    def dashboard():
+        return v.command('/execute/async', {'script': """const done = arguments[arguments.length - 1];
+          fetch('/manage/api/dashboard', {cache: 'no-store'}).then(r => r.json()).then(d => done(d.Profile || null))""", 'args': []})
+
+    def api(body):
+        return v.command('/execute/async', {'script': """const [body, done] = arguments;
+          fetch('/manage/api/profiles').then(r => r.json()).then(s => body === null ? [200, JSON.stringify(s)] :
+            fetch('/manage/api/profiles', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-GoSpot-CSRF': s.csrf},
+              body: JSON.stringify(body)}).then(async r => [r.status, await r.text()])).then(done)""", 'args': [body]})
+
+    def changed_keys(a, b):
+        out = set()
+        for name, x, y in zip(("mmdvmhost", "dmrgateway", "ysfgateway"), parsed(a), parsed(b)):
+            for sec in set(x) | set(y):
+                for k in set(x.get(sec, {})) | set(y.get(sec, {})):
+                    if x.get(sec, {}).get(k) != y.get(sec, {}).get(k):
+                        out.add(f"{name} [{sec}] {k}")
+        return out
+
+    def station_kept(stage, t):
+        cur = parsed(t)
+        base = ini_sections(host0.decode())
+        equal(stage + ": [General]", cur[0].get("General"), base.get("General"))
+        equal(stage + ": [Modem]", cur[0].get("Modem"), base.get("Modem"))
+        equal(stage + ": DMRGateway [General]", cur[1].get("General"), ini_sections(gw0.decode()).get("General"))
+        equal(stage + ": DMRGateway [DMR Network 1]", cur[1].get("DMR Network 1"), ini_sections(gw0.decode()).get("DMR Network 1"))
+        equal(stage + ": owners and modes", stat(), stats0)
+
+    history = stand.restarts()
+    # 0. State A through Configuration: DMR on, simplex 438.800 MHz, colour code 1.
+    configuration()
+    equal("DMR on", v.js("return document.getElementById('toggle-MMDVMModeDMR').checked"), True)
+    v.type_into("input#confFREQ", "438.800000")
+    choose("dmrColorCode", "1")
+    config_apply()
+    a0 = triple()
+    history = stand.restarts()
+    # 1. Save as profile A: only the listed controls the page shows.
+    save_profile("BM DMR 438.800", "DMR, CC1")
+    a = stored()["BM DMR 438.800"]
+    controls = conf["PROFILE_CONTROLS"].split(",")
+    for k in a["values"]:
+        assert k in controls, k
+    for k, want in {"MMDVMModeDMR": "ON", "MMDVMModeFUSION": "OFF", "confFREQ": "438.800000", "dmrColorCode": "1"}.items():
+        equal(f"profile A {k}", a["values"].get(k), want)
+    for k in ("ysfStartupHost", "confCallsign", "dmrId", "confFREQrx", "bmHSSecurity"):
+        assert k not in a["values"], k
+    no_secret("stored profile A", json.dumps(a))
+    equal("saving writes no radio file", triple(), a0)
+    equal("saving restarts nothing", stand.restarts(), history)
+    # 2. State B through Configuration: DMR off, YSF on, 433.450 MHz, startup host YSF00001.
+    configuration()
+    v.js("document.getElementById('toggle-MMDVMModeDMR').click()")
+    v.js("document.getElementById('toggle-MMDVMModeFUSION').click()")
+    wait("YSF section revealed", lambda: YSF in sections())
+    v.type_into("input#confFREQ", "433.450000")
+    choose("ysfStartupHost", "00001,ZZ Parrot")
+    config_apply()
+    b0 = triple()
+    save_profile("YSF 433.450", "YSF parrot")
+    b = stored()["YSF 433.450"]
+    for k, want in {"MMDVMModeDMR": "OFF", "MMDVMModeFUSION": "ON", "confFREQ": "433.450000", "ysfStartupHost": "00001,ZZ Parrot"}.items():
+        equal(f"profile B {k}", b["values"].get(k), want)
+    assert "dmrColorCode" not in b["values"], "hidden DMR section captured"
+    history = stand.restarts()
+
+    # 3. Apply A: difference, confirm, apply.
+    text = preview("BM DMR 438.800")
+    for fragment in ("mmdvmhost [DMR] Enable", "mmdvmhost [System Fusion] Enable", "mmdvmhost [Info] RXFrequency", "433450000", "438800000"):
+        assert fragment in text, (fragment, text)
+    equal("preview writes nothing", triple(), b0)
+    ok, err = confirm()
+    if err or "applied" not in ok:
+        raise AssertionError("apply A: " + (err or ok))
+    a1 = triple()
+    history += RESTARTS
+    equal("apply A restarts", stand.restarts(), history)
+    ini = parsed(a1)
+    for (sec, key), want in {("DMR", "Enable"): "1", ("DMR Network", "Enable"): "1", ("System Fusion", "Enable"): "0",
+                             ("System Fusion Network", "Enable"): "0", ("Info", "RXFrequency"): "438800000",
+                             ("Info", "TXFrequency"): "438800000", ("DMR", "ColorCode"): "1"}.items():
+        equal(f"A: [{sec}] {key}", ini[0].get(sec, {}).get(key), want)
+    station_kept("apply A", a1)
+    extra_a = sorted(changed_keys(a0, a1))
+    prof = dashboard()
+    equal("dashboard profile after A", (prof or {}).get("Name"), "BM DMR 438.800")
+    equal("dashboard not modified after A", prof.get("Modified"), False)
+    equal("published state mode", stand.exec("stat", "-c", "%U %a", state_file).stdout.decode().strip(), "gospot-wizard 644")
+    assert "id" not in json.loads(stand.read(state_file)), "profile id published"
+
+    # 4. Apply B: only the profile's keys change.
+    preview("YSF 433.450")
+    ok, err = confirm()
+    if err or "applied" not in ok:
+        raise AssertionError("apply B: " + (err or ok))
+    b1 = triple()
+    history += RESTARTS
+    equal("apply B restarts", stand.restarts(), history)
+    got = changed_keys(a1, b1)
+    allowed = {"mmdvmhost [DMR] Enable", "mmdvmhost [DMR Network] Enable", "mmdvmhost [System Fusion] Enable",
+               "mmdvmhost [System Fusion Network] Enable", "mmdvmhost [Info] RXFrequency", "mmdvmhost [Info] TXFrequency",
+               "dmrgateway [Info] RXFrequency", "dmrgateway [Info] TXFrequency",
+               "ysfgateway [Info] RXFrequency", "ysfgateway [Info] TXFrequency", "ysfgateway [Network] Startup"}
+    if not got <= allowed or not {"mmdvmhost [DMR] Enable", "mmdvmhost [System Fusion] Enable", "mmdvmhost [Info] RXFrequency"} <= got:
+        raise AssertionError(f"apply B changed {sorted(got)}; allowed {sorted(allowed)}")
+    station_kept("apply B", b1)
+    equal("B from A equals the Configuration-made state B", b1, b0)
+    equal("dashboard profile after B", (dashboard() or {}).get("Name"), "YSF 433.450")
+
+    # 5. Apply A again: the profile keys are back, byte for byte as after the first A.
+    preview("BM DMR 438.800")
+    ok, err = confirm()
+    if err:
+        raise AssertionError("apply A again: " + err)
+    a2 = triple()
+    history += RESTARTS
+    equal("apply A again restarts", stand.restarts(), history)
+    equal("A -> B -> A byte-identical", a2, a1)
+
+    # 6. Applying the active profile again writes and restarts nothing.
+    text = preview("BM DMR 438.800")
+    assert "already match" in text, text
+    ok, err = confirm()
+    if err or "nothing was written" not in ok:
+        raise AssertionError("identical apply: " + (err or ok))
+    equal("identical apply files", triple(), a2)
+    equal("identical apply restarts", stand.restarts(), history)
+
+    # 7. Injected failure: MMDVMHost does not restart; everything rolls back.
+    stand.exec("touch", FAULT)
+    preview("YSF 433.450")
+    ok, err = confirm()
+    if not err or "previous settings restored" not in err:
+        raise AssertionError(f"injected failure not reported: {ok!r} {err!r}")
+    history += FAILED_AND_RECOVERED
+    equal("failed apply files", triple(), a2)
+    equal("failed apply restarts", stand.restarts(), history)
+    equal("failed apply consumed the fault", stand.exists(FAULT), False)
+    equal("failed apply left no pending transaction", stand.exists(STATE + "configure-pending.json"), False)
+    equal("active profile after the failure", (dashboard() or {}).get("Name"), "BM DMR 438.800")
+    station_kept("failed apply", triple())
+
+    # 8. Stale difference: the file changes after the preview -> 409, nothing written.
+    preview("YSF 433.450")
+    edit_ini(stand, "/etc/MMDVM-Host.ini", "s/^Beacons=0$/Beacons=1/")
+    stale = triple()
+    assert stale != a2
+    ok, err = confirm()
+    if "changed since" not in err:
+        raise AssertionError(f"stale apply: {ok!r} {err!r}")
+    equal("stale apply files", triple(), stale)
+    equal("stale apply restarts", stand.restarts(), history)
+    prof = dashboard()
+    equal("dashboard shows the manual change", (prof or {}).get("Modified"), True)
+    v.command("/url", {"url": origin + "/manage/"})
+    wait("admin header shows the profile", lambda: "Profile: BM DMR 438.800 (modified)" in v.js(
+        "return document.querySelector('[data-testid=dashboard-profile]')?.innerText || ''"), timeout=15)
+    edit_ini(stand, "/etc/MMDVM-Host.ini", "s/^Beacons=1$/Beacons=0/")
+
+    # 9. Export, import under another name, rename, delete.
+    profiles_page()
+    saved = folder / "GoSpot_Profile_BM_DMR_438.800.json"
+    saved.unlink(missing_ok=True)
+    v.js("document.querySelector('tr[data-profile=\"BM DMR 438.800\"] a.export').click()")
+    wait("browser download of the profile", lambda: saved.exists() and saved.stat().st_size > 0, timeout=15)
+    exported = json.loads(saved.read_text())
+    equal("export format", sorted(exported), ["description", "gospotProfile", "name", "values"])
+    equal("export values", exported["values"], a["values"])
+    no_secret("export", saved.read_bytes())
+    v.choose_file("#profile-import-file", saved)
+    v.type_into('input[aria-label="Import name"]', "Imported A")
+    v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Import Profile').click()")
+    ok, err = message()
+    if err or "imported" not in ok:
+        raise AssertionError("import: " + (err or ok))
+    equal("imported values", stored()["Imported A"]["values"], a["values"])
+    bad = dict(exported, name="Bad", values=dict(exported["values"], confCallsign="M0BAD"))
+    status, body = api({"action": "import", "profile": bad})
+    equal("import with an unknown control", status, 422)
+    assert "confCallsign" in body, body
+    profiles_page()
+    v.js("document.querySelector('tr[data-profile=\"Imported A\"] input[value=Rename]').click()")
+    v.type_into('input[aria-label="New name"]', "Imported A2")
+    v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Save').click()")
+    ok, err = message()
+    if err or "renamed" not in ok:
+        raise AssertionError("rename: " + (err or ok))
+    v.js("window.confirm = () => true; document.querySelector('tr[data-profile=\"Imported A2\"] input[value=Delete]').click()")
+    ok, err = message()
+    if err or "deleted" not in ok:
+        raise AssertionError("delete: " + (err or ok))
+    equal("profiles kept", sorted(stored()), ["BM DMR 438.800", "YSF 433.450"])
+    left = stand.exec("ls", "-A", profiles_dir).stdout.decode().split()
+    if len(left) != 3 or not all(n == "active.state" or re.fullmatch(r"[0-9a-f]{16}\.json", n) for n in left):
+        raise AssertionError(f"unexpected files in {profiles_dir}: {left}")
+    status, body = api(None)
+    no_secret("profile list", body)
+    status, body = api({"action": "preview", "id": next(p["id"] for p in json.loads(body)["profiles"] if p["name"] == "YSF 433.450")})
+    equal("preview status", status, 200)
+    no_secret("preview response", body)
+    no_secret("Profiles page", v.js("return document.body.innerText"))
+    equal("radio files untouched by the profile pages", triple(), a2)
+
+    # 10. Desktop and a 390 px phone: no horizontal page scroll, the difference readable.
+    for width, height, mobile in ((1280, 900, False), (390, 844, True)):
+        v.cdp("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": mobile})
+        preview("YSF 433.450")
+        equal(f"{width} px horizontal overflow", v.js("return document.documentElement.scrollWidth <= window.innerWidth"), True)
+        equal(f"{width} px difference rows", v.js("return document.querySelectorAll('[data-testid=profile-diff] tr').length > 3"), True)
+        v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Cancel').click()")
+    v.cdp("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+    equal("cancelled preview writes nothing", triple(), a2)
+    stand.exec("rm", "-f", marker)
+    sha = lambda t: ", ".join(f"{Path(f).name} {sha256(x).hexdigest()[:16]}" for f, x in zip(files, t))
+    print("PASS Chromium profiles (PROF-01): profile A (DMR, 438.800 MHz, CC1) and B (YSF on, DMR off, 433.450 MHz, "
+          "startup YSF00001) saved from the Configuration page as gospot-wizard 0600 JSON with only PROFILE_CONTROLS; "
+          f"apply A, B, A through difference -> Confirm Apply: B changed only {sorted(got)}, equal to the state "
+          "Configuration made; callsign, IDs, [Modem], DMRGateway network and owners/modes unchanged; each apply "
+          "restarted DMRGateway then MMDVMHost; A -> B -> A byte-identical (" + sha(a2) + "); first A vs the original A "
+          f"state differs only in {extra_a or 'nothing'}; identical apply writes and restarts nothing; injected MMDVMHost "
+          "failure rolled back with the error shown and the active profile kept; stale difference 409; dashboard and "
+          "admin header show the profile and '(modified)'; export/import (unknown control 422)/rename/delete; no secret "
+          "in responses, page or export; 1280 px and 390 px without horizontal scroll", flush=True)
+
+
 def exercise_css(v, stand, origin, original):
     """Expert > CSS Tool and the theme it applies, through Chromium against the real helper."""
     css = "/etc/gospot-css.ini"
@@ -1791,6 +2108,7 @@ def main():
     parser.add_argument("--dstar", action="store_true")
     parser.add_argument("--monitor", action="store_true")
     parser.add_argument("--modes", action="store_true")
+    parser.add_argument("--profiles", action="store_true")
     parser.add_argument("--logs", action="store_true")
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
@@ -1828,7 +2146,7 @@ def main():
             # /manage/ is the classic admin page; the station settings, DMR
             # services and backup pages live under their own sections.
             if not (args.expert or args.backup or args.configure or args.css or args.factory or args.wifi or args.calibration or args.jitter or args.tgif
-                    or args.hoseline or args.dstar or args.monitor or args.modes or args.logs):
+                    or args.hoseline or args.dstar or args.monitor or args.modes or args.profiles or args.logs):
                 command("/url", {"url": args.origin + "/manage/#settings"})
                 wait("workspace menu did not load", lambda: v.js("return !!document.querySelector('nav a[href=\"#services\"]')"))
             try:
@@ -1865,6 +2183,8 @@ def run_scenario(args, v, stand, folder, original, changed):
         exercise_hoseline(v, stand, args.origin, original)
     elif args.modes:
         exercise_modes(v, stand, args.origin, original)
+    elif args.profiles:
+        exercise_profiles(v, stand, args.origin, original, Path(folder))
     elif args.monitor:
         exercise_monitor(v, stand, args.origin, original)
     elif args.dstar:

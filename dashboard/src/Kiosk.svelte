@@ -2,7 +2,7 @@
   // /kiosk: incoming calls on a wall monitor next to the hotspot. Readable
   // from a few metres; everything is visible without hover or scrolling.
   import { onMount } from 'svelte';
-  import { applyTheme, monitorAlerts } from './classic';
+  import { applyTheme, monitorAlerts, profileLabel } from './classic';
   import { type Conn, type Recent, POLL_MS, REQUEST_TIMEOUT_MS, RECENT_CALLS, initialConn, accept, fail, resume, kioskView } from './kiosk';
 
   let conn = $state<Conn>(initialConn(Date.now()));
@@ -85,6 +85,7 @@
       {:else if view.state === 'connecting'}
         <span class="link">● Connecting</span>
       {:else}
+        {#if profileLabel(conn.data)}<span class="link profile" data-testid="kiosk-profile">{profileLabel(conn.data)}</span>{/if}
         {#each monitorAlerts(conn.data) as alert}<span class="link down">⚠ {alert}</span>{/each}
         <span class="link ok">● Live</span>
       {/if}
@@ -198,6 +199,7 @@
   .link.ok { color: #6f6; }
   .link.lost { background: #fa0; color: #000; font-weight: 700; }
   .link.down { background: #f33; color: #fff; font-weight: 700; margin-right: 0.4em; }
+  .link.profile { color: #fff; margin-right: 0.4em; }
   .wall { font-weight: 700; }
 
   .card {

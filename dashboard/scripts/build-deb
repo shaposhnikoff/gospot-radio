@@ -19,6 +19,9 @@ share=$(dirname "$ui")
 wizard=$WIZARD_CONFIG_DIR
 [[ $DASHBOARD_BM_STATE_DIR == /var/lib/* && $DASHBOARD_BM_STATE_DIR != */*/*/*/* ]]
 bm_state=${DASHBOARD_BM_STATE_DIR#/var/lib/}
+# Configuration profiles (PROF-01): a second state directory of the wizard.
+[[ $PROFILES_DIR =~ ^/var/lib/[A-Za-z0-9._-]+$ ]] || { echo "PROFILES_DIR must be /var/lib/<dir>" >&2; exit 1; }
+profiles_state=${PROFILES_DIR#/var/lib/}
 units=/lib/systemd/system
 install -d "$p"/DEBIAN "$p$lib" "$p$share" "$p$units"
 base=$(sed -n 's/^Version: //p' debian/control)
@@ -61,11 +64,13 @@ for unit in gospot-stage gospot-panel gospot-wizard; do
   printf '[Service]\nExecStart=\nExecStart=%s\n' "$cmd" >"$p$units/$unit.service.d/50-gospot.conf"
   if [[ $unit == gospot-wizard ]]; then
     printf 'LoadCredential=\nLoadCredential=admin-password:%s/admin-password\nLoadCredential=tls-key:%s/tls-key.pem\nStateDirectory=%s\nStateDirectoryMode=0700\n' \
-      "$wizard" "$wizard" "$bm_state" >>"$p$units/$unit.service.d/50-gospot.conf"
+      "$wizard" "$wizard" "$bm_state $profiles_state" >>"$p$units/$unit.service.d/50-gospot.conf"
     # The network status monitor writes MONITOR_STATE_FILE in a runtime
     # directory the status panel (another user) can read.
     monitor_dir=$(dirname "$MONITOR_STATE_FILE")
     [[ $monitor_dir =~ ^/run/[A-Za-z0-9._-]+$ ]] || { echo "MONITOR_STATE_FILE must be /run/<dir>/<file>" >&2; exit 1; }
+    # The active configuration profile is published in the same directory.
+    [[ $(dirname "$PROFILE_STATE_FILE") == "$monitor_dir" ]] || { echo "PROFILE_STATE_FILE must be in $monitor_dir" >&2; exit 1; }
     printf 'RuntimeDirectory=%s\nRuntimeDirectoryMode=0755\n' "${monitor_dir#/run/}" >>"$p$units/$unit.service.d/50-gospot.conf"
   fi
 done

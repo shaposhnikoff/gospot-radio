@@ -4,7 +4,7 @@
   import { onMount } from 'svelte';
   import {
     type Dashboard, type Row, cellStyle, trxStyle, modeLabel, target, callsign, liveSeconds,
-    duration, loss, ber, lossStyle, berStyle, rssi, red, green, dataNote, applyTheme, monitorAlerts,
+    duration, loss, ber, lossStyle, berStyle, rssi, red, green, dataNote, applyTheme, monitorAlerts, profileLabel,
   } from './classic';
   import { readJSON, serviceOrigin } from './runtime';
   import LinkManagers from './LinkManagers.svelte';
@@ -147,6 +147,7 @@
     <h1>GoSpot Digital Voice Dashboard for {d?.Callsign ?? ''}</h1>
     {#if d?.Theme?.BannerH1}<h1>{d.Theme.BannerH1}</h1>{/if}
     {#if d?.Theme?.BannerExt}<p style="text-align: center; color: #ffffff;">{d.Theme.BannerExt}</p>{/if}
+    {#if profileLabel(d)}<p class="profile" style="text-align: center; color: #ffffff;" data-testid="dashboard-profile">{profileLabel(d)}</p>{/if}
     <p style="padding-right: 5px; text-align: right; color: #ffffff;">
       {#if admin}
         <a href={operator} style="color: #ffffff;">Dashboard</a> |
@@ -155,6 +156,7 @@
         <a href="/manage/#power" style="color: #ffffff;">Power</a> |
         <a href="/manage/#update" style="color: #ffffff;">Update</a> |
         <a href="/manage/#configuration" style="color: #ffffff;">Configuration</a> |
+        <a href="/manage/#profiles" style="color: #ffffff;">Profiles</a> |
         <a href={operator + 'kiosk'} style="color: #ffffff;">Kiosk</a>
       {:else}
         <a href="/" style="color: #ffffff;">Dashboard</a> |

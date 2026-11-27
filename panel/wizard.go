@@ -163,6 +163,9 @@ func wizardHandler(helper wizardHelper, assetDir string) http.HandlerFunc {
 		case "/manage/api/configure":
 			serveConfigure(w, r, runConfigureHelper)
 			return
+		case "/manage/api/profiles", "/manage/api/profiles/export":
+			serveProfiles(w, r, runConfigureHelper, time.Now)
+			return
 		case "/manage/api/wifi":
 			serveWifi(w, r, runConfigureHelper)
 			return

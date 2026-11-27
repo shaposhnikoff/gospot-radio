@@ -50,6 +50,7 @@ func main() {
 	}
 	if *admin != "" {
 		startMonitor(context.Background())
+		restoreProfileState()
 		mux := http.NewServeMux()
 		registerWizardRoutes(mux, runWizardHelper, adminAssets)
 		mux.HandleFunc("GET /runtime.json", func(writer http.ResponseWriter, request *http.Request) {
