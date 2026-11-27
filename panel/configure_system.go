@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"os/user"
 	"strings"
 	"unicode/utf8"
 )
@@ -291,10 +292,21 @@ func applyWifi(c *cfgContext, form cfgForm, p *cfgPlan) error {
 // wizardUser (no nginx/.htpasswd); the helper rewrites the dashboard
 // credential, sets GOSPOT_LINUX_USER through chpasswd and restarts the HTTPS
 // service 2 s later.
+// linuxUserExists reports whether the OS account is there; the helper sets
+// its password only then (a board installed without that first user).
+var linuxUserExists = func(name string) bool {
+	_, err := user.Lookup(name)
+	return err == nil
+}
+
 func buildAdminPass(c *cfgContext) *cfgSection {
-	user := cfgSys.linuxUser
-	if user == "" {
-		user = wizardUser
+	account := cfgSys.linuxUser
+	if account == "" {
+		account = wizardUser
+	}
+	note := "This changes the password for this admin page\nAND the \"" + account + "\" SSH account"
+	if !linuxUserExists(account) {
+		note = "This changes the password for this admin page\n(this system has no \"" + account + "\" account, so no SSH password changes)"
 	}
 	return &cfgSection{ID: "adminpass", Title: "Remote Access Password", Form: "adminPassForm", Rows: []cfgRow{
 		{Cells: []cfgCell{
@@ -308,7 +320,7 @@ func buildAdminPass(c *cfgContext) *cfgSection {
 			{Align: "right", Controls: []cfgControl{{Kind: "button", Text: "Set Password", Attrs: map[string]string{"action": "adminPassForm"}}}},
 		}},
 		{Cells: []cfgCell{{Align: "left", Colspan: 3, Label: "WARNING:", Controls: []cfgControl{
-			static("This changes the password for this admin page\nAND the \"" + user + "\" SSH account"),
+			static(note),
 		}}}},
 	}}
 }

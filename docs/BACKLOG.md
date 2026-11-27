@@ -8,6 +8,8 @@
 
 ### HOST-01
 
+Issue: [#1](https://github.com/shaposhnikoff/gospot-radio/issues/1)
+
 Свой загрузчик справочников вместо `HostFilesUpdate.sh` из Pi-Star, и отказ
 от `pistar.uk`: данные берутся только из первоисточников.
 
@@ -42,6 +44,8 @@
 
 ### REPO-01
 
+Issue: [#2](https://github.com/shaposhnikoff/gospot-radio/issues/2)
+
 Переезд в <https://github.com/shaposhnikoff/gospot-radio> чистым стартом.
 Решения пользователя записаны в [AGENTS.md](../dashboard/AGENTS.md).
 
@@ -73,6 +77,8 @@
 
 ### CLI-01
 
+Issue: [#3](https://github.com/shaposhnikoff/gospot-radio/issues/3)
+
 Интерфейс командной строки `gospot` с тем же набором действий, что и у веба
 (решение пользователя 2026-11-27: полный набор, обычные подкоманды, без TUI).
 Чтение идёт из файлов и локального API без прав, запись — через те же
@@ -102,6 +108,8 @@ root-помощники, что и дашборд, поэтому проверк
 
 ### CFG-01
 
+Issue: [#4](https://github.com/shaposhnikoff/gospot-radio/issues/4)
+
 В **Configuration → MMDVMHost** оператор отмечает используемые протоколы.
 Выбор сразу открывает поля соответствующего протокола, снятие выбора скрывает
 их. До нажатия «Сохранить» файл и службы не меняются. Набор режимов берётся
@@ -115,6 +123,8 @@ RF- и Network-секции, права файла и неизменность D
 отключение YSF и отсутствие записи при уходе со страницы без сохранения.
 
 ### BM-01
+
+Issue: [#5](https://github.com/shaposhnikoff/gospot-radio/issues/5)
 
 В меню нужна отдельная страница **BrandMeister**, также доступная из
 конфигуратора DMR. На ней оператор видит ID текущего пира, выбирает мастер
@@ -145,6 +155,8 @@ RF- и Network-секции, права файла и неизменность D
 причину ошибки, ложного сообщения об успехе нет, подписки не изменены.
 
 ### APT-01
+
+Issue: [#6](https://github.com/shaposhnikoff/gospot-radio/issues/6)
 
 Свой apt-репозиторий для пакетов `gospot` и `gospot-radio`, чтобы плата
 обновлялась обычными `apt update` и `apt upgrade`, а не скачиванием `.deb` из
@@ -183,6 +195,8 @@ GitHub Packages формат Debian не поддерживает. Решени�
 радиослужб.
 
 ### LOG-01
+
+Issue: [#7](https://github.com/shaposhnikoff/gospot-radio/issues/7)
 
 Выбор службы на странице **Live Logs**: оператор смотрит журнал любой
 радиослужбы или службы GoSpot, а не только MMDVMHost.
@@ -242,6 +256,8 @@ GitHub Packages формат Debian не поддерживает. Решени�
 
 ### PROF-01
 
+Issue: [#8](https://github.com/shaposhnikoff/gospot-radio/issues/8)
+
 Профили, как в openSPOT: именованные наборы настроек радио, между которыми
 оператор переключается одним действием. Например, «BM DMR 438.800»,
 «YSF 433.450», «YSF 145.375» — тот же режим на другой частоте.
@@ -289,6 +305,8 @@ GitHub Packages формат Debian не поддерживает. Решени�
 мобильном экранах.
 
 ### MON-01
+
+Issue: [#9](https://github.com/shaposhnikoff/gospot-radio/issues/9)
 
 Мониторинг сетевого статуса включённых режимов: раз в 10 секунд проверять
 каждый включённый режим (например, DMR и System Fusion) и реагировать, когда

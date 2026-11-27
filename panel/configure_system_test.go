@@ -330,6 +330,9 @@ func TestWifiApplyPSK(t *testing.T) {
 
 func TestAdminPassBuild(t *testing.T) {
 	withSys(t, "", "", false, false, false)
+	saved := linuxUserExists
+	t.Cleanup(func() { linuxUserExists = saved })
+	linuxUserExists = func(name string) bool { return name == "gospot" }
 	sec := sysSection(t, "adminpass").Build(sysCtx())
 	if sec == nil || sec.Title != "Remote Access Password" || sec.Form != "adminPassForm" || sec.Apply {
 		t.Fatalf("section: %+v", sec)
@@ -347,6 +350,13 @@ func TestAdminPassBuild(t *testing.T) {
 	note := sec.Rows[2].Cells[0]
 	if note.Label != "WARNING:" || note.Colspan != 3 || note.Controls[0].Text != "This changes the password for this admin page\nAND the \"gospot\" SSH account" {
 		t.Fatalf("note: %+v", note)
+	}
+	// Without that OS account the helper changes only the web password, and
+	// the warning says so instead of naming an account that is not there.
+	linuxUserExists = func(string) bool { return false }
+	if got := sysSection(t, "adminpass").Build(sysCtx()).Rows[2].Cells[0].Controls[0].Text; got !=
+		"This changes the password for this admin page\n(this system has no \"gospot\" account, so no SSH password changes)" {
+		t.Fatalf("note without the account: %q", got)
 	}
 }
 
