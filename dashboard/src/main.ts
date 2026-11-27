@@ -21,6 +21,8 @@ if (settings) {
     // #wifi and #wifi-conf: Wifi.svelte follows the hash itself.
     if (h === 'wifi-conf') return 'wifi';
     if (h === 'calibration-debug') return 'calibration';
+    // #logs-<id>: LiveLogs.svelte follows the hash itself.
+    if (h.startsWith('logs-')) return 'logs';
     return h === '' ? 'admin' : h in pages && h !== 'workspace' ? h as keyof typeof pages : 'workspace';
   };
   let shown: string | null = null;
