@@ -207,7 +207,15 @@ def exercise_expert(v, stand, origin, original):
     host, gw = original
 
     def go(fragment, ready):
-        v.command("/url", {"url": origin + "/manage/#expert"})
+        # Chromium applies the Basic credentials on its own first request, so
+        # the very first navigation can land on its 401 error page; retry it
+        # and only then follow the hash route.
+        for attempt in range(3):
+            v.command("/url", {"url": origin + "/manage/#expert"})
+            if v.js("return !!document.querySelector('.container')"):
+                break
+            if attempt == 2:
+                raise AssertionError("the admin page stayed unauthorised")
         v.command("/url", {"url": origin + "/manage/#" + fragment})
         wait(fragment + " did not load", lambda: v.js(ready))
 
@@ -1348,7 +1356,16 @@ def main():
     with TemporaryDirectory(prefix="write-browser-", dir=shared) as folder:
         with chromium(args.origin, args.key) as command:
             auth = args.origin.replace("://", f"://gospot:{quote(password, safe='')}@", 1)
-            command("/url", {"url": auth + "/manage/"})
+            # Every later navigation goes to the plain origin and relies on the
+            # credentials Chromium caches here, so this one has to land before
+            # the scenario starts; otherwise the first page is its 401 error.
+            for attempt in range(5):
+                command("/url", {"url": auth + "/manage/"})
+                if command("/execute/sync", {"script": "return !!document.querySelector('.container')", "args": []}):
+                    break
+                if attempt == 4:
+                    raise AssertionError("the admin page never authorised in the browser")
+                time.sleep(2)
             cdp(command, "Browser.setDownloadBehavior", behavior="allow", downloadPath=folder)
             v = Admin(command, args.origin + "/manage/", 1280, 900, False)
             # /manage/ is the classic admin page; the station settings, DMR
