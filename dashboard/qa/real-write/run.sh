@@ -24,6 +24,8 @@ if [[ ${1:-} == --calibration ]]; then scenario+=(--calibration); shift; fi
 if [[ ${1:-} == --jitter ]]; then scenario+=(--jitter); shift; fi
 # --dstar: fixture logs/configs and a fake remotecontrold are installed by the scenario itself.
 if [[ ${1:-} == --dstar ]]; then scenario+=(--dstar); shift; fi
+# --logs: fixture logs and a fake journalctl are installed by the scenario itself.
+if [[ ${1:-} == --logs ]]; then scenario+=(--logs); shift; fi
 tgif=false
 if [[ ${1:-} == --tgif ]]; then scenario+=(--tgif); tgif=true; shift; fi
 hoseline=false

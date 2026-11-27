@@ -1,0 +1,30 @@
+#!/usr/bin/python3 -I
+"""Test double for journalctl in the QA stand (no journald in the container).
+
+Serves /run/gospot-qa/journal/<unit>.jsonl, one `journalctl -o json` record per
+line, for the arguments Live Logs uses: -u UNIT, -n N, --after-cursor=C.
+Every call is recorded in /run/gospot-qa/journalctl-calls."""
+import json
+import pathlib
+import sys
+
+QA = pathlib.Path("/run/gospot-qa")
+args = sys.argv[1:]
+with (QA / "journalctl-calls").open("a") as calls:
+    print(json.dumps(args), file=calls)
+if "-o" not in args or args[args.index("-o") + 1] != "json" or args.count("-u") != 1:
+    sys.exit("fake journalctl: unsupported arguments")
+unit = args[args.index("-u") + 1]
+path = QA / "journal" / (unit + ".jsonl")
+records = path.read_text().splitlines() if path.exists() else []
+after = [a.split("=", 1)[1] for a in args if a.startswith("--after-cursor=")]
+if after:
+    cursors = [json.loads(r)["__CURSOR"] for r in records]
+    if after[0] not in cursors:
+        sys.exit("Failed to seek to cursor: Invalid argument")
+    records = records[cursors.index(after[0]) + 1:]
+if "-n" in args:
+    n = int(args[args.index("-n") + 1])
+    records = records[-n:] if n else []
+for r in records:
+    print(r)
