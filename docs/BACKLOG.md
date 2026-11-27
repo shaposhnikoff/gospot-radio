@@ -50,7 +50,7 @@ P25, NXDN, M17, XLX, DCS, DExtra, DPlus, APRS), базы позывных `DMRId
 Решения пользователя записаны в [AGENTS.md](../dashboard/AGENTS.md).
 
 Сделано первым коммитом этого репозитория: дерево `dashboard/` (бывший
-`Pi-Star_dash_new`), `panel/`, `radio/`, `image/`, `docs/`, `.github/`;
+`dashboard`), `panel/`, `radio/`, `image/`, `docs/`, `.github/`;
 выброшены `compat/`, `qa/classic-*`, классические PHP-упаковщики,
 `docs/configure-spec`, `docs/PARITY.md`, `docs/MIGRATION.md`, `tasks/`,
 сабмодуль `Pi-Star_DV_Dash` и код миграции с пакетов `pistar-*`; оба пакета

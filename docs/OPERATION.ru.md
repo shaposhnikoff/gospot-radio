@@ -1,0 +1,1486 @@
+# GoSpot — руководство оператора
+
+GoSpot — это совместимый с Pi-Star дашборд хотспота, в котором нет PHP:
+бэкенд на Go (`panel/`), интерфейс на Svelte (`dashboard/src`),
+небольшой набор root-помощников (`panel/helper/gospot-*`) и пакет радиочасти
+(`radio/`).
+
+Всё в этом руководстве написано по фактическому коду. Каждый путь, порт,
+имя юнита и предел взяты из файла настроек — репозиторной копии
+`dashboard/gospot.conf`, которая на плате установлена как
+`/etc/gospot/gospot.conf`.
+
+Названия элементов интерфейса приведены по-английски, как они и выглядят на
+экране.
+
+---
+
+## 1. Где что находится
+
+| Что | Адрес | Служба |
+|---|---|---|
+| Панель оператора | `http://<host>:8789/` | `gospot-stage.service` |
+| Экран на стену (kiosk) | `http://<host>:8789/kiosk` | `gospot-stage.service` |
+| Админка | `https://<host>:8788/manage/` | `gospot-wizard.service` |
+| API состояния (только loopback) | `http://127.0.0.1:8787/` | `gospot-panel.service` |
+
+Один и тот же бинарник `/usr/lib/gospot/panel` работает во всех трёх ролях;
+роль задаёт флаг в юните:
+
+```
+gospot-stage    /usr/lib/gospot/panel -operator-listen :8789
+gospot-panel    /usr/lib/gospot/panel -listen :8787
+gospot-wizard   /usr/lib/gospot/panel -admin-listen :8788 \
+                  -tls-cert /etc/gospot/wizard/tls-cert.pem -tls-key %d/tls-key
+```
+
+Порты — это `OPERATOR_PORT`, `PANEL_PORT` и `MANAGEMENT_PORT` в
+`gospot.conf`. Операторский порт отдаёт страницы и проксирует
+`/api/dashboard`, `/api/status` и `/api/last_heard.php` на панель `:8787`;
+он принимает **только GET и HEAD**, поэтому через открытый порт изменить
+что-либо на узле невозможно.
+
+### Вход в админку
+
+Админка работает по HTTPS с базовой HTTP-авторизацией.
+
+* Имя пользователя: **`gospot`**.
+* Пароль: содержимое `/etc/gospot/wizard/admin-password`
+  (`root:root`, режим `0600`). При первой установке пакет записывает туда
+  случайное значение (`openssl rand -hex 32`).
+* Сертификат: `/etc/gospot/wizard/tls-cert.pem` (публичный, режим `0644`) и
+  `tls-key.pem` (режим `0600`) — самоподписанный RSA-3072 на 825 дней,
+  `CN=<короткое имя узла>`, в SAN — `DNS:<host>`, `DNS:<host>.local` и все
+  адреса, которые `hostname -I` выдавал во время установки.
+
+Сертификат самоподписанный, поэтому перед первым вводом пароля сверьте его
+отпечаток через SSH:
+
+```sh
+ssh <host> 'cat /etc/gospot/wizard/tls-cert.pem' > host.crt
+openssl x509 -in host.crt -noout -fingerprint -sha256 -dates -ext subjectAltName
+```
+
+### Классические адреса Pi-Star продолжают работать
+
+Старые закладки не ломаются, а перенаправляются. На операторском порту
+`/index.php`, `/mmdvmhost/lh.php`, `/mmdvmhost/localtx.php` и
+`/mmdvmhost/repeaterinfo.php` ведут на `/`, а `/kiosk/` — на `/kiosk`.
+Эти адреса ведут в админку по HTTPS на порт 8788:
+
+| Классический путь | Куда ведёт |
+|---|---|
+| `/admin/`, `/admin/index.php` | `/manage/` |
+| `/admin/configure.php` | `/manage/#configuration` |
+| `/admin/expert/` | `/manage/#expert` |
+| `/admin/live_modem_log.php` | `/manage/#logs` |
+| `/admin/config_backup.php` | `/manage/#backup` |
+| `/admin/sysinfo.php` | `/manage/#system` |
+| `/admin/download_modem_log.php` | `/manage/api/log/download` |
+
+---
+
+## 2. Панель оператора
+
+Откройте `http://<host>:8789/`. Это классическая раскладка Pi-Star: шапка,
+узкое меню слева, широкая колонка содержимого и подвал. Ширина фиксирована —
+820 px; на экранах уже 829 px левая колонка скрывается, а широкие таблицы
+прокручиваются внутри своего блока.
+
+### 2.1 Шапка и подвал
+
+* Слева вверху, мелким шрифтом: `Hostname: <имя>` — из `/etc/hostname`.
+* Справа вверху, мелким шрифтом: `GoSpot: <версия>` — версия сборки
+  дашборда.
+* Заголовок: `GoSpot Digital Voice Dashboard for <позывной>`. Позывной — это
+  `gatewayCallsign` из ircDDBGateway, если он задан, иначе
+  `[General] Callsign` из MMDVMHost.
+* Под заголовком, если вы их заполнили в **Expert → CSS Tool**, — второй
+  заголовок (`BannerH1`) и строка текста (`BannerExtText`).
+* Строка ссылок справа: `Dashboard | Admin | Configuration | Kiosk`.
+* Подвал: `GoSpot — Pi-Star compatible.`, упоминания авторов ircDDBGateway
+  Dashboard и MMDVMDash и ссылки на issues и релизы GoSpot.
+
+Заголовок вкладки браузера: `GoSpot - Digital Voice Dashboard - <позывной>`.
+
+### 2.2 Три состояния до обычной страницы
+
+* **`Loading…`** — ни одного снимка ещё не получено.
+* **`Dashboard data unavailable, retrying…`** — первый опрос не удался.
+  Страница продолжает пробовать раз в секунду.
+* **`No Mode Defined...`** — нет ни одного маркера контроллера
+  (`/etc/dstar-radio.mmdvmhost`, `/etc/dstar-radio.dstarrepeater`). Страница
+  пишет `I don't know what mode I am in, you probably just need to configure
+  me.` и через 10 секунд переходит на страницу конфигурации.
+
+С маркером D-StarRepeater раскладка меняется на чисто D-Star: без меню
+режимов и сетей, без плеера Hoseline, зато с панелями D-Star.
+
+### 2.3 Modes Enabled
+
+По две ячейки в строке, всегда в этом порядке:
+
+`D-Star`, `DMR`, `M17`, `NXDN`, `P25`, `YSF`, `DMR XMode`, `YSF XMode`,
+`FM`, `POCSAG`.
+
+### 2.4 Network Status
+
+`D-Star Net`, `DMR Net`, `M17 Net`, `NXDN Net`, `P25 Net`, `YSF Net`,
+`DMR2NXDN`, `DMR2YSF`, `YSF2DMR`, `YSF2NXDN`, `YSF2P25`, `POCSAG Net`.
+
+В обеих таблицах используются одни и те же четыре цвета, и цвет — это и есть
+всё сообщение:
+
+| Цвет | Значение |
+|---|---|
+| Зелёный | Режим включён в `/etc/mmdvmhost` **и** владеющий им демон работает. |
+| Красный | Режим включён, но его демон **не** работает. На эту ячейку надо смотреть в первую очередь, когда что-то молчит. |
+| Жёлтый | Только `DMR Net`: демон работает, но последняя попытка входа на мастер DMR не удалась. |
+| Серый | Режим выключен (а для межрежимных записей — мост просто не запущен). |
+
+За какой демон отвечает сеть: D-Star — `ircddbgatewayd`, свои режимы —
+`YSFGateway`, `P25Gateway`, `NXDNGateway`, `M17Gateway`, `DAPNETGateway`,
+DMR — `MMDVMHost` или `DMRGateway`, если DMR идёт через шлюз. Всё остальное
+принадлежит `MMDVMHost`.
+
+### 2.5 Radio Info
+
+| Строка | Что показывает |
+|---|---|
+| `Trx` | Состояние приёма/передачи, с цветовой индикацией (ниже). |
+| `Tx` | `[Info] TXFrequency`, при отсутствии — `[Modem] TXFrequency`, в виде `NNN.NNNNNN MHz`. |
+| `Rx` | То же для частоты приёма. |
+| `FW` | Баннер прошивки модема, из строки `MMDVM protocol version: …, description: …` в журнале. До появления этой строки ряда нет. |
+| `TCXO` | Значение TCXO из того же баннера. Скрыто, когда неизвестно. |
+
+Состояния `Trx`:
+
+| Ячейка | Цвет | Значение |
+|---|---|---|
+| `TX <режим>` | красный | Прямо сейчас в эфир передаётся **сетевой** вызов, например `TX DMR Slot 2`. |
+| `RX <режим>` | зелёно-серый | Прямо сейчас принимается **RF**-вызов. |
+| `POCSAG` | зелёно-серый | Пейджинговое сообщение за последние 5 секунд. |
+| `Listening <режим>` | оттенок режима (D-Star — голубой, DMR — оранжевый, YSF — жёлтый, P25/M17/FM — розовый, NXDN — фиолетовый) | Время удержания режима после вызова: модем ещё держится на этом режиме. |
+| `Listening` | зелёный | MMDVMHost работает и свободен. |
+| `OFFLINE` | серый | MMDVMHost не работает. |
+
+Время удержания берётся из `General/ModeHang`, затем из `ModeHang` режима,
+затем из `General/RFModeHang` и `General/NetModeHang`; по умолчанию
+10 секунд.
+
+### 2.6 Таблицы по режимам
+
+Показываются только для включённых режимов:
+
+* **D-Star Repeater** — `RPT1`, `RPT2`; **D-Star Network** — `APRS`, `IRC`.
+* **DMR Repeater** — `DMR ID`, `DMR CC`, а также `TS1`/`TS2` как зелёное
+  `enabled` или серое `disabled`; **DMR Master** — по строке на каждый
+  настроенный мастер из секций DMRGateway `XLX Network 1`, `XLX Network` и
+  `DMR Network 1…6`, либо серое `No DMR Network`.
+* **YSF Network** — текущее соединение.
+* **P25 Radio / P25 Network** (`NAC`), **NXDN Radio / NXDN Network**
+  (`RAN`), **M17 Radio / M17 Network** (`CAN`).
+* **POCSAG** — `Tx`; **POCSAG Master**.
+
+У строки соединения три варианта прочтения: `Service Not Started` (процесс
+шлюза вообще не запущен), `Not Linked` (работает, но соединение неизвестно)
+или само соединение. Соединение читается из журнала самого шлюза
+(`/var/log/gospot/<Gateway>-<ГГГГ-ММ-ДД>.log`, дата в UTC, последние
+64 КиБ, побеждает самая свежая подходящая строка), то есть отражает то, что
+шлюз действительно сделал, а не то, что записано как стартовый хост.
+
+### 2.7 Gateway Activity — список последних станций
+
+Заголовок: **`Gateway Activity`**. Это таблица Pi-Star «Last Heard» под её
+исходным названием. Показывается до **20** строк, сеть и RF вместе, свежие
+сверху; повторы одного позывного в том же режиме из того же источника
+сворачиваются до самой свежей записи.
+
+| Колонка | Что означает ячейка |
+|---|---|
+| `Time (<зона>)` | Местное время вызова, `ЧЧ:ММ:СС Мес Nth`. |
+| `Mode` | Режим передачи. `DMR Slot 2` показывается как `DMR TS2`. |
+| `Callsign` | Вызывающий. Позывной — ссылка на RadioID (или QRZ, см. Expert → CSS Tool), рядом ссылка `(GPS)` на aprs.fi; «голый» DMR ID больше 9999 — ссылка на базу RadioID; суффикс D-Star добавляется как `/B`. |
+| `Target` | Разговорная группа, рефлектор или `CQCQCQ`. Пробелы неразрывные, поэтому `TG 91` не переносится. |
+| `Src` | `RF` на зелёном фоне либо `Net` без цвета. |
+| `Dur(s)` | Длительность в секундах с одним знаком. `TOut` — вызов оборвался по таймауту; пусто — длительность неизвестна. |
+| `Loss` | Потери пакетов. В RF-строке без измерения показывается `0%`, в сетевой строке остаётся пусто. Зелёный ровно при 1 %, янтарный от 1 % до 3 %, красный выше 3 %, ниже 1 % — без цвета. |
+| `BER` | Частота битовых ошибок. Зелёный до 1,9 %, янтарный 2,0–4,9 %, красный от 5 %. `??%` для оборвавшегося вызова, пусто — не измерялось, при 0 % — без цвета. |
+
+Две разновидности строк выглядят иначе намеренно:
+
+* **Текущий вызов** заменяет три ячейки метрик одной красной с текстом
+  `TX <n>+ sec` (`TX ∞ sec` после 999 секунд), счёт идёт в реальном времени.
+* **Передача данных** (`DMR Data`, `POCSAG Data`) заменяет их одной зелёной
+  ячейкой с этой подписью.
+
+### 2.8 Local RF Activity
+
+Та же таблица, только RF, без POCSAG, до 20 строк. Вместо `Loss`:
+
+| Колонка | Что означает ячейка |
+|---|---|
+| `RSSI` | S-метр по среднему уровню в дБм: `rel = дБм + 93`, `S = round(rel/6 + 9)` с ограничением 0…9. Вид `S9+10dB (-83)` при `rel > 0`, иначе `S4 (-120)`. |
+
+### 2.9 Плеер BrandMeister Hoseline
+
+Сразу под Local RF Activity, заголовок **`BrandMeister Hoseline`**. Это
+**только прослушивание**: плата подписывается на одну разговорную группу
+BrandMeister и отдаёт звук в ваш браузер. Никакого пути на передачу нет.
+
+| Элемент | Что делает |
+|---|---|
+| `Talkgroup` | Список доступных групп, каждая как `TG <n>`. TG 91 выбирается заранее, если она есть в списке, иначе первая запись. Смена во время прослушивания перезапускает поток на новой группе. |
+| `Play` | Открывает трансляцию. Нужен настоящий щелчок — браузер разрешает звук только по действию пользователя. |
+| `Stop` | Закрывает трансляцию и аудиоконтекст. |
+| `Status` | `Loading…`, `Talkgroups unavailable`, `Connecting to TG <n>…`, `Listening to TG <n>` (плюс `: <вызывающий>` во время передачи, как ссылка на RadioID/QRZ), ошибка либо `Stopped`. |
+
+**Откуда берётся список групп.** Два источника объединяются, сортируются и
+дедуплицируются, остаются только 91…99999999:
+
+1. `HOSELINE_TALKGROUPS` из `gospot.conf` (в поставке `91,2504,2550,9990`).
+2. Собственный профиль хотспота в BrandMeister — его статические и
+   динамические подписки на включённых таймслотах. Для этого нужны
+   включённый DMR, мастер, имя которого начинается с `BM`, и ID пира;
+   профиль публичный, поэтому **ключ API не читается и не передаётся**.
+   Результат кешируется на 5 минут (на 1 минуту после ошибки).
+
+**Сколько слушателей.** `HOSELINE_MAX_LISTENERS` (по умолчанию `3`)
+считается **отдельно для каждой службы дашборда**: у страницы оператора на
+8789 и у админки на 8788 своя квота, и каждый слушатель — это одно
+соединение наверх. Когда места кончились, в ячейке состояния появляется
+`Too many listeners: all 3 Hoseline slots are in use. Try again later.`
+Обратите внимание: квота у служб разная, поэтому четвёртый слушатель всё
+ещё может подключиться с другой страницы.
+
+**Как идёт звук.** Браузер открывает WebSocket к плате
+(`/api/hoseline?tg=<n>`); плата проверяет заголовок `Origin` и отказывает
+всему, что открыто не с этого дашборда (`Open the player from this
+dashboard`). Затем плата запрашивает `HOSELINE_PAGE_URL`
+(`https://hose.brandmeister.network/`), достаёт из страницы публичный токен
+spotter и открывает `HOSELINE_SPOTTER_URL`
+(`wss://hose.brandmeister.network/spotter/`) с `Origin` этой страницы. Звук
+приходит как **G.711 µ-law 8 кГц** и передаётся без изменений; браузер
+декодирует его по таблице и воспроизводит через AudioWorklet с буфером
+джиттера 0,2 с (на операторской странице по обычному HTTP, где AudioWorklet
+недоступен, — цепочкой буферов). Никакого AMBE и никакого вокодерного
+донгла здесь нет: spotter BrandMeister уже отдаёт транскодированный звук.
+
+Другие сообщения в ячейке состояния: `Hoseline disconnected`,
+`Hoseline refused the connection`, `Hoseline page unavailable`,
+`Hoseline token reference not found`, `Hoseline token value not found`,
+`Hoseline relay unavailable`.
+
+### 2.10 Панели D-Star
+
+С контроллером D-StarRepeater — или с MMDVMHost и включённой сетью D-Star —
+в колонке содержимого появляются ещё блоки, читаемые из
+`/var/log/gospot/Links.log`, `STARnet.log` и `Headers.log`:
+
+* **D-Star Link Information** — по строке на радиомодуль: `Radio`,
+  `Default`, `Auto`, `Timer`, `Link`, `Linked to`, `Mode`, `Direction`,
+  `Last Change (<зона>)`. У модуля без соединения стоит `Down`, `None`,
+  `--`, `----`, `----`.
+* **Active CCS Connections** — только после того, как в `Links.log`
+  появилась строка `CCS link`.
+* **Active Starnet Groups** и **Active Starnet Group Members** — только
+  когда настроен хотя бы один позывной StarNet.
+* **Gateway Activity** (до 20 строк) и **Local RF Activity** (до 500 строк,
+  только заголовки репитера) из `Headers.log` — при контроллере
+  D-StarRepeater.
+
+С MMDVMHost список соединений рефлекторов доступен только в админке; CCS и
+StarNet видны и на публичной странице.
+
+### 2.11 Как часто обновляется
+
+Страница опрашивает `/api/dashboard` раз в секунду, последовательно, с
+`Cache-Control: no-store`. Сервер пересобирает снимок не чаще, чем раз в
+500 мс, сколько бы браузеров ни смотрело, поэтому дополнительные зрители
+почти ничего не стоят. Строки Last Heard поступают из одного следящего за
+журналом процесса, а не из сканирования на каждый запрос.
+
+Когда опрос не удаётся, страница оставляет на экране последние хорошие
+данные и продолжает попытки, **никак не предупреждая об этом**. Если цифры
+выглядят застывшими, сверьте время во второй вкладке или откройте `/kiosk` —
+там состояние `Connection lost` показывается явно.
+
+---
+
+## 3. Админка
+
+`https://<host>:8788/manage/` — та же классическая страница плюс
+административные элементы. Её строка ссылок:
+
+`Dashboard | Admin | Live Logs | Power | Update | Configuration | Kiosk`
+
+В конце меню любой административной страницы есть ссылка `Kiosk`.
+
+### 3.1 Gateway Hardware Information
+
+Блок в начале страницы, только в админке, обновляется раз в 15 секунд:
+
+| Ячейка | Что показывает |
+|---|---|
+| `Hostname` | Имя узла, после 16 символов обрезается с `..`. В подсказке — все не-loopback IP-адреса. |
+| `Kernel` | Версия ядра. |
+| `Platform` | Определённая плата. В подсказке `Uptime: up N weeks, N days, N hours, N minutes`. |
+| `CPU Load` | Средняя загрузка за 1 / 5 / 15 минут, по два знака. |
+| `CPU Temp` | `<C>°C / <F>°F`. Зелёный ниже 50 °C, янтарный от 50 °C, красный от 69 °C. |
+
+Ниже — строка **Service Status**, по ячейке на службу: зелёная, когда
+работает, и тускло-красная, когда нет: `MMDVMHost`, `DStarRepeater`,
+`ircDDBGateway`, `TimeServer`, `GoSpot-Watchdog`, `GoSpot-Remote`.
+Определение идёт по работающему процессу, поэтому зелёная ячейка означает,
+что программа действительно жива.
+
+### 3.2 Страницы админки
+
+| Страница | Адрес |
+|---|---|
+| Админ-дашборд | `/manage/` |
+| Configuration | `/manage/#configuration` |
+| Expert | `/manage/#expert` |
+| Live Logs | `/manage/#logs` |
+| Power | `/manage/#power` |
+| Update | `/manage/#update` |
+| Backup/Restore | `/manage/#backup` |
+| Calibration | `/manage/#calibration` |
+| Wi-Fi | `/manage/#wifi` (и `/manage/#wifi-conf`) |
+| Сведения о системе | `/manage/#system` |
+
+Меню самого админ-дашборда короткое (`Live Logs`, `Power`, `Update`,
+`Configuration`). Expert, Backup/Restore, Calibration и Factory Reset
+открываются из меню страницы **Configuration**, где стоит
+`Dashboard | Admin | Expert | Calibrate | Power | Update | Backup/Restore |
+Factory Reset | Kiosk`. У страницы Wi-Fi пункта меню нет вообще: на неё
+ведёт ссылка `Wireless status and configuration` в разделе *Wireless
+Configuration* страницы Configuration, либо адрес `/manage/#wifi`.
+
+---
+
+## 4. Configuration
+
+`/manage/#configuration`. Страница целиком собирается на плате: сервер
+отдаёт каждый видимый раздел в виде строк, ячеек и элементов управления, а
+браузер рисует их в классической раскладке. Раздел, который классическая
+страница скрыла бы, вообще не передаётся — а непереданный раздел **и не
+применяется**, поэтому скрытый режим невозможно записать случайно.
+
+### 4.1 Разделы, в порядке страницы
+
+| Раздел | Когда показывается |
+|---|---|
+| **Gateway Hardware Information** | всегда (только чтение, без кнопки Apply) |
+| **Control Software** | всегда |
+| **MMDVMHost Configuration** | существует маркер `/etc/dstar-radio.mmdvmhost` |
+| **General Configuration** | всегда |
+| **DMR Configuration** | контроллер MMDVMHost, есть `/etc/mmdvmhost`, `[DMR] Enable = 1` |
+| **D-Star Configuration** | есть маркер D-StarRepeater **или** в MMDVMHost включён `[D-Star] Enable` |
+| **Yaesu System Fusion Configuration** | контроллер MMDVMHost и либо `[System Fusion Network] Enable`, либо включённый `/etc/dmr2ysf` |
+| **P25 Configuration** | контроллер MMDVMHost и `[P25 Network] Enable = 1` |
+| **NXDN Configuration** | контроллер MMDVMHost и `[NXDN Network] Enable = 1` либо включённый `/etc/dmr2nxdn` |
+| **M17 Configuration** | контроллер MMDVMHost и `[M17 Network] Enable = 1` |
+| **POCSAG Configuration** | `[POCSAG] Enable = 1` |
+| **Mobile GPS Configuration** | есть `/etc/mobilegps` и маркер MMDVMHost |
+| **Firewall Configuration** | всегда |
+| **Wireless Configuration** | есть интерфейс `wlan0`, `wlan1` или `wlan0_ap` |
+| **Remote Access Password** | всегда |
+
+Именно выбор контроллера заставляет разделы режимов появляться или
+исчезать. Симплекс/дуплекс раздел не добавляет и не убирает, он меняет
+строки частот внутри **General Configuration** (одно поле `Radio Frequency`
+для симплекса, отдельные RX и TX для дуплекса).
+
+Каждый раздел — таблица из двух колонок с заголовком `Setting` / `Value`, и
+у большинства заголовков есть подсказка по наведению.
+
+### 4.2 Gateway Hardware Information
+
+Та же строка только для чтения, что и на админ-дашборде: `Hostname`,
+`Kernel`, `Platform` (время работы в подсказке), `CPU Load`, `CPU Temp` с
+теми же порогами зелёного/янтарного/красного. Полей ввода и кнопки Apply
+нет.
+
+### 4.3 Control Software
+
+* **Controller Software** — `DStarRepeater` или
+  `MMDVMHost (DV-Mega Minimum Firmware 3.07 Required)`. Выбор другого
+  варианта вызывает предупреждение `After applying your Configuration
+  Settings, you will need to powercycle your Pi.` Apply переименовывает
+  существующий маркер контроллера в выбранное имя (так что выбор модема
+  внутри него сохраняется) и удаляет второй.
+* **Controller Mode** — `Simplex Node` или
+  `Duplex Repeater (or Half-Duplex on Hotspots)`. Пишет
+  `/etc/mmdvmhost [General] Duplex` и `[DMR Network] Slot1`; `Slot2` всегда
+  ставится в 1. Переход в дуплекс на узле, где RX равен TX, опускает RX на
+  один герц ниже TX, чтобы можно было показать обе строки; обратный переход
+  делает RX = TX.
+
+### 4.4 MMDVMHost Configuration
+
+По строке на каждый собственный режим, в порядке `DMR`, `D-Star`, `M17`,
+`YSF`, `P25`, `NXDN`. В строке — переключатель режима и поля
+`RF Hangtime:` и `Net Hangtime:` (0–999 секунд; если в файле нет
+`ModeHang`, показывается `20`). Переключатель пишет и `[<режим>] Enable`, и
+`[<режим> Network] Enable`, а включение собственного режима выключает
+соответствующий межрежимный мост (DMR → `ysf2dmr` off, YSF → `dmr2ysf` off,
+P25 → `ysf2p25` off, NXDN → `ysf2nxdn` off). Времена удержания также
+переносятся в шлюзы, которым они нужны (таймауты `dmrgateway`,
+`dgidgateway`, `p25gateway`, `nxdngateway`, `m17gateway`).
+
+Ниже режимов — переключатели межрежимных мостов, каждый показывается только
+при наличии своего файла конфигурации: `YSF2DMR:`, `YSF2NXDN:`,
+`YSF2P25:`, `DMR2YSF:` и `DMR2NXDN:` (оба с пометкой
+`Uses 7 prefix on DMRGateway`) и `POCSAG:` (`POCSAG Paging Features`,
+нужен `/etc/dapnetgateway`). Включение `DMR2YSF` или `DMR2NXDN`
+пересобирает `/etc/dmrgateway [DMR Network 3]` как межрежимную сеть и
+выключает конфликтующий собственный режим.
+
+Последней идёт строка **MMDVM Display Type**: три списка в одной ячейке —
+дисплей (`None`, `OLED Type 3`, `OLED Type 6`, `Nextion`, `HD44780`,
+`TFT Serial`, `LCDproc`), порт (`None`, `modem` и все реально
+существующие `/dev/tty*`) и раскладка Nextion (`G4KLX`, `ON7LDS L2`,
+`ON7LDS L3`, `ON7LDS L3 HS`).
+
+### 4.5 General Configuration
+
+| Поле | Правила и куда записывается |
+|---|---|
+| `Hostname:` | До 15 строчных букв, цифр и дефисов, не начинается и не заканчивается дефисом. `.local` добавлять не нужно. Выполняет `hostnamectl set-hostname`, перезаписывает `/etc/hosts` и строку `ssid=` в `/etc/hostapd/hostapd.conf`. |
+| `Node Callsign:` | До 7 букв и цифр, приводится к верхнему регистру. Пишется в ircDDBGateway, TimeServer, StarNetServer, MMDVMHost, все шлюзы YSF/P25/NXDN/M17/DGId и межрежимные мосты; из него же строятся описание `<CALL>_GoSpot` и пароль APRS-IS. |
+| `CCS7/DMR ID:` | До 9 цифр. Показывается только при включённых DMR, P25 или YSF. Пишется в MMDVMHost `[General] Id` и `[DMR] Id`, ysfgateway, XLX-сеть DMRGateway, мосты и dgidgateway. |
+| `NXDN ID:` | 1–65535, только при включённом NXDN. |
+| `Radio Frequency:` (или `RX:`/`TX:`) | МГц, до шести знаков после точки, больше 0. Пишется в герцах в `[Info] RXFrequency`/`TXFrequency` MMDVMHost и всех шлюзов; по частоте TX выбирается буква модуля D-Star (1240–1300 МГц → `A`, 420–450 → `B`, 218–226 → `A`, 144–148 → `C`). |
+| `Latitude:` / `Longitude:` | От −90 до 90 и от −180 до 180. Пишется в ircDDBGateway и в секцию `[Info]` каждого шлюза. |
+| `Town:` / `Country:` | До 30 символов из `A–Z a–z 0–9 пробел . , -`. |
+| `URL:` | `Auto` подставляет `https://www.qrz.com/db/<ПОЗЫВНОЙ>`; `Manual` оставляет введённое. |
+| `Radio/Modem Type:` | 56 моделей; первая запись `--` означает «не менять». Пишет `[Modem] Hardware` в маркер контроллера и соответствующие порт, протокол, скорость и дуплекс. |
+| `Node Type:` | `Private` или `Public` — задаёт `SelfOnly` в секциях DMR, D-Star, YSF, P25 и NXDN. |
+| `DMR Access List:` | Только при включённом DMR **и** узле `Public`. До 50 символов из цифр и запятых; пусто — список удаляется. |
+| `APRS Host Enable:` | Только при установленном `/etc/aprsgateway`. Подсказка предупреждает: включение делает ваше местоположение публичным. |
+| `APRS Host:` | Из `/usr/local/etc/APRSHosts.txt`. |
+| `System Time Zone:` | Из `timedatectl list-timezones`, применяется через `timedatectl set-timezone`. |
+
+Строки «Dashboard Language» здесь нет: в GoSpot нет PHP-файлов языков,
+поэтому поле намеренно убрано.
+
+### 4.6 DMR Configuration
+
+Список мастеров берётся из `/usr/local/etc/DMR_Hosts.txt`.
+
+* **DMR Master** — все хосты, кроме XLX. Выбор `DMRGateway` (локальная
+  запись `127.0.0.1:62031`) переводит узел в режим шлюза и открывает строки
+  отдельных сетей ниже; всё остальное — прямое подключение.
+* При выбранном **DMRGateway**: `BrandMeister Master`,
+  `BM Hotspot Security` (пароль), `BrandMeister Network ESSID`,
+  `BrandMeister Network Enable`, строка ссылок на страницу вашего
+  устройства в BrandMeister, `DMR+ Master`, опции `DMR+ Network`,
+  `DMR+ Network ESSID`, `DMR+ Network Enable`, `XLX Master`,
+  `XLX Startup TG`, `XLX Startup Module` и `XLX Master Enable`.
+* При мастере **BM**: `Hotspot Security` и строка ссылок BrandMeister.
+  Оставьте пароль пустым, чтобы использовать пароль из списка хостов.
+* При **FreeDMR**: `DMR Options` и строка `FreeDMR Help` со ссылками на
+  руководство и калькулятор опций. При DMR+/HB/FD/FreeSTAR — `DMR Options`.
+* При **TGIF**: `Hotspot Security`, который пишется в `[TGIF] Password`
+  маркера контроллера.
+* Не в режиме шлюза: `DMR ESSID`.
+* Всегда: `DMR Colour Code` (0–15), `DMR EmbeddedLCOnly`,
+  `DMR DumpTAData`.
+
+Hotspot Security — это пароль, которого ждёт ваш мастер DMR. Это не пароль
+дашборда и не ключ API BrandMeister.
+
+### 4.7 D-Star Configuration
+
+* `RPT1 Callsign:` — ваш позывной плюс выбранная буква модуля.
+* `RPT2 Callsign:` — показывается для справки, берётся из
+  `/etc/dstarrepeater`.
+* `Remote Password:` — пароль дистанционного управления ircDDBGateway, до
+  30 символов. Именно он нужен D-Star Link Manager; пустое поле его никогда
+  не стирает.
+* `Default Reflector:` — список рефлекторов (`DCS`/`XLX` из
+  `DCS_Hosts.txt`, `REF`/`XRF` из `DPlus_Hosts.txt`, `XRF` из
+  `DExtra_Hosts.txt`), поле `Text Entry` для всего, чего нет в списке,
+  буква модуля и `Startup` / `Manual` для автоматического подключения при
+  загрузке.
+* `ircDDBGateway Language:` — 13 языков объявлений, применяется и к
+  ircDDBGateway, и к TimeServer.
+* `Time Announcements:` — включение удаляет `/etc/timeserver.dissable`,
+  выключение создаёт его.
+* `Callsign Routing:` — маршрутизация по позывному через ircDDB.
+* `Use DPlus for XRF:` — создаёт или удаляет `/etc/hostfiles.nodextra`.
+  Строка помечена `Note: Update Required if changed`: после изменения
+  запустите **Update**, чтобы справочники пересобрались.
+
+### 4.8 Yaesu System Fusion Configuration
+
+* `YSF Startup Host:` — `None`, `YSF00001 - Parrot`,
+  `YSF00002 - Link YSF2DMR`, `YSF00003 - Link YSF2NXDN`,
+  `YSF00004 - Link YSF2P25`, затем `YSFHosts.txt` и `FCSHosts.txt`.
+* `UPPERCASE Hostfiles:` — для радиостанций Yaesu FT-70D, которые
+  показывают только верхний регистр. Тоже с пометкой
+  `Note: Update Required if changed`.
+* `WiresX Passthrough:`
+* При включённом YSF2DMR: `(YSF2DMR)CCS7/DMR ID:`, `DMR Master:`,
+  `Hotspot Security:`, `DMR TG:`.
+* При включённом YSF2NXDN: `(YSF2NXDN) NXDN ID:`, `NXDN Startup Host:`.
+* При включённом YSF2P25: `(YSF2P25) CCS7/DMR ID:`, `P25 Startup Host:`.
+
+### 4.9 P25, NXDN и M17
+
+* **P25** — `P25 Startup Host:` (`None`, `10 - Parrot`, `P25Hosts.txt`,
+  `P25HostsLocal.txt`) и `P25 NAC:` (ровно три шестнадцатеричные цифры).
+* **NXDN** — `NXDN Startup Host:` и `NXDN RAN:` (1–64).
+* **M17** — `M17 Startup Host:`, это два списка в одной строке (рефлектор
+  из `M17Hosts.txt` и буква модуля `A`–`Z`), и `M17 CAN:` (0–64).
+
+Особенность, унаследованная от эталона: строки `P25 NAC` и `NXDN RAN`
+скрыты, пока сохранённое значение равно `0` или пусто. Поэтому NAC или RAN,
+который сейчас нулевой, приходится задавать через
+**Expert → Quick Edit**.
+
+### 4.10 POCSAG Configuration
+
+Нужен `/etc/dapnetgateway`; сохранение без него отклоняется с сообщением
+`DAPNETGateway is not installed; its settings cannot be saved`.
+
+* `POCSAG Server:` — `dapnet.afu.rwth-aachen.de`,
+  `db0dbn.ig-funk-siebengebirge.de`, `dapnet.db0sda.ampr.org (HAMNET)` или
+  `node1.dapnet-italia.it`.
+* `POCSAG Node Callsign:` — до 12 символов из `A–Z 0–9 / -`.
+* `POCSAG Radio Frequency:` — в МГц. Поле подсвечивается **зелёным**, когда
+  значение попадает в пригодный для пейджинга участок (144–148, 220–225,
+  420–450 или 842–950 МГц, но вне 145,8–146 и 435–438), и **красным** в
+  остальных случаях. Цвет считается при сборке страницы, поэтому обновляется
+  только после сохранения и перезагрузки страницы.
+* `DAPNET AuthKey:` — до 50 символов.
+* `POCSAG Whitelist:` / `POCSAG Blacklist:` — номера RIC через запятую;
+  пусто — список удаляется.
+
+### 4.11 Mobile GPS Configuration
+
+`MobileGPS Enable:`, `GPS Port:` (реально существующие последовательные
+порты) и `GPS Port Speed:` (до 6 цифр). Включение также направляет
+MMDVMHost, YSFGateway и NXDNGateway на `127.0.0.1:7834`. Файл
+`/etc/mobilegps` правится построчно — существующая строка `Key=`
+заменяется, но никогда не добавляется, — поэтому ключ, которого в файле нет,
+с этой страницы задать нельзя.
+
+### 4.12 Firewall Configuration
+
+`Dashboard Access`, `ircDDBGateway Remote` и `SSH Access` принимают значения
+`Private` или `Public` и включают либо выключают соответствующую строку
+проброса порта (80, 10022, 22) в `/usr/local/sbin/gospot-upnp.service`.
+`Auto AP` — `On`/`Off`: создаёт или удаляет `/etc/hostap.off`, помечен
+`Note: Reboot Required if changed`. `uPNP` — `On`/`Off`: комментирует или
+раскомментирует строку `gospot-upnp.service` в `/etc/crontab`.
+
+Строка `Auto AP` появляется только при наличии
+`/etc/hostapd/hostapd.conf`.
+
+### 4.13 Wireless Configuration
+
+Ссылка на страницу Wi-Fi, затем SSID точки доступа Auto AP (ваше имя узла) и
+`PSK:` / `Confirm PSK:` со своей кнопкой **`Set PSK`**. PSK должен быть
+длиной от 8 до 63 печатных ASCII-символов, и оба поля должны совпадать.
+Значение записывается в `wpa_passphrase=` в
+`/etc/hostapd/hostapd.conf`. Ничего не перезапускается — Auto AP подхватит
+новый ключ при следующей загрузке.
+
+### 4.14 Remote Access Password
+
+`Password:` / `Confirm Password:` для пользователя `gospot`, со своей кнопкой
+**`Set Password`**. Предупреждение в строке говорит правду:
+
+> This changes the password for this admin page AND the "gospot" SSH account
+
+Правила: поля должны совпадать, не больше 128 символов, без `:` и без
+переводов строки; заводской пароль `raspberry` отклоняется. Apply записывает
+`/etc/gospot/wizard/admin-password` (режим `0600`), выполняет `chpasswd` для
+учётной записи `gospot` и планирует перезапуск `gospot-wizard.service` через
+две секунды, чтобы ответ успел дойти до браузера. Браузер спросит новый
+пароль при следующем запросе; радиослужбы не затрагиваются.
+
+### 4.15 Как работает Apply
+
+1. **Кнопка.** Во всех разделах, кроме трёх указанных выше, внизу таблицы
+   стоит `Apply Changes`. Это одна и та же кнопка: каждая отправляет **всю
+   основную форму**, поэтому нажатие в разделе DMR применяет и то, что вы
+   изменили в General, Firewall, POCSAG и остальных. Отдельны только
+   `Set PSK` и `Set Password` — они отправляют только свои два поля.
+2. **Запрос.** `POST /manage/api/configure` в JSON, с CSRF-токеном,
+   выданным странице, содержащий `revision` с момента загрузки и все
+   элементы этой формы.
+3. **Что реально записывается.** Сервер строит план дважды: один раз из
+   того, что вы отправили, и один раз из копии формы, где каждое поле
+   возвращено к значению, которое страница показывала. Всё, в чём планы
+   совпали, отбрасывается, как и всё, что уже совпадает с файлом на диске.
+   **Поэтому форма, которую вы не трогали, ничего не пишет и ничего не
+   перезапускает.** Обратная сторона: файл, которого ваша правка **всё же**
+   касается, дополнительно получает классические «каждый-раз» приведения для
+   уже имеющихся ключей, поэтому одна правка DMR законно может переписать
+   пару соседних ключей в том же файле.
+4. **Файлы.** Читаются и пишутся только радиоконфигурации, названные в
+   `gospot.conf`. Ключи правятся на месте: комментарии, порядок, владелец и
+   режим сохраняются, а **файл, которого нет, никогда не создаётся**. Перед
+   записью оригиналы сохраняются в
+   `/var/lib/gospot/configure-pending.json`; если какой-то шаг не удался,
+   все файлы возвращаются на место, службы перезапускаются снова, и вы
+   получаете `operation failed; previous settings restored`.
+5. **Службы.** Если план затрагивает хоть один файл — или любую системную
+   настройку, кроме пароля и PSK точки Auto AP, — радиослужбы
+   перезапускаются, сначала шлюзы, контроллеры последними:
+   `dmrgateway`, `ysfgateway`, `ysf2dmr`, `ysf2nxdn`, `ysf2p25`,
+   `dgidgateway`, `ysfparrot`, `p25gateway`, `p25parrot`, `nxdngateway`,
+   `nxdnparrot`, `nxdn2dmr`, `m17gateway`, `dmr2ysf`, `dmr2nxdn`,
+   `dapnetgateway`, `aprsgateway`, `mobilegps`, `ircddbgateway`,
+   `timeserver`, `gospot-remote`, `gospot-watchdog`, `mmdvmhost`,
+   `dstarrepeater`. Неустановленные юниты пропускаются. **Формы пароля и
+   PSK Auto AP не перезапускают ни одной радиослужбы.**
+6. **Страница перезагружается.** При успехе появляется
+   `Your configuration has been applied. Reloading...`, страница
+   прокручивается наверх и через две секунды перезагружает себя, после чего
+   показывает зелёное `Your configuration has been applied.` Перезагрузка
+   сделана намеренно: каждый раздел пересобирается из только что записанных
+   файлов, поэтому то, что вы видите потом, действительно лежит на диске.
+7. **Ошибки.** Значение, которое плата не приняла, возвращается понятным
+   английским сообщением в красной рамке, и **ничего не записывается**. Если
+   кто-то (или другая вкладка) изменил конфигурацию, пока ваша страница была
+   открыта, вы получите
+   `The configuration changed since this page was loaded; reload it` —
+   перезагрузите страницу и повторите правку.
+
+Учтите, что Apply «ни с чем» тоже показывает зелёный баннер «applied»,
+поэтому сам баннер не доказывает, что что-то изменилось. Как убедиться —
+см. «Проверка того, что настройка действительно записалась» в руководстве по
+устранению неисправностей.
+
+### 4.16 Factory Reset
+
+Последний пункт меню страницы Configuration. Он спрашивает:
+
+> WARNING: This will set all your settings back to factory defaults. WiFi
+> setup will be retained to maintain network access to this Pi.
+
+**Что сбрасывается:** все файлы радиоконфигурации
+(`/etc/mmdvmhost`, `/etc/dmrgateway`, `/etc/ysfgateway`, `/etc/p25gateway`,
+`/etc/nxdngateway`, `/etc/m17gateway`, `/etc/dapnetgateway`,
+`/etc/dgidgateway`, `/etc/aprsgateway`, `/etc/ircddbgateway`,
+`/etc/dstarrepeater`, `/etc/timeserver`, `/etc/starnetserver`,
+`/etc/ysf2dmr`, `/etc/ysf2nxdn`, `/etc/ysf2p25`, `/etc/dmr2ysf`,
+`/etc/dmr2nxdn`, `/etc/gospot-remote`, `/etc/mobilegps`) возвращаются к
+заводским значениям из `/usr/share/gospot-radio/config_clean.zip`. Затем
+**удаляются** оба маркера контроллера и файл оформления
+`/etc/gospot-css.ini`, после чего установленные радиослужбы
+перезапускаются.
+
+**Что сохраняется:** Wi-Fi в обоих бэкендах, файл страны Wi-Fi, Auto AP и
+`/etc/hostapd/hostapd.conf`, имя узла и `/etc/hosts`, `/etc/dhcpcd.conf`,
+часовой пояс, `/etc/crontab` и скрипт UPnP, три файла ключей API,
+`RSSI.dat`, сам `/etc/gospot/gospot.conf`, пароль админки, TLS-сертификат и
+ключ, а также пароль Linux-учётной записи `gospot`.
+
+Перезагрузки **не происходит**. Поскольку оба маркера контроллера удалены,
+дашборд после сброса показывает `No Mode Defined...` до тех пор, пока вы не
+выберете контроллер в **Control Software** и не нажмёте Apply — это
+ожидаемо, а не сбой.
+
+---
+
+## 5. Expert
+
+`/manage/#expert`. Начальная страница — классическое предупреждение: эти
+редакторы дают доступ к настройкам, которых нет на обычной странице
+Configuration, и **страница Configuration может перезаписать то, что вы
+здесь поменяли**. Меню состоит из трёх строк.
+
+### 5.1 Quick Edit
+
+Поэлементный редактор одного файла конфигурации: по таблице на каждую
+секцию INI, каждый ключ — текстовое поле, после каждой таблицы кнопка
+`Apply Changes` (для TimeServer — `Save Changes`). Сохранение отправляет все
+секции сразу, но **записываются только те поля, которые вы действительно
+изменили**, и перезапускается только служба этого файла.
+
+| Пункт меню | Файл | Перезапускает |
+|---|---|---|
+| `DStarRepeater` | `/etc/dstarrepeater` | `dstarrepeater.service` |
+| `ircDDBGateway` | `/etc/ircddbgateway` | `ircddbgateway.service` |
+| `TimeServer` | `/etc/timeserver` | `timeserver.service` |
+| `MMDVMHost` | `/etc/mmdvmhost` | `mmdvmhost.service` |
+| `DMR GW` | `/etc/dmrgateway` | `dmrgateway.service` |
+| `YSF GW` | `/etc/ysfgateway` | `ysfgateway.service` |
+| `P25 GW` | `/etc/p25gateway` | `p25gateway.service` |
+| `NXDN GW` | `/etc/nxdngateway` | `nxdngateway.service` |
+| `DAPNET GW` | `/etc/dapnetgateway` | `dapnetgateway.service` |
+
+Неустановленный файл отвечает `<name> is not installed`. Если файл
+изменился, пока страница была открыта, вы получите
+`The file changed since this page was loaded; reload it`.
+
+Quick Edit для M17 нет (как и в эталоне), а редактор `starnetserver`
+существует в API, но пункта меню у него нет.
+
+У «плоского» файла без секций INI (DStarRepeater, ircDDBGateway, TimeServer)
+единственная таблица подписана именем файла, а не именем секции. Очистка
+поля в плоском файле сохраняет один пробел; в `/etc/mmdvmhost` опустошённое
+поле становится `none`, кроме `[DMR Network] Options`, который становится
+пробелом — это классические правила записи, и они применяются **только** к
+полям, которые вы правили.
+
+### 5.2 Full Edit
+
+Весь файл в одном текстовом поле (80 × 45) и кнопка `Apply Changes` под ним.
+Используйте его, когда нужно видеть каждую строку, включая правила, которые
+Quick Edit не отображает.
+
+| Пункт меню | Файл | Перезапускает |
+|---|---|---|
+| `DMR GW` | `/etc/dmrgateway` | `mmdvmhost.service`, `dmrgateway.service` |
+| `GoSpot-Remote` | `/etc/gospot-remote` | `gospot-remote.service` |
+| `WiFi` | `/etc/wpa_supplicant/wpa_supplicant.conf` (режим `0600`) | ничего |
+| `System Cron` | `/etc/crontab` | ничего |
+| `RSSI Dat` | `/usr/local/etc/RSSI.dat` | ничего |
+
+Если файла ещё нет, страница пишет
+`This file does not exist yet; saving will create it.` После успешного
+сохранения страница перечитывает файл и предупреждает
+`The saved file differs from what was submitted.`, если по пути что-то
+изменилось.
+
+С поставляемым бэкендом Wi-Fi `networkmanager` правка
+`wpa_supplicant.conf` здесь ни на что не влияет: сети живут в профилях
+NetworkManager. Используйте страницу Wi-Fi.
+
+**System Cron проверяется перед сохранением.** Строка, похожая на способ
+превратить украденные учётные данные дашборда в шелл, отклоняется, а файл
+остаётся нетронутым; вы получите `Crontab not saved — blocked line(s):` с
+пояснением на каждую нарушающую строку. Отклоняются шаблоны
+`passwd`/`chpasswd`/`htpasswd`, `usermod -p`, обращения к `/etc/shadow`,
+`/etc/passwd` или `.htpasswd`, `nc`/`ncat`/`netcat`, `socat` с
+`EXEC:`/`SYSTEM:`, `/dev/tcp/` и `/dev/udp/`, загрузка, переданная в шелл по
+конвейеру, типовые обратные шеллы на Python и Perl, `base64`,
+`b64decode`/`b64encode`, `fromhex`, `xxd`, экранирования `\xNN` и
+`\uNNNN`, `eval` и `openssl -d`. Если такой шаблон действительно нужен,
+правьте `/etc/crontab` по SSH.
+
+### 5.3 API Keys
+
+`#expert-full-apikeys`. Три отдельные таблицы, у каждой своя кнопка
+`Apply Changes`:
+
+| Таблица | Файл | Формат |
+|---|---|---|
+| `BrandMeister API Key` | `/etc/bmapi.key` | `[key]` / `apikey=` |
+| `DAPNET API Credentials` | `/etc/dapnetapi.key` | `[DAPNETAPI]` / `USER=`, `PASS=`, `TRXAREA=` |
+| `TGIF Static Talkgroups API Key` | `/etc/tgifapi.key` | `[key]` / `apikey=` |
+
+Каждый файл перезаписывается целиком, владелец `gospot-wizard`, режим
+`0600`. Пустое поле сохраняется как слово `none`.
+
+**Ключи BrandMeister v2 — это длинные JWT-токены**, намного длиннее
+512-символьного предела остальных значений INI; поля ключей принимают до
+4096 символов, а поле ввода шириной 72 символа, поэтому значение будет
+прокручиваться. BrandMeister Link Manager показывает форму управления только
+если сохранённый ключ длиной не меньше 200 символов и состоит только из
+`A–Z a–z 0–9 . _ ~ -` — короткий ключ v1 читается как «ключа нет».
+
+Чтобы **читать** свои подписки BrandMeister, ключ не нужен вовсе; он нужен
+только для добавления и удаления.
+
+У этой страницы нет проверки устаревшей формы: если открыть её в двух
+вкладках, победит та, которую сохранили последней. Кроме того, каждый файл
+перезаписывается из показанных полей, поэтому ключ, лежащий выше первой
+строки `[секция]`, будет потерян при первом сохранении — держите все ключи
+под их секциями.
+
+### 5.4 CSS Tool
+
+`#expert-tool-css`. Правит `/etc/gospot-css.ini`, который читают и панель
+оператора, и kiosk. По таблице на секцию, `Apply Changes` после каждой:
+
+| Секция / ключ | По умолчанию | Что меняет |
+|---|---|---|
+| `[Background] Page` | `edf0f5` | Фон страницы. |
+| `[Background] Content` | `ffffff` | Панель содержимого. |
+| `[Background] Banners` | `dd4b39` | Шапку, подвал и заголовки таблиц — и акцентный цвет kiosk. |
+| `[Text] Banners` | `ffffff` | Текст баннеров. |
+| `[Text] BannersDrop` | `303030` | Тень заголовка. |
+| `[Tables] HeadDrop` | `8b0000` | Тень заголовков таблиц. |
+| `[Tables] BgEven` / `BgOdd` | `f7f7f7` / `d0d0d0` | Чередующиеся строки таблиц. |
+| `[Content] Text` | `000000` | Основной текст. |
+| `[BannerH1] Enabled` / `Text` | `0` / `Some Text` | Второй заголовок под основным. |
+| `[BannerExtText] Enabled` / `Text` | `0` / `Some long text entry` | Строку текста под заголовком. |
+| `[Lookup] Service` | `RadioID` | Список: `RadioID Callsign Lookup` или `QRZ Callsign Lookup`. Определяет, куда ведут ссылки с позывных в Last Heard и Local RF Activity и ссылка с имени вызывающего в плеере Hoseline. |
+
+Все поля — обычные текстовые; подборщиков цвета нет. Цвета задаются
+3- или 6-значным hex без `#`, и всё, что не является корректным hex,
+игнорируется при отрисовке, поэтому опечатка оставляет цвет по умолчанию, а
+не ломает вёрстку. Длина значения ограничена 256 символами.
+
+Две детали, которые стоит знать: файл создаётся только при первом нажатии
+`Apply Changes` (простое открытие страницы ничего не создаёт), а **пустой**
+текст баннера сохраняется как слово `none`, которое затем и появится в
+баннере, если выставить `Enabled=1`. Поставьте там пробел или реальный
+текст либо оставьте `Enabled=0`.
+
+Кнопка **`Factory Reset`** внизу этой страницы сбрасывает *только*
+оформление: введите в запросе `RESET`, и файл будет удалён, что вернёт
+классическую палитру Pi-Star. Ничего больше на узле не затрагивается.
+
+### 5.5 FW — прошивка модема
+
+`#expert-tool-fw`. Выберите свою плату в `Select Modem:` и нажмите
+`Upgrade Modem`; браузер сначала спросит
+`This will flash the modem firmware. Are you sure?`
+
+Список — это то, что сообщает установленный `gospot-modemupgrade`; штатный
+набор — 31 запись с понятными названиями вроде
+`MMDVM_HS_Hat (14.7456MHz TCXO) GPIO`, `ZUMSpot RPi boards/hotspots GPIO`,
+`DV-Mega Raspberry Pi Hat (Single or Dual Band) GPIO` и
+`Repeater - Repeater Builder STM32_DVM_PiHat V5 GPIO`. Выбор не той записи
+может оставить модем неработоспособным до прошивки правильной, поэтому
+сверьте частоту TCXO и слово GPIO/USB со своей платой.
+
+Прошивка идёт отдельным процессом, в транзиентном юните, поэтому закрытие
+браузера её не прерывает. Журнал **очищается в момент старта прошивки** и
+пишется в `/var/log/gospot/gospot_modemflash.log`; страница читает его раз в
+секунду под заголовком `Modem Flash/Upgrade Output`. Вторая попытка во время
+работы отклоняется с `A firmware upgrade is already running`.
+
+### 5.6 SSH Access
+
+`#expert-tool-ssh`. Встраивает веб-терминал Shell In A Box этого узла,
+используя порт из `SHELLINABOX_PORT` в `/etc/default/shellinabox`. Если
+shellinabox не установлен, страница пишет `SSH Feature not yet installed`.
+
+Поскольку админка работает по HTTPS, а shellinabox — по обычному HTTP,
+встроенный фрейм, скорее всего, будет заблокирован браузером как смешанное
+содержимое. Пользуйтесь ссылкой `Click here for fullscreen SSH client` под
+фреймом — она открывает терминал отдельной страницей.
+
+### 5.7 Jitter Test
+
+У теста джиттера **нет пункта меню** — в Pi-Star его тоже не было.
+Открывайте по адресу:
+
+| Адрес | Цель |
+|---|---|
+| `/manage/#expert-tool-jitter-brandmeister` | BrandMeister |
+| `/manage/#expert-tool-jitter-dmrplus` | DMR+ |
+| `/manage/#expert-tool-jitter-hblink` | HBLink |
+| `/manage/#expert-tool-jitter` | DMR+ (значение по умолчанию, когда группа не указана) |
+
+**Открытие страницы запускает измерение.** Плата очищает
+`/var/log/gospot/gospot_icmptest.log`, запускает `gospot-jittertest` против
+этой группы хостов и выводит журнал на страницу под заголовком
+`Test Running`. Прогон останавливается через `JITTER_TIMEOUT` секунд (по
+умолчанию 120). Если тест уже идёт, страница следит за ним, а не запускает
+второй.
+
+Кнопки остановки нет, и заголовок остаётся `Test Running` даже после
+окончания прогона — тест закончен, когда журнал перестал расти. Уход со
+страницы прекращает только отображение; измерение на плате доходит до
+конца. Не переключайтесь на другую цель во время работы: новая страница
+покажет журнал всё ещё идущего прежнего теста.
+
+### 5.8 Ограничение на размер в редакторах Expert
+
+Любое сохранение в Expert отправляется одним JSON-запросом, а админ-служба
+принимает не больше **8 КБ** тела запроса. Quick Edit отправляет все поля
+файла, Full Edit — весь текст, поэтому необычно большой файл (длинный
+`RSSI.dat`, сильно расширенный `/etc/dmrgateway`) может не сохраниться и
+вернуть `Некорректный запрос`. Такой файл правьте по SSH. Штатные файлы
+значительно меньше предела.
+
+---
+
+## 6. Менеджеры соединений
+
+Менеджеры соединений живут только на **админ**-дашборде (`/manage/`); на
+публичной странице их никогда нет. Они обновляются раз в 180 секунд, как в
+Pi-Star.
+
+### 6.1 BrandMeister
+
+**`Active BrandMeister Connections`** появляется, когда DMR включён и имя
+найденного мастера начинается с `BM`:
+
+| Колонка | Значение |
+|---|---|
+| `BM Master` | Мастер, на который вы вошли, найденный в `DMR_Hosts.txt`. |
+| `Repeater ID` | ID пира, который видит BrandMeister. |
+| `Static TGs` | Ваши статические подписки в виде `TG<n>(<слот>)` либо `None`. |
+| `Dynamic TGs` | Ваши динамические подписки либо `None`. |
+
+Список читается из **публичного** профиля устройства BrandMeister, поэтому
+появляется и без ключа API. Если API недоступен, в ячейке `Static TGs`
+вместо списка стоит причина, например `BrandMeister API: 404`.
+
+**`BrandMeister Manager`** появляется только при сохранённом пригодном
+ключе v2 (см. Expert → API Keys). В нём есть `Talkgroup` (до 7 цифр), `Slot`
+(`TS1`/`TS2`, по умолчанию TS2), `Add / Remove` (по умолчанию `Add`) и три
+кнопки:
+
+| Кнопка | Что делает |
+|---|---|
+| `Set Static` | Добавляет или удаляет статическую подписку на этом слоте. |
+| `Drop QSO` | Сбрасывает вызов, который сейчас маршрутизирован на этот слот. |
+| `Drop All Dynamic` | Очищает все динамические группы на этом слоте. |
+
+Результат — одна строка, `BrandMeister APIv2: OK` или
+`BrandMeister APIv2: No Response`, она видна три секунды. На **симплексном**
+хотспоте плата всегда использует слот 0, что бы ни было выбрано
+переключателями.
+
+### 6.2 TGIF
+
+Два разных менеджера, и вы всегда видите только один из них.
+
+**С токеном** (Expert → API Keys → `TGIF Static Talkgroups API Key`) и ID
+пира TGIF из 6–9 цифр вы получаете **`Active TGIF Connections`** —
+`TGIF Master` (всегда `tgif.network`), `Repeater ID`, `Static TGs`,
+`Dynamic TGs` — и форму **`TGIF Manager`** с `Talkgroup`, `Slot`,
+`Add / Remove` и двумя кнопками:
+
+* **`Set Static`** — добавляет или удаляет статическую группу.
+* **`Set Dynamic`** — задаёт динамическую группу либо отключает её
+  (`Remove` отправляет TG 4000).
+
+Подтверждения: `Static Talkgroup added.`, `Static Talkgroup removed.`,
+`Dynamic Talkgroup set.`, `Dynamic Talkgroup unlinked.` Отказы приходят
+понятным английским текстом, например:
+
+* `The Static TG API token is invalid or has been revoked.`
+* `This token was created for a different hotspot ID / ESSID.`
+* `The hotspot is not currently connected to TGIF.`
+* `TGIF Hotspot Security is required for Static Talkgroups.`
+* `This TGIF API token cannot manage Dynamic Talkgroups. Re-create the
+  token on tgif.network, then save the new one in Expert > API Keys.`
+* `TGIF rate limited the request. Wait before trying again.`
+
+Ячейка `Token too old` означает, что у токена нет права на динамические
+группы; `Unavailable` — что API не ответил.
+
+**Без токена** вы получаете старый **`TGIF Manager`**:
+`Talkgroup Number`, `Slot`, `Link / Unlink` (по умолчанию `UnLink`) и
+кнопка `Modify Static`. Он обращается к старой точке сессий
+(`http://tgif.network:5040/api/sessions/update/`) без учётных данных и
+отвечает `TGIF API: OK` либо `TGIF API: No Response`. На симплексном
+хотспоте выбранный слот игнорируется.
+
+### 6.3 YSF, P25, NXDN и M17
+
+По менеджеру на каждый включённый режим, с заголовком `YSF Link Manager`,
+`P25 Link Manager`, `NXDN Link Manager` или `M17 Link Manager`. У каждого
+список рефлекторов/групп, переключатели `Link`/`UnLink` и кнопка
+`Request Change`. У M17 есть второй список — модуль `A`–`K`.
+
+Списки берутся из справочников в `/usr/local/etc`: `YSFHosts.txt` и
+`FCSHosts.txt` (плюс фиксированные записи `Parrot` и
+`Link YSF2DMR/NXDN/P25`), `P25Hosts.txt` + `P25HostsLocal.txt`,
+`NXDNHosts.txt` + `NXDNHostsLocal.txt`, `M17Hosts.txt`. Если справочника
+нет, в списке останутся только встроенные записи.
+
+Команда отправляется прямо на UDP-порт дистанционного управления самого
+шлюза на `127.0.0.1`, поэтому шлюз должен быть запущен **и** иметь
+`[Remote Commands] Enable=1` с корректным `Port` в своей конфигурации —
+иначе менеджер этого режима просто не показывается. В ответ приходит либо
+собственный ответ шлюза, либо
+`Command sent: "<команда>" to port: <порт>`, если он не ответил, либо
+`Unable to send the command`.
+
+В списке отображается *стартовый* хост из конфигурации шлюза, а не текущее
+соединение. Текущее соединение — в левой колонке дашборда.
+
+### 6.4 D-Star
+
+**`D-Star Link Manager`** показывается с контроллером D-StarRepeater либо с
+MMDVMHost и включённой сетью D-Star. Поля: `Radio Module` (записи
+`repeaterBand1…4` из `/etc/ircddbgateway`), `Reflector` (списки хостов DCS,
+XLX, REF и XRF плюс вариант `Text Entry` для всего, чего нет в списке),
+буква модуля `A`–`Z`, `Link / Un-Link` и `Request Change`.
+
+Команда идёт через собственное дистанционное управление ircDDBGateway: плата
+запускает `/usr/local/bin/remotecontrold` с приватным временным файлом
+`.Remote Control`, содержащим `127.0.0.1`, порт и пароль из
+`/etc/ircddbgateway`. Поэтому **должны быть заданы `remotePassword` и
+`remoteEnabled=1`** — см. Configuration → D-Star Configuration →
+`Remote Password:`. Возможные ответы:
+
+* последняя строка вывода самого `remotecontrold` (пароли замаскированы);
+* `Cannot link to myself - Aborting link request!`;
+* `ircDDBGateway Remote Control is not enabled`;
+* `remotecontrold could not be started`.
+
+Когда работает `gospot-keeper`, на странице также показывается
+**`GoSpot-Keeper Logbook`** — последние пять строк
+`/var/gospot-keeper/gospot-keeper.log` под заголовком
+`GoSpot-Keeper Log Entries (UTC)` — и кнопка **`Download Logbook`**. Если
+keeper не запущен, блок скрыт.
+
+---
+
+## 7. Wi-Fi
+
+`/manage/#wifi`. Два представления с кнопками для перехода между ними.
+
+### 7.1 Состояние и статистика (`#wifi`)
+
+Обновляется само раз в 15 секунд. Кнопки: **`Refresh`**,
+**`Reset WiFi Adapter`**, **`Configure WiFi`**.
+
+* *Interface Information* — `Interface Name`, `Interface Status`
+  (`Interface is up` зелёным, `Interface is down` красным,
+  `Interface is not present` красным), `IP Address`, `Subnet Mask`,
+  `Mac Address`.
+* *Interface Statistics* — `Received Packets`, `Received Bytes`,
+  `Transferred Packets`, `Transferred Bytes`, в привычном виде
+  `567890 (554.5 KiB)`.
+* *Wireless Information* — `Connected To` (SSID), `AP Mac Address`,
+  `Bitrate`, `Signal Level`, `Transmit Power` (когда известно),
+  `Channel Info` (например `2.4GHz Ch6 (2.437 GHz)`), `WiFi Country`.
+
+Всё это читается из ядра, `ip` и `iw`, поэтому одинаково в обоих бэкендах.
+В подвале написано `Information provided by ip and iw`.
+
+**`Reset WiFi Adapter`** опускает интерфейс и поднимает его обратно (около
+трёх секунд) и выполняет повторное сканирование. На бэкенде
+`wpa_supplicant` он также перечитывает конфигурацию; на NetworkManager —
+отключает и подключает устройство.
+
+### 7.2 Сети и страна (`#wifi-conf`)
+
+`WiFi Regulatory Domain (Country Code) :` — список кодов ISO 3166-1
+alpha-2. Плата, у которой страна не задана, читается как `JP`, как и в
+Pi-Star.
+
+Для каждой сохранённой сети: SSID, поле PSK и кнопка `Delete`. Кнопки
+снизу: **`Scan for Networks (10 secs)`**, **`Add Network`** и
+**`Save (and connect)`**. Таблица результатов сканирования —
+`Connect | SSID | Channel | Signal | Security`, в каждой строке кнопка
+`Select`, которая создаёт новую сеть с этим SSID.
+
+Правила:
+
+* До 32 сетей.
+* SSID: 1–32 байта, без управляющих символов.
+* PSK: 8–63 печатных ASCII-символа либо ровно 64 шестнадцатеричные цифры.
+* **Плата никогда не возвращает сохранённый PSK в браузер.** У сохранённой
+  защищённой сети в поле стоит подсказка `(saved; leave blank to keep)`:
+  оставьте его пустым, чтобы сохранить ключ, или введите новый, чтобы
+  заменить.
+* Поскольку хранимый ключ выводится из SSID, **при смене SSID защищённой
+  сети PSK нужно ввести заново**:
+  `network <n>: enter the PSK again when changing the SSID (the stored key
+  is derived from it)`.
+* Парольные фразы превращаются в 256-битный ключ WPA на плате (PBKDF2
+  HMAC-SHA1, 4096 итераций, соль — SSID), и хранится или передаётся
+  NetworkManager только хеш — открытая фраза никогда не попадает в файл,
+  журнал или сообщение об ошибке.
+
+Если кто-то изменил настройки Wi-Fi, пока ваша страница была открыта, вы
+получите `The Wi-Fi configuration changed since this page was loaded; reload
+it`, и ничего не запишется. Ошибки проверки появляются под заголовком
+`WiFi configuration NOT saved.`, с зелёной и красной подсветкой полей; и
+здесь тоже ничего не записывается.
+
+### 7.3 Два бэкенда
+
+`WIFI_BACKEND` в `gospot.conf` определяет, какой из них используется. Оба
+управляются с одной и той же страницы.
+
+**`networkmanager`** (в поставке по умолчанию и то, что используют
+Raspberry Pi OS Bookworm и Trixie). Сети — это профили соединений `nmcli`;
+профили точки доступа и ad-hoc скрыты, потому что они не клиентские.
+Сохранение — последовательность шагов `nmcli connection modify` / `add` /
+`delete`, затем `nmcli device connect`. Если шаг не удался, вы получите
+`NetworkManager refused a change (<n> of <m> applied); reload the page`.
+Страна живёт в `/etc/modprobe.d/gospot-wifi-country.conf` как
+`options cfg80211 ieee80211_regdom=XX` и применяется сразу через
+`iw reg set`; если это не удалось, появляется примечание
+`Country saved; it applies after a reboot`.
+
+**`wpa_supplicant`** (классический Pi-Star). Сети — это блоки
+`network={…}` файла `/etc/wpa_supplicant/wpa_supplicant.conf`, а страна —
+строка `country=` в том же файле. Перезаписываются только те блоки, которые
+вы изменили или удалили; каждый остальной байт файла сохраняется. Файл
+всегда остаётся `root:root` с режимом `0600` — режим исправляется, даже
+если содержимое не изменилось. После сохранения плата выполняет
+`wpa_cli reconfigure`, кроме случая, когда сейчас поднята точка Auto AP: её
+плата не трогает, и вы можете увидеть
+`Saved, but wpa_supplicant did not reload the configuration`.
+
+---
+
+## 8. Калибровка
+
+`/manage/#calibration`. Это живое управление радио: **запуск калибровки
+останавливает MMDVMHost**, поэтому узел на всё время сеанса уходит из
+эфира.
+
+Нажатие **`Start`**:
+
+1. берёт исключительную блокировку, поэтому одновременно может идти только
+   один сеанс;
+2. останавливает, по порядку, те из `gospot-watchdog.timer`,
+   `gospot-watchdog.service` и `mmdvmhost.timer`, которые активны, а затем
+   `mmdvmhost.service` — попутно печатая `Stopping GoSpot Services...`;
+3. запускает MMDVMCal один раз на три секунды и убивает его, чтобы
+   «разбудить» модем, после чего запускает по-настоящему на порту и
+   скорости из `/etc/mmdvmhost [Modem]`.
+
+Далее страница предлагает:
+
+* **кнопки режимов** с индикаторами — `D-Star`, `DMR`, `YSF`, `P25`,
+  `NXDN` — каждая запускает тест BER MMDVMCal для этого режима;
+* **`Base Freq.`** (настроенная частота приёма), текущую **`Frequency`**,
+  **`Offset`** с `-` и `+` и **`Step`** в `25`, `50` или `100` герц;
+* **`Save Offset`**, которая *не* является командой MMDVMCal: она записывает
+  `[Modem] RXOffset` в `/etc/mmdvmhost` (а также `TXOffset`, но только если
+  такой ключ в файле уже есть);
+* таблицу **показателей BER** с колонками `Current` и `Total` для
+  `Frames`, `Bits`, `Errors`, `BER` и `Seconds`, с выбираемым интервалом
+  обновления 1, 2, 3, 5, 10 или 30 секунд;
+* график **`Bit Error Rate (BER)`** за последние 180 секунд.
+
+**`Stop`** отправляет клавишу выхода MMDVMCal и закрывает сеанс; плата
+печатает `Starting GoSpot Services...`, запускает всё, что держала, и
+перезапускает MMDVMHost.
+
+Помнить об остановке не обязательно. Если страница перестала опрашивать —
+вы закрыли вкладку, браузер упал, ноутбук заснул — сеанс останавливается, а
+MMDVMHost восстанавливается через 30 секунд
+(`CALIBRATION_IDLE_TIMEOUT`). Есть и жёсткий предел — один час на сеанс
+(`CALIBRATION_MAX_RUNTIME`), и восстановление выполняется после каждого
+сеанса на случай, если сам помощник умер первым. Надпись `Finnished...` —
+это собственное написание MMDVMCal, и она означает, что сеанс закончился.
+
+Адрес с `-debug` (`/manage/#calibration-debug`) дополнительно показывает
+необработанный вывод MMDVMCal.
+
+---
+
+## 9. Live Logs
+
+`/manage/#logs`. Показывает **сегодняшний журнал контроллера**, по мере
+дописывания:
+
+* `/var/log/gospot/MMDVM-<ГГГГ-ММ-ДД>.log` с контроллером MMDVMHost;
+* `/var/log/gospot/dstarrepeaterd-<дата>.log` (или
+  `DStarRepeater-<дата>.log`) с D-StarRepeater.
+
+Дата — **UTC**, так Pi-Star всегда называл эти файлы: сразу после местной
+полуночи «сегодняшний» файл ещё может называться вчерашней датой.
+
+Панель начинает с текущего конца файла и показывает только то, что
+дописано после открытия страницы, опрашивая раз в секунду. Автопрокрутка
+работает только пока вы уже внизу, поэтому можно отлистать вверх и читать,
+не будучи возвращённым обратно. Фильтра и паузы нет.
+
+Ссылка `Download the log: here` отдаёт **весь** файл за сутки как
+`GoSpot_<имя-узла>_MMDVM-<дата>.log`.
+
+---
+
+## 10. Power
+
+`/manage/#power`. Две кнопки, `Reboot` и `Shutdown`, каждая за браузерным
+`Are you sure?`. Команда планируется с задержкой в три секунды, чтобы
+страница успела ответить.
+
+* После `Reboot`:
+  `Reboot command has been sent to your Pi, please wait up to 90 secs for it
+  to reboot.` Страница отсчитывает 90 секунд и затем переходит на панель
+  оператора.
+* После `Shutdown`:
+  `Shutdown command has been sent to your Pi, please wait 30 secs for it to
+  fully shutdown before removing the power.` Дождитесь, пока погаснет
+  зелёный индикатор активности, и только потом снимайте питание.
+
+---
+
+## 11. Update
+
+`/manage/#update`. Одна кнопка, `Start Update`, без второго подтверждения —
+достаточно одного щелчка, поэтому не нажимайте её, пока кто-то работает
+через хотспот.
+
+Выполняется, в этом порядке, с записью всего в
+`/var/log/gospot/gospot_update.log`:
+
+1. `HostFilesUpdate.sh` — обновляет списки хостов и базы ID в
+   `/usr/local/etc`;
+2. `apt-get update`;
+3. `apt-get -y -o Dpkg::Options::=--force-confold upgrade` — так что ваши
+   правки файлов конфигурации сохраняются.
+
+Никакой дашборд из git не выкачивается, и перезагрузки не происходит.
+Неудачная загрузка справочников записывается в журнал, но не прерывает
+обновление пакетов.
+
+Работа идёт в транзиентном юните systemd, поэтому закрытие браузера её не
+прерывает. Страница читает журнал раз в секунду, а заголовок меняется с
+`Update Running` на `Update Finished`. Запуск второго обновления во время
+работы первого отклоняется. Рассчитывайте на несколько минут; на медленной
+карте и при большом наборе пакетов — существенно больше.
+
+---
+
+## 12. Резервная копия и восстановление
+
+`/manage/#backup`. Две половины: `Download Configuration` и
+`Restore Configuration`.
+
+**Download** отдаёт `GoSpot_Config_<имя-узла>_<ГГГГ-Мес-ДД>.zip`, в
+котором:
+
+`dhcpcd.conf` (только если в нём есть нераскомментированная строка
+`static ip_address`), `wpa_supplicant.conf`, `ircddbgateway`, `mmdvmhost`,
+`dstarrepeater`, `dapnetgateway`, `p25gateway`, `m17gateway`,
+`ysfgateway`, `ysf2dmr`, `dgidgateway`, `nxdngateway`, `dmrgateway`,
+`starnetserver`, `timeserver`, `gospot-remote`, `dstar-radio.mmdvmhost`,
+`dstar-radio.dstarrepeater`, `hosts`, `hostname`, `bmapi.key`,
+`dapnetapi.key`, `tgifapi.key`, `gospot-css.ini`, `RSSI.dat`.
+
+Как и написано на странице: системные пароли и пароль дашборда в архив
+**не** попадают, а настройки беспроводной сети **попадают**. У этого две
+стороны: архив содержит ваш ключ Wi-Fi и ключи API BrandMeister, DAPNET и
+TGIF в открытом виде. Относитесь к нему как к секрету.
+
+**Restore** спрашивает `This will overwrite the current configuration with
+the contents of <имя>. Continue?`, затем загружает архив (не больше 256 КБ,
+4 МБ в распакованном виде). Плата принимает только участников из списка
+выше и игнорирует всё остальное; архив, в котором нет ничего узнаваемого,
+отвечает `ZIP contained no recognised GoSpot or Pi-Star config files.`
+
+**Классические архивы Pi-Star тоже восстанавливаются.** В
+`Pi-Star_Config_*.zip` имена совпадают, кроме двух, которые
+переназначаются при загрузке: `pistar-remote` → `/etc/gospot-remote` и
+`pistar-css.ini` → `/etc/gospot-css.ini`. Файл `config.php` из классического
+архива читается только ради часового пояса — если такая зона есть на этой
+плате, она применяется, и в выводе появляется
+`Timezone set to <зона>.`
+
+Если в архиве есть участник `dstar-radio.*`, **оба** маркера контроллера
+сначала удаляются и записывается тот, что в архиве, — то есть контроллер
+следует за архивом. После этого плата перезапускает `dstarrepeater`,
+`ircddbgateway`, `timeserver`, `gospot-watchdog`, `gospot-remote`,
+`ysfgateway`, `ysf2dmr`, `p25gateway`, `nxdngateway`, `m17gateway`,
+`dapnetgateway`, `mobilegps`, `dmrgateway` и `mmdvmhost` и печатает:
+
+```
+Your .zip file was uploaded and unpacked (N files).
+Writing new Config
+Installed N file(s).
+Starting Services.
+Configuration restored.
+```
+
+Если что-то не удалось на полпути, плата возвращает все файлы на место,
+перезапускает службы снова и сообщает
+`Restore failed; previous configuration restored.`
+
+---
+
+## 13. Экран на стену /kiosk
+
+`http://<host>:8789/kiosk` — полноэкранный тёмный экран входящих вызовов
+только для чтения, предназначенный для монитора или телевизора рядом с
+хотспотом. Его отдаёт **только** операторский порт (у админ-службы его нет),
+и он действительно только для чтения: нажимать на нём нечего.
+
+### 13.1 Что показывает
+
+**Верхняя полоса.** Позывной вашей станции слева с «чипом» частот
+(`TX … · RX …` либо одна частота на симплексном узле); справа — «чип»
+соединения (`● Live`, `● Connecting` или `● Connection lost`) и настенные
+часы.
+
+**Карточка в середине**, одна из четырёх:
+
+* **В эфире** — метка `ON AIR · RF` или `ON AIR · Network` (с
+  `· +N more`, когда вызовов несколько), позывной очень крупно (с суффиксом
+  D-Star как `/B`), имя оператора под ним и сетка фактов: `Target` с
+  разговорной группой и её названием строкой ниже, `Mode` (с отдельным
+  `TS1`/`TS2` для DMR) и `Duration`, растущая как `м:сс` или `ч:мм:сс`.
+  Карточка **зелёная для RF-вызова** и **красная для сетевого** — те же два
+  цвета, что использует классическая ячейка TRX. Счётчик идёт по часам
+  платы, поэтому неверные часы на телевизоре его не искажают.
+* **Ожидание** — `Listening` зелёным (или `Modem offline` серым), затем
+  одно из `Last call just now` / `Last call 42 s ago` /
+  `Last call 7 min ago` / `Last call 2 h 5 min ago`, либо
+  `No calls in the last 24 hours`, либо `Call history unavailable`. Ниже —
+  последний вызов в три строки: `Last caller` (позывной и имя), `Target`
+  (группа и её название) и либо `RF`, либо `Network` с длительностью,
+  «чипом» качества и уровнем сигнала. **Именно здесь видны BER и сигнал для
+  RF-вызова** — они становятся известны только после окончания передачи: в
+  RF-строке «чип» — это BER, а курсивом рядом показание S-метра
+  (`S9+10dB (-83)`); в сетевой строке «чип» — `потери · BER`, а сигнала
+  нет. Цвет «чипа» — зелёный, янтарный или красный по худшему из двух
+  измерений.
+* **Связь потеряна** — янтарным: `Connection lost`, затем
+  `No reply from the hotspot for <время>. Retrying every second; the list
+  below is the last one received.`
+* **`Connecting…`** — до первого ответа.
+
+**Список ниже**: последние **10** вызовов, сетевые и RF, без текущего
+вызова, чтобы он не дублировался. Колонки: время, позывной, имя, название
+группы, группа, режим (с маленькой зелёной меткой `RF` или тусклой `Net`),
+длительность и «чип» качества. Текст режима окрашен в классические цвета
+режимов. При полном отсутствии истории написано `No calls heard yet`; в
+состоянии потери связи весь список тускнеет.
+
+### 13.2 Откуда берутся имена
+
+Из двух наборов данных в `/usr/local/etc`, которые поддерживает в
+актуальном состоянии таймер справочников (§14.2):
+
+* **`DMRIds.dat`** — имена операторов. Читается точно так же, как его читает
+  собственная база пользователей MMDVMHost, включая необязательную строку
+  заголовка с названиями колонок (`RADIO_ID`, `CALLSIGN`, `FIRST_NAME`,
+  `LAST_NAME`, …). Имя в строке — это имя плюс фамилия, если в файле есть
+  такая колонка. Поиск идёт сначала по DMR ID, затем по позывному. Файл
+  большой, поэтому разбирается **в фоне**: первые несколько секунд после
+  перезапуска или после замены файла имена будут пустыми, а потом появятся.
+* **`TGList_BM.txt`**, **`TGList_P25.txt`**, **`TGList_NXDN.txt`** —
+  названия разговорных групп, в формате `Dest ID;Option;Name;Description`.
+  Для DMR приватный вызов человеку подхватывается из базы операторов,
+  поэтому приватный вызов показывает имя, а не просто номер.
+
+Эти имена передаются в JSON дашборда как поля `name` и `targetName` и
+используются только kiosk; классические таблицы их игнорируют.
+
+### 13.3 Как запустить на телевизоре
+
+Направьте браузер телевизора на `http://<host>:8789/kiosk` и включите в
+браузере полноэкранный или kiosk-режим. Больше странице ничего не нужно:
+
+* она заполняет окно и никогда не прокручивается, в 1920×1080, 1280×720 и
+  портретном 1080×1920;
+* она сама скрывает курсор мыши, поэтому отдельная утилита для этого не
+  нужна;
+* она использует только системные шрифты и ничего не загружает из
+  интернета;
+* в ней нет подсказок по наведению, поэтому всё читается без мыши;
+* она опрашивает раз в секунду и **полностью прекращает опрос, пока вкладка
+  скрыта**, корректно возобновляя работу — переключение вкладок никогда не
+  даёт ложного `Connection lost`;
+* если дашборд обновили под ней, страница замечает новую версию и
+  перезагружает себя.
+
+Её акцентные цвета (`--accent`, цвет текста и тени) — это значения
+`[Background] Banners`, `[Text] Banners` и `[Text] BannersDrop` из
+**Expert → CSS Tool**; остальная палитра — фиксированная тёмная.
+
+---
+
+## 14. Радиослужбы
+
+### 14.1 Они поставляются выключенными
+
+Пакет `gospot-radio` устанавливает все радиоюниты, но **не включает ни
+одного** — включается только таймер справочников. Это сделано намеренно:
+свежая плата не должна начинать передавать на конфигурации по умолчанию.
+Пакет дашборда, напротив, включает и запускает свои три юнита
+(`gospot-panel`, `gospot-wizard`, `gospot-stage`), поэтому веб-интерфейс
+доступен сразу.
+
+В самом дашборде **нет кнопок запуска, остановки и включения**. Единственные
+переходы состояния служб, которые он может вызвать, — это перезапуски как
+побочный эффект сохранения, плюс страница Power и удержание на время
+калибровки. Включение службы делается по SSH:
+
+```sh
+sudo systemctl enable --now mmdvmhost.service
+sudo systemctl enable --now dmrgateway.service        # DMR через DMRGateway
+sudo systemctl enable --now ysfgateway.service        # YSF
+sudo systemctl enable --now p25gateway.service        # P25
+sudo systemctl enable --now nxdngateway.service       # NXDN
+sudo systemctl enable --now m17gateway.service        # M17
+sudo systemctl enable --now dapnetgateway.service     # POCSAG / DAPNET
+sudo systemctl enable --now ircddbgateway.service     # D-Star
+sudo systemctl enable --now timeserver.service        # объявления времени D-Star
+sudo systemctl enable --now gospot-watchdog.service   # следит, чтобы всё работало
+```
+
+Полный набор, который устанавливает пакет: `mmdvmhost`, `dmrgateway`,
+`ysfgateway`, `ysfparrot`, `p25gateway`, `p25parrot`, `nxdngateway`,
+`nxdnparrot`, `nxdn2dmr`, `dapnetgateway`, `m17gateway`, `dgidgateway`,
+`aprsgateway`, `ysf2dmr`, `ysf2nxdn`, `ysf2p25`, `dmr2ysf`, `dmr2nxdn`,
+`mobilegps`, `ircddbgateway`, `timeserver`, `timercontrol`,
+`dstarrepeater`, а также `gospot-watchdog` и `gospot-remote` — все
+`.service`.
+
+Сначала настройте режим в Configuration, и только потом включайте службу.
+Некоторые обработчики служб отказываются запускаться, пока в конфигурации
+остаётся значение по умолчанию — см. руководство по устранению
+неисправностей.
+
+### 14.2 Таймер справочников
+
+`gospot-hostfiles.timer` — единственный юнит, который пакет радиочасти
+включает при установке. Он запускает `gospot-hostfiles.service`, то есть
+однократный `/usr/local/sbin/HostFilesUpdate.sh`:
+
+```ini
+OnBootSec=10min
+OnCalendar=daily
+RandomizedDelaySec=2h
+Persistent=true
+```
+
+То есть: через десять минут после каждой загрузки, затем раз в сутки со
+случайной задержкой до двух часов (чтобы размазать нагрузку на серверы), с
+догоном прогона, пропущенного пока плата была выключена.
+
+Он скачивает файлы в `/usr/local/etc`, сохраняя по одной предыдущей копии
+каждого как `<файл>.1`:
+
+* списки серверов — `DMR_Hosts.txt`, `YSFHosts.txt`, `FCSHosts.txt`,
+  `P25Hosts.txt`, `NXDNHosts.txt`, `M17Hosts.txt`, `XLXHosts.txt`,
+  `DCS_Hosts.txt`, `DExtra_Hosts.txt`, `DPlus_Hosts.txt`, `APRSHosts.txt`;
+* базы позывных — `DMRIds.dat`, `NXDN.csv`;
+* списки групп — `TGList_BM.txt`, `TGList_P25.txt`, `TGList_NXDN.txt`,
+  `TGList_YSF.txt`;
+* данные Nextion — `nextionGroups.txt`, `nextionUsers.csv`.
+
+Это те самые файлы, которые стоят за каждым списком хостов на страницах
+Configuration и менеджеров соединений, а также за именами операторов и
+групп на kiosk. Если на момент срабатывания таймера у платы нет
+IP-адреса, скрипт просто выходит, ничего не трогая.
+
+Страница **Update** запускает тот же самый скрипт, поэтому ждать таймер не
+обязательно.
+
+### 14.3 Watchdog
+
+`gospot-watchdog.service` — порт watchdog из Pi-Star на Python 3. Через
+девяносто секунд после старта и затем каждые пять минут он:
+
+* перезапускает любой настроенный радиопроцесс, который не работает,
+  останавливая и запуская его юнит;
+* перезапускает DStarRepeater после отказа DVAP (`Bad DVAP header`,
+  `Cannot open the D-Star modem`) или переполнения буфера
+  (`No space to write`) в последних пяти минутах его журнала;
+* перезапускает `gospot-remote`, когда он включён, но не работает;
+* **чистит том журналов, когда `/var/log` заполнен больше чем на 90 %**:
+  удаляет ротированные `*.1` и `*.1.gz`, файлы `*.log` в
+  `/var/log/gospot` и файлы `*.gz` где угодно под `/var/log` старше суток,
+  обрезает сегодняшний журнал контроллера до последних 500 строк и
+  перезапускает контроллер.
+
+### 14.4 Дистанционное управление по эфиру
+
+`gospot-remote.service`, когда в `/etc/gospot-remote` стоит
+`[enable] enabled=true`, следит в радиожурналах за командами от позывного
+из секции `[keeper]` и выполняет их: `svckill` (остановить контроллер и
+watchdog), `svcrestart`, `reboot`, `shutdown` и `hostfiles` (запустить
+обновление справочников). По D-Star он также отвечает на `getip`,
+`wifissid`, `wifirssi` и `8Ball` медленным текстом. Команды адресуются как
+разговорная группа или ID DMR, группа P25, поле `UR` в D-Star или комната
+YSF — настраивается в этом файле по режимам. Правьте его в
+**Expert → Full Edit → GoSpot-Remote**.
+
+---
