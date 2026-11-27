@@ -83,7 +83,6 @@ var (
 	modemUnit, masterUnit                            string
 	markerMMDVMHost, markerDStarRepeater             string
 	hostnameFile                                     string
-	bmStateDir                                       string
 	gospotLogDir, radioLogSource, gospotReleaseFile  string
 	gospotHostsDir                                   string
 	gospotBinDir, gospotSbinDir                      string
@@ -134,7 +133,8 @@ func applySettings(s settings) error {
 	}
 	modem, master := unit("UNIT_MMDVMHOST"), unit("UNIT_DMRGATEWAY")
 	mm, ds, host := path("MARKER_MMDVMHOST"), path("MARKER_DSTARREPEATER"), path("HOSTNAME_FILE")
-	lib, ui, bm := path("DASHBOARD_LIB_DIR"), path("DASHBOARD_UI_DIR"), path("DASHBOARD_BM_STATE_DIR")
+	lib, ui := path("DASHBOARD_LIB_DIR"), path("DASHBOARD_UI_DIR")
+	path("DASHBOARD_BM_STATE_DIR") // the wizard unit's StateDirectory (scripts/build-deb)
 	logDir, release, hosts := path("GOSPOT_LOG_DIR"), path("GOSPOT_RELEASE_FILE"), path("GOSPOT_HOSTS_DIR")
 	cssFile := path("GOSPOT_CSS_FILE")
 	keeperLog := path("GOSPOT_KEEPER_LOG")
@@ -155,6 +155,7 @@ func applySettings(s settings) error {
 		return v
 	}
 	tgifAPI, tgifSession := baseURL("TGIF_API_URL", "https"), baseURL("TGIF_SESSION_URL", "http", "https")
+	bmAPI := baseURL("BM_API_URL", "https")
 	hosePage, hoseSpotter := baseURL("HOSELINE_PAGE_URL", "https"), baseURL("HOSELINE_SPOTTER_URL", "wss")
 	hoseMax, err := strconv.Atoi(s["HOSELINE_MAX_LISTENERS"])
 	if err != nil || hoseMax < 1 || hoseMax > 32 {
@@ -230,11 +231,10 @@ func applySettings(s settings) error {
 	setConfigHelper(lib, s)
 	setToolPaths(lib, s)
 	setCalibrationPaths(lib, calIdle, jitter, jitterLimit)
-	bmStateDir = bm
 	gospotLogDir, radioLogSource, gospotReleaseFile, gospotHostsDir = logDir, source, release, hosts
 	gospotBinDir, gospotSbinDir = binDir, sbinDir
 	logSources = sources
-	bmKeyFile = bmKey
+	bmKeyFile, bmAPIURL = bmKey, bmAPI
 	tgifKeyFile, tgifAPIURL, tgifSessionURL = tgifKey, tgifAPI, tgifSession
 	hoselinePageURL, hoselineSpotterURL, hoselineMaxListeners, hoselineTalkgroups = hosePage, hoseSpotter, hoseMax, hoseGroups
 	gospotCSSFile = cssFile

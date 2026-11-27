@@ -163,15 +163,7 @@ func (h *hoseline) hotspotBMGroups(ctx context.Context) []int {
 // every talkgroup in the Hoseline range with its name, in numeric order.
 // Empty when the file is missing.
 func hoselineCatalog() [][2]any {
-	names, _ := cachedHostFile("tglist", filepath.Join(gospotHostsDir, tgListByMode["DMR"]), parseTGList)
-	out := make([][2]any, 0, len(names))
-	for id, name := range names {
-		if int(id) >= hoselineMinTG && int(id) <= hoselineMaxTG {
-			out = append(out, [2]any{int(id), name})
-		}
-	}
-	slices.SortFunc(out, func(a, b [2]any) int { return a[0].(int) - b[0].(int) })
-	return out
+	return bmTalkgroups(hoselineMinTG, hoselineMaxTG)
 }
 
 // allowed: a favourite (offered) or any talkgroup of the BrandMeister list.

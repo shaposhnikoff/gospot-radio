@@ -395,6 +395,22 @@ class KeysTest(unittest.TestCase):
         with self.assertRaises(helper.Error):
             helper.keys_write({"target": "shadow", "values": {"X": {"a": "1"}}})
 
+    def test_brandmeister_page_key_write_keeps_the_other_keys(self):
+        # The BrandMeister page posts keys-read's bm sections with only
+        # [key] apikey replaced: the other key files and the bm file's other
+        # values stay as they were.
+        helper.KEYS["bm"][0].write_text("[key]\napikey=None\n\n[extra]\nkeep=1\n")
+        helper.keys_write({"target": "dapnet", "values": {"DAPNETAPI": {"USER": "m0abc", "PASS": "p", "TRXAREA": "uk"}}})
+        helper.keys_write({"target": "tgif", "values": {"key": {"apikey": "TGIFSTG1.token"}}})
+        others = {k: helper.KEYS[k][0].read_bytes() for k in ("dapnet", "tgif")}
+        bm = next(t for t in helper.keys_read()["targets"] if t["id"] == "bm")
+        self.assertEqual(bm["sections"], [["key", [["apikey", "None"]]], ["extra", [["keep", "1"]]]])
+        values = {section: dict(keys) for section, keys in bm["sections"]}
+        values["key"]["apikey"] = "eyJ" + "k" * 300
+        helper.keys_write({"target": "bm", "values": values})
+        self.assertEqual(helper.KEYS["bm"][0].read_text(), "[key]\napikey=eyJ" + "k" * 300 + "\n\n[extra]\nkeep=1\n\n")
+        self.assertEqual({k: helper.KEYS[k][0].read_bytes() for k in ("dapnet", "tgif")}, others)
+
 
 class FullEditTest(unittest.TestCase):
     def setUp(self):
