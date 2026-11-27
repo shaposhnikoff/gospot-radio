@@ -169,6 +169,17 @@ GoSpot's own code has no licence file yet.
 
 ## Planned
 
-On the backlog, not shipped: arm64 packages and image, a `gospot` command-line
-interface, and GoSpot's own host-file mirror (today the daily
-`gospot-hostfiles.timer` fetches the lists and ID databases from `pistar.uk`).
+On the backlog, not shipped (see [docs/BACKLOG.md](docs/BACKLOG.md)): arm64
+packages and image, a `gospot` command-line interface, a signed apt repository,
+a service selector on Live Logs, openSPOT-style profiles, and monitoring of
+the network status of the enabled modes.
+
+## GoSpot repositories
+
+- gospot-radio (this one) — the dashboard, the radio packages, the OS image
+  and the documentation.
+- [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) — host
+  files and ID databases from primary sources, published on GitHub Pages, and
+  the `HostFilesUpdate.sh` client that `gospot-radio` ships.
+- [gospot-repo](https://github.com/shaposhnikoff/gospot-repo) — the signed apt
+  repository for `gospot` and `gospot-radio` (being set up).

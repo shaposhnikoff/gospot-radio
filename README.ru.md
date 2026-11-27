@@ -173,7 +173,16 @@ DStarRepeater, MMDVMCal и межрежимные мосты. Они остаю�
 
 ## Что запланировано
 
-В бэклоге, не в поставке: пакеты и образ arm64, интерфейс командной строки
-`gospot` и собственное зеркало справочников (сейчас таймер
-`gospot-hostfiles.timer` раз в сутки качает списки и базы позывных с
-`pistar.uk`).
+В бэклоге, не в поставке (см. [docs/BACKLOG.md](docs/BACKLOG.md)): пакеты и
+образ arm64, интерфейс командной строки `gospot`, подписанный apt-репозиторий,
+выбор службы на странице Live Logs, профили как в openSPOT и мониторинг
+сетевого статуса включённых режимов.
+
+## Репозитории GoSpot
+
+- gospot-radio (этот) — дашборд, радиопакеты, образ ОС и документация.
+- [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) —
+  справочники и базы ID из первоисточников на GitHub Pages и клиент
+  `HostFilesUpdate.sh`, который ставит `gospot-radio`.
+- [gospot-repo](https://github.com/shaposhnikoff/gospot-repo) — подписанный
+  apt-репозиторий для `gospot` и `gospot-radio` (настраивается).
