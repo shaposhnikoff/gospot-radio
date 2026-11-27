@@ -850,17 +850,31 @@ wxWidgets 3.0, которого нет ни в Bookworm, ни в Trixie, поэ�
 `build-deb` отказывается упаковывать демон D-Star, в котором остался путь
 Pi-Star или чей `dstarrepeaterd` не пишет в `$GOSPOT_LOG_DIR`.
 
-**Обработчики служб и юниты.** Pi-Star управляет демонами через
-скрипты-обработчики с именами `<имя>.service` в `$GOSPOT_SBIN_DIR`,
-принимающие `start|stop|restart`; GoSpot это сохраняет и оборачивает каждый в
-сгенерированный systemd-юнит с тем же базовым именем в `$SYSTEMD_UNIT_DIR`
-(`/lib/systemd/system`), у которого `ExecStart`, `ExecStop` и `ExecReload`
-вызывают обработчик. Генерируются 23 таких юнита (`mmdvmhost`, `dmrgateway`,
-`ysfgateway`, parrot-ы, шлюзы, мосты, `mobilegps`, `ircddbgateway`,
-`timeserver`, `timercontrol`, `dstarrepeater`), плюс юниты для двух
-Python-демонов, плюс `gospot-hostfiles.service`/`.timer` (ежедневный
-`HostFilesUpdate.sh`, через 10 минут после загрузки, со случайной задержкой до
-2 часов и `Persistent=true`). **При установке включается только таймер
+**Радиоюниты (SVC-01).** systemd сам запускает каждый радиодемон.
+`radio/build-deb` генерирует по юниту на службу в `$SYSTEMD_UNIT_DIR`
+(`/lib/systemd/system`) из таблицы (служба, демон, тип, nice, аргументы):
+`ExecStart=` запускает демон из `$GOSPOT_BIN_DIR` напрямую; MMDVMHost, шлюзы
+и мосты, которые уходят в фон по своему INI (`Daemon=1`), — это
+`Type=forking`, а parrot-ы, DAPNETGateway, MobileGPS, `ircddbgatewayd`,
+`timeserverd`, `timercontrold`, `dstarrepeaterd` и два Python-демона работают
+на переднем плане (`Type=simple`). У каждого юнита `Restart=on-failure`,
+`RestartSec=5` и классический `Nice=`. Условия запуска каждого классического
+обработчика (маркер контроллера, включённый режим или мост, адрес 127.0.0.1,
+конфигурация не заглушка, `Daemon=1`) — это
+`ExecCondition=$RADIO_SHARE_DIR/gospot-radio-condition <служба>`: «нет»
+оставляет юнит неактивным без ошибки и пишет причину в его журнал.
+У `mmdvmhost.service` (и у `dstarrepeater.service` для служб D-Star) есть
+`Wants=` на шлюзы, поэтому запуск контроллера запускает шлюзы, чьи условия
+выполнены. Имена обработчиков в `$GOSPOT_SBIN_DIR` остаются — как обёртки над
+`systemctl start|stop|restart|status`. Помощник условий не запускает вторую
+копию демона, работающего вне своего юнита; `gospot-radio-takeover` (один раз,
+на плате, обновлённой со старых обработчиков) останавливает такие процессы и
+запускает юнит контроллера, а `postinst` пакета сообщает, когда это нужно.
+`$RADIO_SHARE_DIR/units` перечисляет юниты и демоны для этих инструментов.
+Плюс `gospot-hostfiles.service`/`.timer` (ежедневный `HostFilesUpdate.sh`,
+через 10 минут после загрузки, со случайной задержкой до 2 часов и
+`Persistent=true`).
+**При установке включается только таймер
 справочников**; все радиоюниты остаются выключенными — их включает оператор
 или `radio/migrate-board`. `RADIO_USER` (`mmdvm`) создаётся как системная
 учётная запись в группах `dialout` и `tty` и владеет `$GOSPOT_LOG_DIR` как

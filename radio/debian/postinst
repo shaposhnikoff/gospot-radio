@@ -8,7 +8,15 @@ if ! getent passwd "$RADIO_USER" >/dev/null; then
 fi
 install -d -o root -g "$RADIO_USER" -m 0775 "$GOSPOT_LOG_DIR"
 install -d -m 0755 "$GOSPOT_HOSTS_DIR"
-if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    # SVC-01: daemons started by the old Pi-Star handlers keep running outside
+    # their units until gospot-radio-takeover (or a reboot) moves them in.
+    if "$GOSPOT_SBIN_DIR/gospot-radio-takeover" --check | grep -q "^outside its unit"; then
+        echo "gospot-radio: radio daemons still run outside their systemd units;"
+        echo "gospot-radio: run 'sudo gospot-radio-takeover' (a few seconds off air) or reboot."
+    fi
+fi
 if [ ! -e "$GOSPOT_RELEASE_FILE" ]; then
     printf '[GoSpot]\nVersion = 4.3-native\nHardware = RPi\n' >"$GOSPOT_RELEASE_FILE"
 fi

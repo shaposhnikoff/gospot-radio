@@ -61,20 +61,16 @@ the link manager for that mode may not appear at all.
 
 ### Why
 
-The radio units are thin wrappers around the classic Pi-Star service
-handlers in `/usr/local/sbin/`:
+Each radio unit starts its daemon only when the classic start conditions
+hold (`ExecCondition=/usr/share/gospot-radio/gospot-radio-condition <name>`).
+When one fails, the unit **stays inactive without an error** — deliberately,
+so an unconfigured node stays silent instead of transmitting rubbish — and
+the reason goes to the unit's journal:
 
-```ini
-[Service]
-Type=forking
-ExecStart=/usr/local/sbin/ysfgateway.service start
-ExecStop=/usr/local/sbin/ysfgateway.service stop
+```sh
+journalctl -u ysfgateway -n 5 --no-pager
+# ... ysfgateway: not started: the configuration is a placeholder
 ```
-
-Each handler runs a set of pre-flight checks and, if any of them fails,
-**exits 0 without starting the daemon** — deliberately, so an unconfigured
-node stays silent instead of transmitting rubbish. Because the exit status
-is 0, systemd sees a successful `Type=forking` start.
 
 The check that catches almost everyone is the default-callsign guard. The
 handler greps its whole configuration file, case-insensitively, for the
@@ -128,8 +124,8 @@ sudo grep -rniE 'M1ABC|1234567|TOPSECRET' /etc/mmdvmhost /etc/dmrgateway \
   /etc/dgidgateway /etc/aprsgateway /etc/dapnetgateway /etc/ircddbgateway \
   /etc/timeserver /etc/dstarrepeater /etc/ysf2* /etc/dmr2* /etc/nxdn2dmr
 
-# Run the handler by hand: it prints nothing and exits 0 when it gives up
-sudo /usr/local/sbin/ysfgateway.service start; echo "exit=$?"
+# Ask the start conditions directly: exit 1 and the reason when they fail
+sudo /usr/share/gospot-radio/gospot-radio-condition ysfgateway; echo "exit=$?"   # 0: would start; else prints why not
 pgrep -a YSFGateway
 ```
 
@@ -346,7 +342,7 @@ missing from the admin dashboard.
 pgrep -a YSFGateway P25Gateway NXDNGateway M17Gateway
 
 # Why not? (the handler may have exited 0 — see §1)
-sudo /usr/local/sbin/ysfgateway.service start; echo "exit=$?"
+sudo /usr/share/gospot-radio/gospot-radio-condition ysfgateway; echo "exit=$?"   # 0: would start; else prints why not
 
 # Its own log
 sudo tail -n 60 /var/log/gospot/YSFGateway-$(date -u +%F).log
@@ -383,7 +379,7 @@ ls -l /usr/local/etc/YSFHosts.txt /usr/local/etc/FCSHosts.txt \
 
 ```sh
 pgrep -a ircddbgatewayd
-sudo /usr/local/sbin/ircddbgateway.service start; echo "exit=$?"
+sudo /usr/share/gospot-radio/gospot-radio-condition ircddbgateway; echo "exit=$?"   # 0: would start; else prints why not
 sudo tail -n 40 /var/log/gospot/Links.log
 sudo tail -n 40 /var/log/gospot/Headers.log
 ls -l /usr/local/etc/DPlus_Hosts.txt /usr/local/etc/DExtra_Hosts.txt \
@@ -1126,7 +1122,7 @@ Report it at <https://github.com/shaposhnikoff/gospot-radio/issues>.
 systemctl status gospot-stage gospot-panel gospot-wizard --no-pager
 sudo systemctl enable --now mmdvmhost.service
 sudo systemctl restart mmdvmhost.service dmrgateway.service
-sudo /usr/local/sbin/ysfgateway.service start; echo "exit=$?"   # the real reason
+sudo /usr/share/gospot-radio/gospot-radio-condition ysfgateway; echo "exit=$?"   # why the unit does not start
 
 # Logs
 sudo tail -f /var/log/gospot/MMDVM-$(date -u +%F).log

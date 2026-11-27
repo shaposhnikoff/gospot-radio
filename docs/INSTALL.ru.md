@@ -114,16 +114,26 @@ Pi-Star; HTTPS-служба перезапустится через пару с�
 ### Включите радиослужбы
 
 Радиоюниты специально поставлены выключенными: ненастроенный хотспот не должен
-выходить в эфир. Включайте только нужные режимы, уже задав позывной и частоту:
+выходить в эфир. Задав позывной и частоту, включите контроллер — он запустит
+шлюзы включённых режимов (каждый юнит сам проверяет свои условия запуска, как
+это делали классические обработчики служб):
 
 ```sh
-sudo systemctl enable --now mmdvmhost.service     # многорежимный контроллер
-sudo systemctl enable --now dmrgateway.service    # сети DMR (BrandMeister, DMR+, ...)
-sudo systemctl enable --now ysfgateway.service    # и p25gateway, nxdngateway, m17gateway, ...
-systemctl status mmdvmhost.service
+sudo systemctl enable --now mmdvmhost.service     # контроллер и нужные ему шлюзы
+systemctl status mmdvmhost.service ysfgateway.service
+journalctl -u dmrgateway -n 3 --no-pager          # почему шлюз не запустился
 ```
 
-Включённые юниты страница Configuration дальше перезапускает сама.
+systemd сам запускает каждый демон и перезапускает упавший. После Apply
+страница Configuration перезапускает юниты.
+
+**Обновление платы с GoSpot 0.5 и старше** (демоны ещё запущены старыми
+shell-обработчиками): выполните один раз, это несколько секунд без эфира —
+
+```sh
+sudo gospot-radio-takeover --check   # покажет демоны, работающие вне своих юнитов
+sudo gospot-radio-takeover
+```
 
 ### Модем и UART
 
@@ -146,7 +156,7 @@ Raspberry Pi OS Bookworm или Trixie, armhf, Raspberry Pi 2 Model B или н�
 
 ```sh
 sudo apt update
-sudo apt install ./gospot_0.5.0-1_armhf.deb ./gospot-radio_0.5.0-1_armhf.deb
+sudo apt install ./gospot_0.6.0-1_armhf.deb ./gospot-radio_0.6.0-1_armhf.deb
 ```
 
 Именно одной командой: `gospot-radio` создаёт раскладку, которую настраивает

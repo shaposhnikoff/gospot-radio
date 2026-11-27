@@ -1,0 +1,84 @@
+#!/bin/bash
+# gospot-radio-takeover: move the radio daemons into their systemd units
+# (SVC-01), once, on a board upgraded from the classic shell handlers.
+#
+# Before SVC-01 the units ran shell handlers that started the daemons with
+# nice/&, so the daemons may still run outside their units, where systemd
+# neither restarts nor stops them, and gospot-radio-condition refuses to
+# start a second copy. This stops every such process (TERM, then KILL after
+# 10 s), clears failed units and starts the controller unit, which pulls in
+# the gateways of the enabled modes. The radio is silent for a few seconds.
+#
+#   gospot-radio-takeover           take over and show the result
+#   gospot-radio-takeover --check   only list processes outside their units
+#
+# Every path and unit comes from the gospot-radio paths file and its units
+# list (written from gospot.conf when the package is built).
+set -euo pipefail
+share=@RADIO_SHARE_DIR@
+paths=$share/paths
+units=$share/units
+check=false
+[[ ${1:-} == --check ]] && check=true
+[[ $# -le 1 && ( $# == 0 || $check == true ) ]] || { echo "usage: gospot-radio-takeover [--check]" >&2; exit 2; }
+[[ $EUID == 0 ]] || $check || { echo "gospot-radio-takeover: run as root" >&2; exit 1; }
+value() { sed -n "s/^$1=//p" "$paths"; }
+marker_mmdvm=$(value MARKER_MMDVMHOST) marker_dstar=$(value MARKER_DSTARREPEATER)
+unit_mmdvm=$(value UNIT_MMDVMHOST) unit_dstar=$(value UNIT_DSTARREPEATER)
+
+# PIDs of a daemon (by /proc/*/comm) that do not run in its unit's cgroup.
+strays() {
+  local comm=${1:0:15} unit=$2 d
+  for d in /proc/[0-9]*; do
+    [[ $(cat "$d/comm" 2>/dev/null) == "$comm" ]] || continue
+    grep -q "/$unit\$" "$d/cgroup" 2>/dev/null || echo "${d#/proc/}"
+  done
+}
+
+declare -a found=()
+while read -r unit daemon; do
+  [[ -n $unit && $unit != \#* ]] || continue
+  for pid in $(strays "$daemon" "$unit"); do
+    found+=("$pid:$daemon:$unit")
+    echo "outside its unit: $daemon (PID $pid) -> $unit"
+  done
+done <"$units"
+if $check; then
+  [[ ${#found[@]} == 0 ]] && echo "every radio daemon runs in its unit"
+  exit 0
+fi
+
+if [[ ${#found[@]} -gt 0 ]]; then
+  pids=()
+  for item in "${found[@]}"; do pids+=("${item%%:*}"); done
+  kill -TERM "${pids[@]}" 2>/dev/null || true
+  for _ in $(seq 10); do
+    alive=()
+    for pid in "${pids[@]}"; do [[ -d /proc/$pid ]] && alive+=("$pid"); done
+    [[ ${#alive[@]} == 0 ]] && break
+    sleep 1
+  done
+  [[ ${#alive[@]} == 0 ]] || kill -KILL "${alive[@]}" 2>/dev/null || true
+fi
+
+systemctl daemon-reload
+mapfile -t all < <(awk '!/^#/ && NF {print $1}' "$units")
+systemctl reset-failed "${all[@]}" 2>/dev/null || true
+if [[ -e $marker_dstar ]]; then
+  systemctl restart "$unit_dstar"
+elif [[ -e $marker_mmdvm ]]; then
+  systemctl restart "$unit_mmdvm"
+fi
+sleep 5
+printf '%-26s %-10s %s\n' UNIT STATE MAIN-PID
+for unit in "${all[@]}"; do
+  state=$(systemctl show -p ActiveState --value "$unit")
+  [[ $state == inactive ]] && continue
+  printf '%-26s %-10s %s\n' "$unit" "$state" "$(systemctl show -p MainPID --value "$unit")"
+done
+left=0
+while read -r unit daemon; do
+  [[ -n $unit && $unit != \#* ]] || continue
+  [[ -z $(strays "$daemon" "$unit") ]] || { echo "still outside its unit: $daemon" >&2; left=1; }
+done <"$units"
+exit $left

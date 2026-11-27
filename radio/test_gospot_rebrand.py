@@ -24,7 +24,8 @@ def setting(key):
 # The reference checkouts, where gospot.conf says (relative to dashboard/).
 SBIN = (SETTINGS.parent / setting("REFERENCE_BINARIES_SBIN_DIR")).resolve()
 ZIP = (SETTINGS.parent / setting("REFERENCE_BINARIES_BIN_DIR")).resolve() / "config_clean.zip"
-# Shipped by radio/build-deb besides the tool rules of the table.
+# The classic handlers the table must also rewrite (no longer shipped since
+# SVC-01: systemd runs the daemons; kept to check the table on them).
 HANDLERS = ("mmdvmhost dmrgateway ysfgateway ysfparrot p25gateway p25parrot nxdngateway nxdnparrot nxdn2dmr "
             "dapnetgateway m17gateway dgidgateway aprsgateway ysf2dmr ysf2nxdn ysf2p25 dmr2ysf dmr2nxdn mobilegps "
             "ircddbgateway timeserver timercontrol dstarrepeater").split()

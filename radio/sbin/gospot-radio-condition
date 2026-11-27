@@ -1,0 +1,435 @@
+#!/usr/bin/python3 -I
+"""GoSpot radio service conditions (SVC-01).
+
+  gospot-radio-condition SERVICE
+
+exits 0 when the systemd unit SERVICE should run now and 1 when it should
+not (ExecCondition=: the unit then stays inactive without failing). The
+checks are the pre-flight of each classic service handler
+(/usr/local/sbin/<service>.service before "case $1"), one function per
+handler, so the units start exactly when the classic handler would have
+started the daemon:
+
+  * the daemon binary exists in GOSPOT_BIN_DIR and its configuration is
+    readable;
+  * the controller marker (MMDVMHost or DStarRepeater) allows it;
+  * the mode or bridge that uses it is enabled ([X Network] Enable in
+    MMDVMHost, [Enabled] Enabled in the bridge files), and it is pointed at
+    this board (127.0.0.1) where the handler checked that;
+  * the configuration is not a classic placeholder (M1ABC, 1234567, ...).
+
+One check is GoSpot's own: when the daemon is already running outside this
+unit (started by a classic handler before SVC-01), the unit does not start
+a second copy; gospot-radio-takeover moves such processes into their units.
+
+Every path comes from the gospot-radio paths file (written from gospot.conf
+when the package is built). The reason for a "no" goes to stderr (the
+unit's journal).
+"""
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+
+PATHS_FILE = "@RADIO_SHARE_DIR@/paths"
+LOCAL = "127.0.0.1"
+
+
+def load_paths(path=None):
+    """KEY=value, trusted only if its owner (root) alone can change it.
+    Unprivileged runs (tests) may name another file in GOSPOT_RADIO_PATHS."""
+    if path is None:
+        path = PATHS_FILE if os.geteuid() == 0 else os.environ.get("GOSPOT_RADIO_PATHS", PATHS_FILE)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o022:
+        os.close(fd)
+        raise SystemExit("gospot-radio-condition: unsafe paths file")
+    out = {}
+    with os.fdopen(fd, encoding="utf-8") as f:
+        for line in f:
+            key, sep, value = line.rstrip("\n").partition("=")
+            if sep:
+                out[key] = value
+    return out
+
+
+class Ini:
+    """The parts of an INI file the handlers read with sed/grep. A missing or
+    unreadable file reads as empty (the handlers' tests then fail too)."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.sections, self.flat = {}, {}
+        try:
+            self.text = self.path.read_text(errors="replace")
+        except OSError:
+            self.text, self.exists = "", False
+            return
+        self.exists = True
+        section = None
+        for line in self.text.splitlines():
+            line = line.strip()
+            if line.startswith("[") and line.endswith("]"):
+                section = line[1:-1]
+                self.sections.setdefault(section, {})
+            elif "=" in line and not line.startswith(("#", ";")):
+                key, value = (s.strip() for s in line.split("=", 1))
+                (self.sections.setdefault(section, {}) if section is not None else self.flat).setdefault(key, value)
+
+    def get(self, section, key):
+        return self.sections.get(section, {}).get(key)
+
+    def enabled(self, section):
+        """grep "^Enable" in a section: Enable= or, in [Enabled] sections, Enabled=."""
+        keys = self.sections.get(section, {})
+        value = keys.get("Enable", keys.get("Enabled"))
+        return value
+
+    def has_section(self, section):
+        return section in self.sections
+
+    def placeholder(self, *words):
+        return any(re.search(w, self.text, re.I) for w in words)
+
+
+class Board:
+    def __init__(self, paths, proc="/proc"):
+        self.p, self.proc = paths, proc
+
+    def path(self, key):
+        return Path(self.p[key]) if self.p.get(key) else None
+
+    def ini(self, key):
+        return Ini(self.p.get(key, "/nonexistent"))
+
+    def exists(self, key):
+        return bool(self.p.get(key)) and Path(self.p[key]).exists()
+
+    def binary(self, name):
+        f = Path(self.p.get("GOSPOT_BIN_DIR", "/usr/local/bin")) / name
+        return f.is_file() and os.access(f, os.X_OK)
+
+    def mmdvm(self):
+        return self.ini("CONF_MMDVMHOST")
+
+    def running(self, comm):
+        return bool(self.pids(comm, self.proc))
+
+    @staticmethod
+    def pids(comm, proc="/proc"):
+        out = []
+        for d in Path(proc).iterdir():
+            if d.name.isdigit():
+                try:
+                    if (d / "comm").read_text().strip() == comm[:15]:
+                        out.append(int(d.name))
+                except OSError:
+                    pass
+        return out
+
+
+# One check per classic handler: (daemon, CONF key or None, function).
+def no_dstarrepeater(b):
+    return None if not b.exists("MARKER_DSTARREPEATER") else "the controller is DStarRepeater"
+
+
+def is_one(v):
+    return v == "1"
+
+
+def not_zero(v):
+    # The handlers compare with == 0 / -ne 1 on what sed found; "not 0" also
+    # passes a missing key, as `[ "" == 0 ]` is false there.
+    return v != "0"
+
+
+def ysf_or_dmr2ysf(b):
+    if not_zero(b.mmdvm().enabled("System Fusion Network")):
+        return None
+    d = b.ini("CONF_DMR2YSF")
+    if d.exists and is_one(d.enabled("Enabled")):
+        return None
+    return "YSF network is off and DMR2YSF is not on"
+
+
+def p25_or_ysf2p25(b):
+    m = b.mmdvm()
+    if not_zero(m.enabled("P25 Network")):
+        return None
+    if not not_zero(m.enabled("System Fusion")):
+        return "P25 network and YSF are off"
+    y = b.ini("CONF_YSF2P25")
+    if y.exists and is_one(y.enabled("Enabled")):
+        return None
+    return "P25 network is off and YSF2P25 is not on"
+
+
+def nxdn_any(b):
+    if is_one(b.mmdvm().enabled("NXDN Network")):
+        return None
+    for key in ("CONF_YSF2NXDN", "CONF_DMR2NXDN"):
+        f = b.ini(key)
+        if f.exists and is_one(f.enabled("Enabled")):
+            return None
+    return "NXDN network, YSF2NXDN and DMR2NXDN are off"
+
+
+def check_mmdvmhost(b):
+    if not b.exists("MARKER_MMDVMHOST") and not b.exists("MARKER_DSTARREPEATER"):
+        return "unconfigured (no controller marker)"
+    if b.exists("MARKER_DSTARREPEATER"):
+        return "the controller is DStarRepeater"
+    if b.running("dstarrepeaterd"):
+        return "dstarrepeaterd is running"
+    return None
+
+
+def check_dmrgateway(b):
+    m = b.mmdvm()
+    if b.ini("CONF_DMRGATEWAY").placeholder("1234567", "M1ABC"):
+        return "the configuration is a placeholder"
+    if m.enabled("DMR Network") == "0":
+        return "DMR network is off"
+    if m.get("DMR Network", "Address") != LOCAL:
+        return "MMDVMHost does not use the local DMRGateway"
+    return None
+
+
+def check_ysfgateway(b):
+    if b.ini("CONF_YSFGATEWAY").placeholder("M1ABC"):
+        return "the configuration is a placeholder"
+    return ysf_or_dmr2ysf(b) or (None if b.mmdvm().has_section("System Fusion Network") else "MMDVMHost has no YSF network")
+
+
+def check_p25gateway(b):
+    return p25_or_ysf2p25(b) or ("the configuration is a placeholder" if b.ini("CONF_P25GATEWAY").placeholder("M1ABC") else None)
+
+
+def check_nxdngateway(b):
+    return nxdn_any(b) or ("the configuration is a placeholder" if b.ini("CONF_NXDNGATEWAY").placeholder("1234567", "M1ABC") else None)
+
+
+def check_nxdn2dmr(b):
+    if b.mmdvm().enabled("NXDN Network") == "0":
+        return "NXDN network is off"
+    f = b.ini("CONF_NXDN2DMR")
+    if f.enabled("Enabled") != "1":
+        return "NXDN2DMR is not on"
+    if f.placeholder("1234567", "M1ABC"):
+        return "the configuration is a placeholder"
+    if not local(b, "NXDN2DMRAddress"):
+        return "YSFGateway does not point NXDN2DMR at this board"
+    return None
+
+
+def check_dapnetgateway(b):
+    if b.mmdvm().enabled("POCSAG Network") != "1":
+        return "POCSAG network is off"
+    return "the configuration is a placeholder" if b.ini("CONF_DAPNETGATEWAY").placeholder("TOPSECRET", "M1ABC") else None
+
+
+def check_m17gateway(b):
+    if not is_one(b.mmdvm().enabled("M17 Network")):
+        return "M17 network is off"
+    return "the configuration is a placeholder" if b.ini("CONF_M17GATEWAY").placeholder("1234567", "M1ABC") else None
+
+
+def check_dgidgateway(b):
+    if b.ini("CONF_DGIDGATEWAY").placeholder("M1ABC"):
+        return "the configuration is a placeholder"
+    if b.mmdvm().enabled("System Fusion Network") != "1":
+        return "YSF network is off"
+    d = b.ini("CONF_DGIDGATEWAY")
+    if not (d.exists and is_one(d.enabled("Enabled"))):
+        return "DGIdGateway is not on"
+    return None if b.mmdvm().has_section("System Fusion Network") else "MMDVMHost has no YSF network"
+
+
+def check_aprsgateway(b):
+    a = b.ini("CONF_APRSGATEWAY")
+    if a.placeholder("1234567", "M1ABC"):
+        return "the configuration is a placeholder"
+    return None if a.enabled("Enabled") == "1" else "APRSGateway is not on"
+
+
+def local(b, key):
+    """grep KEY ysfgateway | awk -F= '{print $2}' is 127.0.0.1 (the first match)."""
+    m = re.search(rf"^\s*{key}\s*=\s*(.*?)\s*$", b.ini("CONF_YSFGATEWAY").text, re.M)
+    return bool(m) and m.group(1) == LOCAL
+
+
+def bridge(conf, address_key, words=("1234567", "M1ABC")):
+    def check(b):
+        f = b.ini(conf)
+        if f.placeholder(*words):
+            return "the configuration is a placeholder"
+        if f.enabled("Enabled") != "1":
+            return f"{conf[5:].lower()} is not on"
+        if address_key and not local(b, address_key):
+            return f"YSFGateway does not point {address_key[:-7]} at this board"
+        return None
+    return check
+
+
+def check_ysf2dmr(b):
+    if b.mmdvm().enabled("System Fusion Network") == "0":
+        return "YSF network is off"
+    return bridge("CONF_YSF2DMR", "YSF2DMRAddress")(b)
+
+
+def check_ysf2nxdn(b):
+    if b.mmdvm().enabled("System Fusion Network") == "0" and b.ini("CONF_DMR2YSF").enabled("Enabled") != "1":
+        return "YSF network is off and DMR2YSF is not on"
+    return bridge("CONF_YSF2NXDN", "YSF2NXDNAddress", ("12345", "M1ABC"))(b)
+
+
+def check_ysf2p25(b):
+    if b.mmdvm().enabled("System Fusion Network") == "0":
+        return "YSF network is off"
+    return bridge("CONF_YSF2P25", "YSF2P25Address")(b)
+
+
+def dmr_bridge(conf):
+    def check(b):
+        if b.ini(conf).placeholder("1234567", "M1ABC"):
+            return "the configuration is a placeholder"
+        if b.mmdvm().enabled("DMR Network") == "0":
+            return "DMR network is off"
+        if b.ini(conf).enabled("Enabled") != "1":
+            return f"{conf[5:].lower()} is not on"
+        if b.ini("CONF_DMRGATEWAY").enabled("DMR Network 3") == "0":
+            return "DMRGateway network 3 is off"
+        return None
+    return check
+
+
+def check_mobilegps(b):
+    f = b.ini("CONF_MOBILEGPS")
+    if not f.exists:
+        return "no MobileGPS configuration"
+    return None if f.enabled("Enabled") == "1" else "MobileGPS is not on"
+
+
+def dstar_network(b):
+    if b.exists("MARKER_MMDVMHOST") and b.mmdvm().enabled("D-Star Network") == "0":
+        return "D-Star network is off"
+    return None
+
+
+def check_ircddbgateway(b):
+    if b.exists("MARKER_MMDVMHOST"):
+        r = dstar_network(b)
+        if r:
+            return r
+        if b.mmdvm().get("D-Star Network", "GatewayAddress") != LOCAL:
+            return "MMDVMHost does not use the local ircDDBGateway"
+    elif b.ini("CONF_DSTARREPEATER").flat.get("gatewayAddress") != LOCAL:
+        return "DStarRepeater does not use the local ircDDBGateway"
+    return "the configuration is a placeholder" if b.ini("CONF_IRCDDBGATEWAY").placeholder("1234567", "M1ABC") else None
+
+
+def check_timeserver(b):
+    if b.exists("FLAG_TIMESERVER_DISABLE"):
+        return "TimeServer is switched off"
+    return dstar_network(b) or ("the configuration is a placeholder" if b.ini("CONF_TIMESERVER").placeholder("M1ABC") else None)
+
+
+def check_dstarrepeater(b):
+    if b.exists("MARKER_MMDVMHOST"):
+        return "the controller is MMDVMHost"
+    if not b.exists("MARKER_DSTARREPEATER"):
+        return "the controller is not DStarRepeater"
+    if b.ini("CONF_DSTARREPEATER").placeholder("1234567", "M1ABC"):
+        return "the configuration is a placeholder"
+    m = re.search(r"^repeaterType1=(\d)", b.ini("CONF_IRCDDBGATEWAY").text, re.M)
+    if m and int(m.group(1)) >= 1:
+        return "ircDDBGateway is not set for a local DStarRepeater"
+    return "MMDVMHost is running" if b.running("MMDVMHost") else None
+
+
+# service -> (daemon process, CONF key that must be readable or None, check)
+SERVICES = {
+    "mmdvmhost": ("MMDVMHost", "CONF_MMDVMHOST", check_mmdvmhost),
+    "dmrgateway": ("DMRGateway", "CONF_DMRGATEWAY", lambda b: no_dstarrepeater(b) or check_dmrgateway(b)),
+    "ysfgateway": ("YSFGateway", "CONF_YSFGATEWAY", lambda b: no_dstarrepeater(b) or check_ysfgateway(b)),
+    "ysfparrot": ("YSFParrot", None, lambda b: no_dstarrepeater(b) or ysf_or_dmr2ysf(b)),
+    "p25gateway": ("P25Gateway", "CONF_P25GATEWAY", lambda b: no_dstarrepeater(b) or check_p25gateway(b)),
+    "p25parrot": ("P25Parrot", None, lambda b: no_dstarrepeater(b) or p25_or_ysf2p25(b)),
+    "nxdngateway": ("NXDNGateway", "CONF_NXDNGATEWAY", lambda b: no_dstarrepeater(b) or check_nxdngateway(b)),
+    "nxdnparrot": ("NXDNParrot", None, lambda b: no_dstarrepeater(b) or nxdn_any(b)),
+    "nxdn2dmr": ("NXDN2DMR", "CONF_NXDN2DMR", lambda b: no_dstarrepeater(b) or check_nxdn2dmr(b)),
+    "dapnetgateway": ("DAPNETGateway", "CONF_DAPNETGATEWAY", lambda b: no_dstarrepeater(b) or check_dapnetgateway(b)),
+    "m17gateway": ("M17Gateway", "CONF_M17GATEWAY", lambda b: no_dstarrepeater(b) or check_m17gateway(b)),
+    "dgidgateway": ("DGIdGateway", "CONF_DGIDGATEWAY", lambda b: no_dstarrepeater(b) or check_dgidgateway(b)),
+    "aprsgateway": ("APRSGateway", "CONF_APRSGATEWAY", check_aprsgateway),
+    "ysf2dmr": ("YSF2DMR", "CONF_YSF2DMR", lambda b: no_dstarrepeater(b) or check_ysf2dmr(b)),
+    "ysf2nxdn": ("YSF2NXDN", "CONF_YSF2NXDN", lambda b: no_dstarrepeater(b) or check_ysf2nxdn(b)),
+    "ysf2p25": ("YSF2P25", "CONF_YSF2P25", lambda b: no_dstarrepeater(b) or check_ysf2p25(b)),
+    "dmr2ysf": ("DMR2YSF", "CONF_DMR2YSF", lambda b: no_dstarrepeater(b) or dmr_bridge("CONF_DMR2YSF")(b)),
+    "dmr2nxdn": ("DMR2NXDN", "CONF_DMR2NXDN", lambda b: no_dstarrepeater(b) or dmr_bridge("CONF_DMR2NXDN")(b)),
+    "mobilegps": ("MobileGPS", None, lambda b: no_dstarrepeater(b) or check_mobilegps(b)),
+    "ircddbgateway": ("ircddbgatewayd", "CONF_IRCDDBGATEWAY", check_ircddbgateway),
+    "timeserver": ("timeserverd", "CONF_TIMESERVER", check_timeserver),
+    "timercontrol": ("timercontrold", "CONF_TIMERCONTROL", dstar_network),
+    "dstarrepeater": ("dstarrepeaterd", "CONF_DSTARREPEATER", check_dstarrepeater),
+}
+
+
+def outside_unit(comm, unit, proc="/proc"):
+    """PIDs of comm that do not run in this unit's cgroup."""
+    out = []
+    for pid in Board.pids(comm, proc):
+        try:
+            cgroup = Path(proc, str(pid), "cgroup").read_text()
+        except OSError:
+            continue
+        if f"/{unit}\n" not in cgroup + "\n" and not cgroup.rstrip().endswith("/" + unit):
+            out.append(pid)
+    return out
+
+
+# Daemons whose unit is Type=forking: they go to the background themselves
+# when their INI says Daemon=1 (the classic handlers started them without "&",
+# so they relied on it as well).
+FORKING = {"mmdvmhost", "dmrgateway", "ysfgateway", "p25gateway", "nxdngateway", "nxdn2dmr", "m17gateway",
+           "dgidgateway", "aprsgateway", "ysf2dmr", "ysf2nxdn", "ysf2p25", "dmr2ysf", "dmr2nxdn"}
+
+
+def decide(service, paths, proc="/proc"):
+    """None to run, else the reason not to."""
+    if service not in SERVICES:
+        return f"unknown service {service}"
+    daemon, conf, check = SERVICES[service]
+    b = Board(paths, proc)
+    if not b.binary(daemon):
+        return f"{daemon} is not installed"
+    if conf and not (b.path(conf) and os.access(b.path(conf), os.R_OK)):
+        return f"{paths.get(conf, conf)} is not readable"
+    if service in FORKING:
+        m = re.search(r"^\s*Daemon\s*=\s*(\S*)", b.ini(conf).text, re.M)
+        if not m or m.group(1) != "1":
+            return f"{paths[conf]} must say Daemon=1 (the unit expects {daemon} to go to the background)"
+    reason = check(b)
+    if reason:
+        return reason
+    stray = outside_unit(daemon, service + ".service", proc)
+    if stray:
+        return f"{daemon} already runs outside {service}.service (PID {', '.join(map(str, stray))}); run gospot-radio-takeover"
+    return None
+
+
+def main(argv):
+    if len(argv) != 2:
+        print("usage: gospot-radio-condition SERVICE", file=sys.stderr)
+        return 2
+    reason = decide(argv[1], load_paths())
+    if reason:
+        print(f"{argv[1]}: not started: {reason}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -118,40 +118,93 @@ done
 # A unit that runs a Pi-Star handler (start|stop|restart): the handler starts
 # its daemon and exits, or exits without starting anything when the mode (or
 # the remote) is not configured.
-handler_unit() {
-  local unit=$1
-  cat >"$p$SYSTEMD_UNIT_DIR/$unit" <<EOF
-[Unit]
-Description=GoSpot ${unit%.service} (handler $GOSPOT_SBIN_DIR/$unit)
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=forking
-ExecStart=$GOSPOT_SBIN_DIR/$unit start
-ExecStop=$GOSPOT_SBIN_DIR/$unit stop
-ExecReload=$GOSPOT_SBIN_DIR/$unit restart
-TimeoutStartSec=120
-
-[Install]
-WantedBy=multi-user.target
-EOF
+# SVC-01: systemd runs every radio daemon itself. Each unit starts the
+# daemon directly (no Pi-Star shell handler, no pgrep/kill), with the
+# handler's start conditions as ExecCondition= (gospot-radio-condition) and
+# Restart=on-failure. Daemons that go to the background by their INI
+# (Daemon=1) are Type=forking; the others run in the foreground.
+# service:daemon:type:nice:arguments (CONF_* in arguments come from gospot.conf)
+units_table=(
+  "mmdvmhost:MMDVMHost:forking:-10:$CONF_MMDVMHOST"
+  "dmrgateway:DMRGateway:forking:-5:$CONF_DMRGATEWAY"
+  "ysfgateway:YSFGateway:forking:-5:$CONF_YSFGATEWAY"
+  "ysfparrot:YSFParrot:simple:-5:42012"
+  "p25gateway:P25Gateway:forking:-5:$CONF_P25GATEWAY"
+  "p25parrot:P25Parrot:simple:-5:42011"
+  "nxdngateway:NXDNGateway:forking:-5:$CONF_NXDNGATEWAY"
+  "nxdnparrot:NXDNParrot:simple:-5:42021"
+  "nxdn2dmr:NXDN2DMR:forking:-5:$CONF_NXDN2DMR"
+  "dapnetgateway:DAPNETGateway:simple:-5:$CONF_DAPNETGATEWAY"
+  "m17gateway:M17Gateway:forking:-5:$CONF_M17GATEWAY"
+  "dgidgateway:DGIdGateway:forking:-5:$CONF_DGIDGATEWAY"
+  "aprsgateway:APRSGateway:forking:-5:$CONF_APRSGATEWAY"
+  "ysf2dmr:YSF2DMR:forking:-5:$CONF_YSF2DMR"
+  "ysf2nxdn:YSF2NXDN:forking:-5:$CONF_YSF2NXDN"
+  "ysf2p25:YSF2P25:forking:-5:$CONF_YSF2P25"
+  "dmr2ysf:DMR2YSF:forking:-5:$CONF_DMR2YSF"
+  "dmr2nxdn:DMR2NXDN:forking:-5:$CONF_DMR2NXDN"
+  "mobilegps:MobileGPS:simple:-5:$CONF_MOBILEGPS"
+  "ircddbgateway:ircddbgatewayd:simple:-5:"
+  "timeserver:timeserverd:simple:0:"
+  "timercontrol:timercontrold:simple:0:-logdir $GOSPOT_LOG_DIR"
+  "dstarrepeater:dstarrepeaterd:simple:-10:"
+)
+# Starting the controller starts the gateways; their conditions decide which run.
+controller_wants=(dmrgateway ysfgateway ysfparrot p25gateway p25parrot nxdngateway nxdnparrot nxdn2dmr dapnetgateway
+  m17gateway dgidgateway aprsgateway ysf2dmr ysf2nxdn ysf2p25 dmr2ysf dmr2nxdn mobilegps ircddbgateway timeserver timercontrol)
+dstar_wants=(ircddbgateway timeserver timercontrol)
+condition=$RADIO_SHARE_DIR/gospot-radio-condition
+radio_unit() { # radio_unit UNIT TYPE NICE CONDITION EXECSTART [WANTS...]
+  local unit=$1 type=$2 nice=$3 cond=$4 exec=$5; shift 5
+  {
+    printf '[Unit]\nDescription=GoSpot %s\nAfter=network-online.target\nWants=network-online.target' "${unit%.service}"
+    for w in "$@"; do printf ' %s.service' "$w"; done
+    printf '\n\n[Service]\nType=%s\nExecCondition=%s\nExecStart=%s\n' "$type" "$cond" "$exec"
+    [[ $nice == 0 ]] || printf 'Nice=%s\n' "$nice"
+    printf 'Restart=on-failure\nRestartSec=5\nTimeoutStartSec=60\n\n[Install]\nWantedBy=multi-user.target\n'
+  } >"$p$SYSTEMD_UNIT_DIR/$unit"
+}
+# The Pi-Star handlers' names stay, as thin wrappers over systemctl.
+handler_wrapper() { # handler_wrapper UNIT
+  printf '#!/bin/sh\n# Classic-style handler for %s: systemd runs the daemon (SVC-01).\ncase "$1" in\n  start|stop|restart|status) exec /bin/systemctl "$1" %s ;;\n  *) echo "usage: $0 start|stop|restart|status" >&2; exit 2 ;;\nesac\n' \
+    "$1" "$1" >"$p$GOSPOT_SBIN_DIR/$1"
+  chmod 755 "$p$GOSPOT_SBIN_DIR/$1"
 }
 radio_units=()
-for s in "${services[@]}"; do
-  rebrand "$sbin_src/$s.service" "$s.service" "$p$GOSPOT_SBIN_DIR/$s.service"
-  handler_unit "$s.service"
+: >"$d/units"
+for row in "${units_table[@]}"; do
+  IFS=: read -r s daemon type nice args <<<"$row"
+  [[ " ${services[*]} " == *" $s "* ]] || { echo "units table names $s, which is not in services" >&2; exit 1; }
+  wants=()
+  [[ $s == mmdvmhost ]] && wants=("${controller_wants[@]}")
+  [[ $s == dstarrepeater ]] && wants=("${dstar_wants[@]}")
+  radio_unit "$s.service" "$type" "$nice" "$condition $s" "$GOSPOT_BIN_DIR/$daemon${args:+ $args}" "${wants[@]}"
+  handler_wrapper "$s.service"
   radio_units+=("$s.service")
+  printf '%s %s\n' "$s.service" "$daemon" >>"$d/units"
 done
-# Pi-Star's own handlers for these run /usr/bin/python (Python 2); radio/sbin
-# has handlers for the Python 3 ports, which read the paths file below.
+for s in "${services[@]}"; do
+  [[ -e $p$SYSTEMD_UNIT_DIR/$s.service ]] || { echo "service $s has no row in the units table" >&2; exit 1; }
+done
+# The Python 3 ports run in the foreground; gospot-remote decides itself
+# whether it is enabled.
 for entry in "${daemons[@]}"; do
   daemon=${entry%%:*} unit=${entry#*:}
   sed "s|@RADIO_SHARE_DIR@|$RADIO_SHARE_DIR|g" "sbin/$daemon" >"$p$GOSPOT_SBIN_DIR/$daemon"
   chmod 755 "$p$GOSPOT_SBIN_DIR/$daemon"
   if grep -q '@RADIO_SHARE_DIR@' "$p$GOSPOT_SBIN_DIR/$daemon"; then echo "placeholder left in $daemon" >&2; exit 1; fi
-  install -m755 "sbin/$daemon.service" "$p$GOSPOT_SBIN_DIR/$unit"
-  handler_unit "$unit"
+  cond=/bin/true
+  [[ $daemon == gospot-remote ]] && cond="$GOSPOT_SBIN_DIR/gospot-remote --enabled"
+  radio_unit "$unit" simple 0 "$cond" "$GOSPOT_SBIN_DIR/$daemon"
+  handler_wrapper "$unit"
+  printf '%s %s\n' "$unit" "$daemon" >>"$d/units"
+done
+install -m644 "$d/units" "$p$RADIO_SHARE_DIR/units"
+for tool in gospot-radio-condition:"$RADIO_SHARE_DIR" gospot-radio-takeover:"$GOSPOT_SBIN_DIR"; do
+  name=${tool%%:*} dir=${tool#*:}
+  sed "s|@RADIO_SHARE_DIR@|$RADIO_SHARE_DIR|g" "sbin/$name" >"$p$dir/$name"
+  chmod 755 "$p$dir/$name"
+  if grep -q '@RADIO_SHARE_DIR@' "$p$dir/$name"; then echo "placeholder left in $name" >&2; exit 1; fi
 done
 # The watchdog and the remote act only on units this package installs (the
 # Pi-Star delay timers they also stop are optional).
@@ -199,7 +252,7 @@ paths_keys=(GOSPOT_LOG_DIR GOSPOT_HOSTS_DIR GOSPOT_RELEASE_FILE GOSPOT_CSS_FILE 
   WATCHDOG_DSTARREPEATER_PROCESSES WATCHDOG_MMDVMHOST_PROCESSES WATCHDOG_COMMON_PROCESSES
   REMOTE_MMDVMHOST_STOP_UNITS REMOTE_DSTARREPEATER_STOP_UNITS REMOTE_DMR_RESTART_UNITS REMOTE_P25_RESTART_UNITS
   REMOTE_DSTAR_RESTART_UNITS REMOTE_YSF_RESTART_UNITS REMOTE_DSTARREPEATER_RESTART_UNITS
-  IP_BIN IW_BIN SYSFS_NET_DIR WIFI_INTERFACE
+  IP_BIN IW_BIN SYSFS_NET_DIR WIFI_INTERFACE FLAG_TIMESERVER_DISABLE
   FLAG_HOSTFILES_NODEXTRA FLAG_HOSTFILES_YSFUPPER HOSTFILES_BASE_URL HOSTFILES_CACHE_DIR HOSTFILES_LOCAL_DIR
   HOSTFILES_TIMEOUT HOSTFILES_MIN_INTERVAL)
 mapfile -t conf_keys < <(compgen -v CONF_ | LC_ALL=C sort)

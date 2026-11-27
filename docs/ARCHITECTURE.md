@@ -816,16 +816,30 @@ libraries, and `build-deb` refuses to package a D-Star binary that still
 contains a Pi-Star path or whose `dstarrepeaterd` does not log to
 `$GOSPOT_LOG_DIR`.
 
-**Service handlers and units.** Pi-Star drives daemons through handler scripts
-named `<name>.service` in `$GOSPOT_SBIN_DIR` that take `start|stop|restart`;
-GoSpot keeps that and wraps each in a generated systemd unit of the same base
-name in `$SYSTEMD_UNIT_DIR` (`/lib/systemd/system`) whose `ExecStart`,
-`ExecStop` and `ExecReload` call the handler. 23 handler units are generated
-(`mmdvmhost`, `dmrgateway`, `ysfgateway`, the parrots, the gateways, the
-bridges, `mobilegps`, `ircddbgateway`, `timeserver`, `timercontrol`,
-`dstarrepeater`), plus units for the two Python daemons, plus
-`gospot-hostfiles.service`/`.timer` (daily `HostFilesUpdate.sh`, 10 minutes
-after boot, up to 2 hours of randomised delay, `Persistent=true`).
+**Radio units (SVC-01).** systemd runs every radio daemon itself.
+`radio/build-deb` generates one unit per service in `$SYSTEMD_UNIT_DIR`
+(`/lib/systemd/system`) from a table (service, daemon, type, nice, arguments):
+`ExecStart=` runs the daemon from `$GOSPOT_BIN_DIR` directly; MMDVMHost, the
+gateways and the bridges, which go to the background by their INI
+(`Daemon=1`), are `Type=forking`, while the parrots, DAPNETGateway, MobileGPS,
+`ircddbgatewayd`, `timeserverd`, `timercontrold`, `dstarrepeaterd` and the
+two Python daemons run in the foreground (`Type=simple`). Every unit has
+`Restart=on-failure`, `RestartSec=5` and the classic `Nice=`. The start
+conditions of each classic handler (controller marker, the mode or bridge
+enabled, pointed at 127.0.0.1, not a placeholder configuration, `Daemon=1`)
+are `ExecCondition=$RADIO_SHARE_DIR/gospot-radio-condition <service>`: a "no"
+leaves the unit inactive without failing and writes the reason to its
+journal. `mmdvmhost.service` (and `dstarrepeater.service` for the D-Star
+services) has `Wants=` on the gateways, so starting the controller starts
+the gateways whose conditions hold. The handler names in `$GOSPOT_SBIN_DIR`
+remain, as wrappers over `systemctl start|stop|restart|status`. The condition
+helper does not start a second copy of a daemon that runs outside its unit;
+`gospot-radio-takeover` (once, on a board upgraded from the shell handlers)
+stops such processes and starts the controller unit, and the package's
+`postinst` says when it is needed. `$RADIO_SHARE_DIR/units` lists unit and
+daemon for these tools. Plus `gospot-hostfiles.service`/`.timer` (daily
+`HostFilesUpdate.sh`, 10 minutes after boot, up to 2 hours of randomised
+delay, `Persistent=true`).
 **Only the host-file timer is enabled on install**; every radio unit stays
 disabled, for the operator or `radio/migrate-board` to enable. `RADIO_USER`
 (`mmdvm`) is created as a system account in `dialout` and `tty` and owns

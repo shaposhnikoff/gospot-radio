@@ -113,17 +113,26 @@ will ask for the new credentials.
 ### Enable the radio services
 
 Radio units are installed disabled on purpose — an unconfigured hotspot should
-not transmit. Enable only the modes you use, after setting the callsign and
-frequency:
+not transmit. After setting the callsign and frequency, enable the
+controller; it starts the gateways of the modes you switched on (each unit
+checks its own start conditions, as the classic service handlers did):
 
 ```sh
-sudo systemctl enable --now mmdvmhost.service     # the multi-mode controller
-sudo systemctl enable --now dmrgateway.service    # DMR networks (BrandMeister, DMR+, ...)
-sudo systemctl enable --now ysfgateway.service    # and p25gateway, nxdngateway, m17gateway, ...
-systemctl status mmdvmhost.service
+sudo systemctl enable --now mmdvmhost.service     # the controller and the gateways it needs
+systemctl status mmdvmhost.service ysfgateway.service
+journalctl -u dmrgateway -n 3 --no-pager          # why a gateway did not start
 ```
 
-The Configuration page restarts the units it owns once they are enabled.
+systemd runs every daemon itself and restarts one that dies. The
+Configuration page restarts the units after an Apply.
+
+**Upgrading a board from GoSpot 0.5 or older** (daemons still started by the
+old shell handlers): run once, a few seconds off air —
+
+```sh
+sudo gospot-radio-takeover --check   # lists daemons running outside their units
+sudo gospot-radio-takeover
+```
 
 ### Modem and UART
 
@@ -145,7 +154,7 @@ their dependencies from the Raspberry Pi OS archive:
 
 ```sh
 sudo apt update
-sudo apt install ./gospot_0.5.0-1_armhf.deb ./gospot-radio_0.5.0-1_armhf.deb
+sudo apt install ./gospot_0.6.0-1_armhf.deb ./gospot-radio_0.6.0-1_armhf.deb
 ```
 
 Install them in one command: `gospot-radio` provides the layout that `gospot`
