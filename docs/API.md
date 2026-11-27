@@ -33,7 +33,7 @@ Contents:
 
 | Listener | Unit and flag | Port (`gospot.conf`) | Transport | Login | Methods |
 | --- | --- | --- | --- | --- | --- |
-| Status panel | `gospot-panel`, `-listen :PANEL_PORT` | `PANEL_PORT=8787` | HTTP | none | GET, HEAD |
+| Status panel | `gospot-panel`, `-listen :PANEL_PORT` | `PANEL_PORT=8787` (and `METRICS_LISTEN`) | HTTP | none | GET, HEAD |
 | Operator page | `gospot-stage`, `-operator-listen :OPERATOR_PORT` | `OPERATOR_PORT=8789` | HTTP | none | GET and HEAD only; anything else is `405` |
 | Management | `gospot-wizard`, `-admin-listen :MANAGEMENT_PORT` | `MANAGEMENT_PORT=8788` | HTTPS (the board's own certificate) | HTTP Basic, user `gospot` | GET, HEAD (pages), POST (changes, with a CSRF token) |
 
@@ -41,7 +41,9 @@ Contents:
   radio logs, builds the dashboard document and serves it. The unit binds
   every interface (`-listen :8787`), but GoSpot treats it as internal: the
   other two listeners reach it on `http://127.0.0.1:PANEL_PORT`. From another
-  machine read the same documents through the operator page.
+  machine read the same documents through the operator page. With
+  `METRICS_ENABLE=1` it also serves the Prometheus `/metrics`, the one route
+  only this listener has.
 * **Operator page** (`panel/operator.go`). The public, read-only dashboard
   and `/kiosk`. It proxies the status panel's JSON, so nothing on this port
   can change the board. No password.
@@ -267,7 +269,8 @@ Row fields (`Heard`, `Local`): `time` call start (UTC), `clock`, `mode`
 ### `GET /api/last_heard.php`
 
 The classic Pi-Star public API (`panel/legacy_heard.go`), kept at its
-original path. `GET` and `HEAD`.
+original path. `GET` and `HEAD`. Its rows come from the same log follower as
+`/api/dashboard` (`RADIO_LOG_SOURCE`: daily files or journald).
 
 Parameter `num_transmissions` (optional): how many rows, default and maximum
 20. An invalid, empty, negative or repeated value returns `[]`.
@@ -293,16 +296,18 @@ All ten fields are strings, as in Pi-Star: `time_utc` (UTC), `mode`,
 
 ### `GET /api/status`
 
-Legacy snapshot of the upstream layout, refreshed every 5 seconds. `200`
-JSON; `503` with `Retry-After: 5` before the first snapshot. The modem and
-master states come from journald and read `unknown` on boards that log to
-files (`RADIO_LOG_SOURCE=files`); the dashboard does not use it. See
-[Stability](#10-stability).
+The status snapshot of the first GoSpot stages (`panel/status.go`), built
+from the same inputs as `/api/dashboard`: the radio log follower
+(`RADIO_LOG_SOURCE`), the process table and the MMDVMHost configuration.
+Rebuilt at most once a second; always `200` JSON. The dashboard pages do not
+use it. See [Stability](#10-stability).
 
 ```json
 {"Node": "gospot",
- "Modem": {"State": "unknown", "Detail": "…", "Source": "systemd: mmdvmhost.service", "At": "2026-11-27T23:35:21Z"},
- "Master": {"State": "unknown", "Detail": "…", "Source": "systemd: dmrgateway.service", "At": "2026-11-27T23:35:21Z"},
+ "Modem": {"State": "up", "Detail": "Модем ответил на запрос MMDVMHost.",
+           "Source": "log: /var/log/gospot/MMDVM-*.log", "At": "2026-11-27T23:25:03Z"},
+ "Master": {"State": "down", "Detail": "DMRGateway не запущен.", "Source": "process: DMRGateway",
+            "At": "2026-11-27T23:55:13Z"},
  "Radio": {"Callsign": "M1ABC", "ID": "1234567", "RX": "435.000", "TX": "435.000", "Operation": "Simplex",
            "CC": "1", "Slots": "TS2", "Modes": ["DMR"]},
  "Heard": [{"At": "2026-11-27T23:34:01Z", "Source": "Net", "From": "M0ABC", "To": "TG 2350", "Slot": "2",
@@ -311,11 +316,54 @@ files (`RADIO_LOG_SOURCE=files`); the dashboard does not use it. See
  "UpdatedAt": "2026-11-27T23:35:21Z"}
 ```
 
+| Field | Meaning |
+| --- | --- |
+| `Node` | The board's host name |
+| `Modem` | `State`: `down` when MMDVMHost is not running (`Source: process: MMDVMHost`); otherwise what MMDVMHost last logged about the modem since the panel started: `up` (the modem answered), `down` (an error or the modem closed), `unknown` (opening, or nothing logged yet). `Detail` is a Russian sentence, `At` when it was logged (or now) |
+| `Master` | `State`: `down` when DMRGateway is not running (`process: DMRGateway`), `up` when it confirmed the master login, `down` when the login failed or the connection was lost, `unknown` with nothing logged yet |
+| `Source` | Where the state came from: `process: <name>`, `log: <GOSPOT_LOG_DIR>/<prefix>-*.log` or `journal: <unit>` |
+| `Radio` | Display fields of the MMDVMHost configuration: `Callsign`, `ID`, `RX`, `TX` (MHz), `Operation` (`Simplex`/`Duplex`), `CC`, `Slots`, `Modes` |
+| `Heard`, `HeardAvailable` | The raw last-heard rows (up to 100 calls of the last 24 hours, newest first) and whether the logs have been read |
+| `UpdatedAt` | When the snapshot was built |
+
 ### `GET /` (status panel)
 
 A minimal HTML status page (`panel/status.html`) from the same snapshot,
-refreshing itself every 15 seconds; `503` before the first snapshot. Any
-other path on this listener is `404`.
+refreshing itself every 15 seconds. Any other path on this listener is `404`.
+
+### `GET /metrics` (status panel)
+
+Prometheus metrics (`panel/metrics.go`, MET-01), **off by default**: only with
+`METRICS_ENABLE=1` in `gospot.conf`; with `0` the route does not exist
+(`404`) and nothing is collected. `METRICS_LISTEN=panel` (the default) serves
+it here on `PANEL_PORT`; `METRICS_LISTEN=<[IP]:port>` (for example
+`127.0.0.1:9101`) serves it on a listener of its own that has only
+`/metrics`, and the panel port then answers `404`. The operator port never
+serves or proxies it. No password; no secrets, addresses or callsigns in the
+labels. `GET` and `HEAD`, `Content-Type: text/plain; version=0.0.4`; the
+document is rebuilt at most once a second.
+
+The families, in short (the full table, units, Prometheus and Grafana
+set-up are in [OPERATION.md section 15](OPERATION.md#15-metrics-prometheus-and-grafana)):
+
+| Family | What |
+| --- | --- |
+| `gospot_info{version,hostname,controller}`, `gospot_heard_ready` | Identity; the radio logs are readable |
+| `gospot_cpu_temperature_celsius`, `gospot_load1/5/15`, `gospot_memory_*_bytes`, `gospot_root_disk_*_bytes`, `gospot_uptime_seconds` | Host health |
+| `gospot_mode_enabled{mode}`, `gospot_network_state{mode}` | Modes Enabled; Network Status as 0 off, 1 ok, 2 amber, 3 red |
+| `gospot_monitor_active`, `gospot_monitor_down{mode}`, `gospot_monitor_restarts{mode}` | The network status monitor |
+| `gospot_calls_total{mode,source}`, `gospot_call_duration_seconds{mode,source}` (histogram), `gospot_call_last_*` | Calls since the panel started and the last call's BER, loss, RSSI, time |
+| `gospot_unit_active{unit}`, `gospot_unit_restarts_total{unit}` | Radio units and systemd's `NRestarts` |
+
+```
+gospot_info{version="dev",hostname="gospot",controller="mmdvmhost"} 1
+gospot_cpu_temperature_celsius 46
+gospot_network_state{mode="DMR"} 3
+gospot_monitor_down{mode="DMR"} 1
+gospot_calls_total{mode="DMR",source="Net"} 0
+```
+
+(From the stand, trimmed: calls are counted only when they end after the panel started.)
 
 ---
 
@@ -337,7 +385,7 @@ dashboard and status must be JSON objects, the heard list a JSON array.
 | Status | When |
 | --- | --- |
 | `200` | The status panel's reply |
-| `502` | The status panel is unreachable, answered non-`200` (including its `503` before the first snapshot) or with the wrong shape |
+| `502` | The status panel is unreachable, answered non-`200` or with the wrong shape |
 | `503` | `/api/last_heard.php` only: the panel's `503`, body `[]` |
 
 ### `GET /api/hoseline/groups`
@@ -378,12 +426,6 @@ Frames to the browser: text JSON events `{"type":"listening","tg":91}`,
 `200` `ok` (text) when the UI files are readable; `503` otherwise. For
 watchdogs and load balancers.
 
-### `GET /metrics` (operator)
-
-Prometheus text (`version=0.0.4`) with one counter,
-`gospot_operator_requests_total`, the requests this listener served since
-start. MET-01 adds full metrics on the status panel; see [Stability](#10-stability).
-
 ### `GET /runtime.json` (operator)
 
 `{"backend":"gospot-go","wizardPort":8788}`: tells the page the management
@@ -394,7 +436,7 @@ port. Internal.
 `/` and `/kiosk` serve the single-page app (`index.html`); `/kiosk` is the
 wall-screen view. Other paths serve its files (`.html .js .css .svg .png .ico
 .woff2 .webp`, at most 16 MiB, no path outside the UI directory); anything
-else is `404`.
+else is `404` — including `/metrics`, which only the status panel serves.
 
 ### Classic addresses: `/index.php`, `/mmdvmhost/lh.php`, `/kiosk/`, `/admin/{page}`
 
@@ -1000,6 +1042,22 @@ gs_admin /manage/api/links | jq -r '.bm // empty | "\(.master) (\(.id)): static 
 BM 2341 United Kingdom (234123401): static TG91; dynamic TG9990
 ```
 
+**What is not well, from the metrics** (`METRICS_ENABLE=1`; no password, from
+the board itself or wherever the panel port is reachable):
+
+```sh
+curl -fsS http://$GOSPOT:8787/metrics | grep -E '^gospot_(network_state|monitor_down)\{' | grep -v ' 0$'
+```
+
+```
+gospot_network_state{mode="DMR"} 3
+gospot_monitor_down{mode="DMR"} 1
+```
+
+`3` is a red Network Status cell, `2` amber; the second line says the monitor
+reports DMR down. For Prometheus and Grafana see
+[OPERATION.md section 15](OPERATION.md#15-metrics-prometheus-and-grafana).
+
 ---
 
 ## 10. Stability
@@ -1021,9 +1079,13 @@ you do not know.
 | `GET /manage/api/bm/profile`, `GET /manage/api/bm/talkgroup` | management |
 | `GET /manage/api/backup/classic` (download) | management |
 
-**Legacy**, kept for compatibility and expected to change: `GET /api/status`
-and `GET /` of the status panel (MET-01 fixes or removes them), the operator
-`GET /metrics` (one counter; full metrics come with MET-01).
+`GET /metrics` (status panel, when enabled) is public too: metric names,
+labels and the meaning of values change only with an entry in Changes; new
+series may appear.
+
+**Legacy**, kept for compatibility: `GET /api/status` and `GET /` of the
+status panel. They work and are built from the same inputs as the dashboard,
+but no page uses them; use `/api/dashboard` (or `/metrics`) in new scripts.
 
 **Internal**: everything else, in particular every `POST`, the editors'
 `GET` replies (their shape follows the admin page), `/runtime.json`, the
@@ -1046,10 +1108,16 @@ the status code.
   operator page and management listeners started from this tree with a fixture
   `gospot.conf`, and against the isolated stand
   `dashboard/qa/real-write/run.sh --preview --bm` (real Go server, root helpers
-  and a local BrandMeister API, no radio). Values such as addresses and IDs in
-  the samples are fixtures.
+  and a local BrandMeister API, no radio); `/metrics` with `METRICS_ENABLE=1`
+  on the first. Values such as addresses and IDs in the samples are fixtures.
 
 ## 12. Changes
 
 * 2026-11-28 — first version (API-01), describing release 0.7.0 with the
   BrandMeister page (BM-01).
+* 2026-11-28 — MET-01: `GET /metrics` on the status panel or `METRICS_LISTEN`
+  with `METRICS_ENABLE=1` (default off, `404`); the operator port's
+  `/metrics` counter is gone (`404`). `/api/status`, `/` and
+  `/api/last_heard.php` are built from the shared inputs: `Source` reads
+  `log: …`, `journal: …` or `process: …`, the modem state can be `down`, and
+  `/api/status` no longer answers `503` before a first snapshot.
