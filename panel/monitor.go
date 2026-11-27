@@ -224,9 +224,17 @@ func (m *monitor) snapshot() monitorState {
 func (m *monitor) run(ctx context.Context) {
 	tick := time.NewTicker(m.cfg.interval)
 	defer tick.Stop()
+	// The unit's RuntimeDirectory normally exists; elsewhere create it once.
+	_ = os.MkdirAll(filepath.Dir(m.cfg.stateFile), 0o755)
+	lastErr := ""
 	for {
-		if err := writeMonitorState(m.cfg.stateFile, m.step(ctx)); err != nil {
-			m.logf("monitor: %v", err)
+		// A failing write is logged when it starts and when it changes, not
+		// every interval.
+		if err := writeMonitorState(m.cfg.stateFile, m.step(ctx)); err != nil && err.Error() != lastErr {
+			lastErr = err.Error()
+			m.logf("monitor: cannot write the state: %v", err)
+		} else if err == nil {
+			lastErr = ""
 		}
 		select {
 		case <-ctx.Done():

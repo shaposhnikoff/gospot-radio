@@ -21,7 +21,9 @@ const work = mkdtempSync(join(tmpdir(), 'gospot-package-test-'));
 const testSettings = join(work, 'gospot.conf');
 writeFileSync(testSettings, packagedSettings
   .replace(/^DASHBOARD_UI_DIR=.*$/m, 'DASHBOARD_UI_DIR=' + ui)
-  .replace(/^DASHBOARD_LIB_DIR=.*$/m, 'DASHBOARD_LIB_DIR=' + join(root, settings.DASHBOARD_LIB_DIR)));
+  .replace(/^DASHBOARD_LIB_DIR=.*$/m, 'DASHBOARD_LIB_DIR=' + join(root, settings.DASHBOARD_LIB_DIR))
+  // The monitor's state goes where systemd's RuntimeDirectory would be on a board.
+  .replace(/^MONITOR_STATE_FILE=.*$/m, 'MONITOR_STATE_FILE=' + join(work, 'monitor', 'state.json')));
 const children = [];
 const runner = arch() === 'arm' ? binary : 'qemu-arm-static';
 const prefix = arch() === 'arm' ? [] : [binary];
