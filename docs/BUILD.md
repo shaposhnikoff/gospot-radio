@@ -417,6 +417,7 @@ qa/real-write/run.sh --tgif
 qa/real-write/run.sh --hoseline
 qa/real-write/run.sh --monitor
 qa/real-write/run.sh --modes
+qa/real-write/run.sh --profiles
 qa/real-write/run.sh --preview             # interactive stand, no assertions
 qa/real-write/run.sh --dist build/release-<id>/ui   # ship a built release instead of rebuilding
 ```
@@ -443,6 +444,7 @@ set of scenario flags and what each one proves:
 | `--hoseline` | Against a local spotter double: the table under Local RF Activity lists the configured talkgroups; Play opens exactly one relay (the spotter saw the page token, the `Origin` and the `spotter` subprotocol, then the subscription); μ-law frames and start/end events arrive and the status links the caller; Stop closes the upstream connection; at `HOSELINE_MAX_LISTENERS` Play shows the limit error without a new relay; audio also works without AudioWorklet; no CSP errors |
 | `--monitor` | YSF on with a `YSFGateway` stand-in, `MONITOR_INTERVAL=2`, `MONITOR_FAIL_AFTER=2`, `MONITOR_MODES=YSF`: the monitor shows YSF green; the stand-in is killed and restarted once through `sudo gospot-monitor` (the test `systemctl` records it), the API and the admin page report `YSF Net down since HH:MM, restarted 1×`; the second restart revives it and the line disappears; the wizard log has the down / restarted / up again lines; radio files and the DMR/MMDVMHost units untouched. Other scenarios run with `MONITOR_ENABLE=0`. |
 | `--modes` | CFG-01, with DMR on and the YSFGateway defaults installed: switching YSF on shows its section without a write, reload or restart; one Apply writes `[System Fusion]`/`[System Fusion Network]` `Enable=1` and WiresX passthrough, keeps `[General]`, `[DMR]`, `[DMR Network]`, `[Modem]`, owner and mode; reopened through the menu it shows the saved value; switching YSF off writes `Enable=0` and keeps the YSF settings; on a 390 px phone leaving without Apply writes nothing. |
+| `--profiles` | PROF-01: profile A (DMR, 438.800 MHz simplex, CC1) and profile B (DMR off, YSF on, 433.450 MHz, startup host YSF00001) saved from the Configuration page (0600 JSON owned by `gospot-wizard`, only `PROFILE_CONTROLS`); A, B, A applied on the Profiles page through the difference and Confirm Apply: B changes only the switches, frequencies and startup host in `/etc/MMDVM-Host.ini`, DMRGateway and YSFGateway, callsign/IDs/`[Modem]`/owner and mode unchanged, DMRGateway then MMDVMHost restarted; A → B → A byte-identical; an identical apply writes nothing; injected MMDVMHost failure rolls back with the error shown; stale difference 409; the admin header shows the profile and `(modified)`; export, import (unknown control 422), rename, delete; no secret in responses, the page or the export; 1280 px and 390 px. |
 | `--preview` | Builds and runs `preview.go` as a loopback HTTP gateway and prints its URL for manual inspection. It is not part of any release and not meant for a real board |
 
 How the isolation works, and therefore what the result means:
