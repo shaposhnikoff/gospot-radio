@@ -513,6 +513,18 @@ Live Logs always reads the **file**, whatever `RADIO_LOG_SOURCE` says. With
 `[Log] FileLevel=0` MMDVMHost writes no file and the pane will never fill;
 set `FileLevel=1` in **Expert → Quick Edit → MMDVMHost**.
 
+A source greyed out as `no log files` has no `<prefix>-<date>.log` in
+`GOSPOT_LOG_DIR`: compare its prefix in `LOG_SOURCES` with the `FileRoot` of
+that service's `[Log]` section. If a GoSpot service source (`gospot-panel`
+and the like) stays empty, the management
+service cannot read the journal; it needs `SupplementaryGroups=systemd-journal`
+(shipped in `gospot-wizard.service`):
+
+```sh
+systemctl show -p SupplementaryGroups gospot-wizard.service
+sudo -u gospot-wizard journalctl -u gospot-panel.service -n 3
+```
+
 ---
 
 ## 6. The admin password and the TLS certificate

@@ -298,9 +298,10 @@ uid 0. The status and operator units add sandboxing: `NoNewPrivileges=yes`,
 `ProtectKernelModules`, `ProtectControlGroups` and a restricted
 `RestrictAddressFamilies` (the operator unit also caps tasks and memory). The
 management unit runs with `UMask=0077` and receives its two secrets only
-through systemd credentials. Only `gospot-panel` gets
-`SupplementaryGroups=systemd-journal`, and only so the log follower can read
-the radio journal.
+through systemd credentials. `gospot-panel` and `gospot-wizard` get
+`SupplementaryGroups=systemd-journal`, and only to read journals: the
+panel's log follower reads the radio journal, the management service runs
+`journalctl -u` for the Live Logs unit sources and the workspace radio log.
 
 Nothing else is privileged. **Every write to the system goes through a root
 helper invoked as `/usr/bin/sudo -n <helper> <fixed verb>`**, and the sudoers
@@ -647,9 +648,39 @@ Two small purpose-built codecs support this, rather than a dependency:
 RAM and the root filesystem, deliberately *not* enumerating arbitrary mounts,
 not running gateway binaries to scrape banners, and not exposing addresses or
 gateway configuration. `panel/services.go` reports service state through
-`systemctl show`. `panel/logview.go` and `panel/maintenance.go` serve Live
-Logs (an offset-based tail, 256 KiB per chunk, negative offset meaning "start
-at the current end" as the classic pages do) and the Power/Update pages.
+`systemctl show`. `panel/maintenance.go` serves the Power/Update pages
+(an offset-based tail, 256 KiB per chunk, negative offset meaning "start at
+the current end" as the classic pages do) and hands Live Logs to
+`panel/livelog.go`:
+
+* `LOG_SOURCES` in `gospot.conf` is the registry, parsed and validated with
+  the other settings: `id:kind:value:label[:unit]`, where `file` is a daily
+  file prefix in `GOSPOT_LOG_DIR` (several joined with `+`), `unit` a
+  journald service and `path` the settings key of a fixed `*_LOG` file. The
+  browser sends only an id.
+* `GET /manage/api/livelog/sources` lists the sources with `available`,
+  `hasToday`, the days that have a file (newest first, at most 62) and the
+  service state (one `systemctl is-active` call for all units), plus the
+  default source.
+* `GET /manage/api/livelog?source=<id>&day=<YYYY-MM-DD>&offset=<n>` tails a
+  file source: the first poll returns the last 64 KiB from a line start,
+  later polls at most 256 KiB of complete lines. A unit source takes
+  `cursor=` instead and runs `journalctl -u <unit> -o json` with `-n 200`,
+  then `--after-cursor`, its output cut at 256 KiB. Without `source` it is
+  the classic `live_modem_log.php` (today's MMDVMHost or DStarRepeater log,
+  only new lines). `.../download` takes the same `source` and `day`.
+* The query is checked before anything is read: unknown parameters or ids,
+  a day that is not a date, in the future or older than 400 days, a day for
+  a non-file source, an offset for a unit or a malformed cursor are `400`;
+  a past day without a file is `404`, a stale cursor `410`. Files are opened
+  with `O_NOFOLLOW` and must be regular.
+* One filter, `maskSecrets`, replaces values after `password`, `apikey`,
+  `token`, `secret`, `psk`, `authorization` and similar keys, and URL
+  passwords, with `<hidden>` in the page data and in every download.
+
+`panel/logview.go` serves `/manage/api/log`, a fixed vocabulary of MMDVMHost
+and DMRGateway journald events for the workspace log page; that page is no
+longer reachable from the menu (`#logs` is the classic page).
 
 ## 7. Frontend
 

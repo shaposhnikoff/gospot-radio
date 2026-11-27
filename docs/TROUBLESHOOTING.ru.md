@@ -518,6 +518,18 @@ Live Logs всегда читает **файл**, что бы ни стояло 
 наполнится; поставьте `FileLevel=1` в
 **Expert → Quick Edit → MMDVMHost**.
 
+Источник, показанный неактивным с `no log files`, не имеет файлов
+`<префикс>-<дата>.log` в `GOSPOT_LOG_DIR`: сравните его префикс в
+`LOG_SOURCES` с `FileRoot` в разделе `[Log]` этой службы. Если источник
+службы GoSpot (`gospot-panel` и подобные) остаётся пустым, служба управления не может читать журнал; ей нужна
+`SupplementaryGroups=systemd-journal` (есть в поставляемом
+`gospot-wizard.service`):
+
+```sh
+systemctl show -p SupplementaryGroups gospot-wizard.service
+sudo -u gospot-wizard journalctl -u gospot-panel.service -n 3
+```
+
 ---
 
 ## 6. Пароль админки и TLS-сертификат
