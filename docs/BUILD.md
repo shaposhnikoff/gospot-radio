@@ -527,7 +527,8 @@ snapshot (the SHA-256, owner, group and mode of both radio INIs and the
 `ActiveState` and `InvocationID` of `mmdvmhost.service` and
 `dmrgateway.service`), re-verifies the transferred files' hashes, installs both in one
 `sudo -n apt-get install` (not `dpkg -i`, so a dependency missing on the board
-comes from the archive), runs `dpkg -V gospot gospot-radio` tolerating only the
+comes from the archive; with `--force-confold`, so the board's `gospot.conf` is
+kept and `postinst` merges new keys into it), runs `dpkg -V gospot gospot-radio` tolerating only the
 conffile line, checks that `gospot-stage`, `gospot-wizard`, `gospot-panel` and
 `gospot-hostfiles.timer` are active (the radio services keep whatever state they had), checks that the management listener answers
 `401` without credentials using the board's own certificate, checks that the

@@ -28,8 +28,11 @@ tar -cf - SHA256SUMS "${debs[@]}" | ssh -T -o BatchMode=yes -o StrictHostKeyChec
   before=\$(state)
   t=\$(mktemp -d); trap 'rm -rf \"\$t\"' EXIT
   tar -xf - -C \"\$t\"; cd \"\$t\"; sha256sum -c SHA256SUMS
-  # apt, not dpkg -i, so a dependency missing on the board comes from the archive.
-  sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${debs[*]/#/./}
+  # apt, not dpkg -i, so a dependency missing on the board comes from the
+  # archive. The board's gospot.conf is kept (postinst merges new keys into
+  # it), as the Update page does.
+  sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y -q \\
+    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold ${debs[*]/#/./}
   dpkg-query -W gospot gospot-radio
   { sudo -n dpkg -V gospot gospot-radio || true; } | grep -v ' c /etc/gospot/gospot.conf\$' | { ! grep .; }
   # GoSpot must run; the radio services keep whatever state they had (compared below).

@@ -542,7 +542,9 @@ scripts/install-release deb-<номер запуска>-<12 символов к�
 владелец, группа и режим обоих радио-INI плюс `ActiveState` и
 `InvocationID` у `mmdvmhost.service` и `dmrgateway.service`), повторно сверяет
 хеши переданных файлов, ставит оба пакета одним `sudo -n apt-get install` (а
-не `dpkg -i`, чтобы недостающая на плате зависимость пришла из архива),
+не `dpkg -i`, чтобы недостающая на плате зависимость пришла из архива; с
+`--force-confold`, чтобы `gospot.conf` платы остался, а `postinst` дописал в
+него новые ключи),
 выполняет `dpkg -V gospot gospot-radio`, допуская только строку conffile,
 проверяет активность `gospot-stage`, `gospot-wizard`, `gospot-panel` и
 `gospot-hostfiles.timer` (радиослужбы
