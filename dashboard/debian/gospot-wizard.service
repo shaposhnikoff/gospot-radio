@@ -5,6 +5,8 @@ After=network.target
 [Service]
 User=gospot-wizard
 Group=gospot-wizard
+# Live Logs and the radio log read service journals (journalctl -u).
+SupplementaryGroups=systemd-journal
 UMask=0077
 ExecStart=@EXECSTART@
 Restart=on-failure
