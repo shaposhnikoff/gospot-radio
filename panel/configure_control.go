@@ -1524,10 +1524,20 @@ func ctlApplyHardware(w ctlWriter, f cfgForm) error {
 	}
 	switch m.duplex {
 	case 0:
+		// A simplex modem cannot run duplex: "Duplex" on it is the
+		// half-duplex split of the Controller Mode, with Duplex=0.
 		w.set(ctlMM, "General", "Duplex", "0")
 		w.set(ctlMM, "DMR Network", "Slot1", "0")
 	case 1:
-		w.set(ctlMM, "General", "Duplex", "1")
+		// Deviation: the reference sets Duplex=1 for every duplex-capable
+		// modem after the Controller Mode handler, so choosing "Simplex
+		// Node" on a duplex hat left [General] Duplex=1 (with RX = TX and
+		// Slot1=0). A duplex hat runs either way, so the Controller Mode
+		// decides whenever it is posted (ctlApplyTRX ran before); the
+		// modem's default applies only without it.
+		if ctlPost(f, "trxMode") == "" {
+			w.set(ctlMM, "General", "Duplex", "1")
+		}
 	}
 	w.set(ctlMM, "Modem", "Protocol", "uart")
 	w.set(ctlMM, "Modem", "UARTPort", w.p.value(ctlMM, "Modem", "Port"))
