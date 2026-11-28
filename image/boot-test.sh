@@ -2,9 +2,10 @@
 # boot-test.sh IMAGE[.xz]: run the system inside a built image and probe it.
 #
 # The image's root partition is attached to a loop device, mounted on a
-# writable copy and entered with chroot; the armhf programs run through
-# qemu-arm-static (binfmt_misc). First boot runs, then the three services
-# start and every listener is probed.
+# writable copy and entered with chroot; the armhf programs run natively on
+# an arm64 machine whose CPU has AArch32, otherwise through qemu-arm-static
+# (binfmt_misc). First boot runs, then the three services start and every
+# listener is probed.
 #
 # Safety: the chroot gets fresh proc, sysfs and tmpfs instances, never a bind
 # of this machine's /dev, /run or /proc, and the script never deletes a
@@ -16,7 +17,8 @@
 # qemu-system-arm -M raspi2b was tried instead and abandoned: its emulated USB
 # ethernet never comes up, so a guest there has no network to probe.
 #
-# Needs: sudo, qemu-arm-static with binfmt_misc, losetup, curl, xz.
+# Needs: sudo, losetup, curl, xz; qemu-arm-static with binfmt_misc unless the
+# machine runs armhf programs itself.
 # Paths, ports and names come from the settings file named in settings.path.
 set -euo pipefail
 [[ $# == 1 && -f $1 ]] || { echo "Usage: $0 IMAGE.img[.xz]" >&2; exit 2; }
@@ -46,9 +48,14 @@ free_port() { # near the configured port: one nothing listens on and not chosen 
 free_port "$PANEL_PORT" >/dev/null; panel_port=${chosen[-1]}
 free_port "$OPERATOR_PORT" >/dev/null; operator_port=${chosen[-1]}
 free_port "$MANAGEMENT_PORT" >/dev/null; wizard_port=${chosen[-1]}
-command -v qemu-arm-static >/dev/null || { echo "qemu-arm-static is not installed" >&2; exit 1; }
-[[ -e /proc/sys/fs/binfmt_misc/qemu-arm ]] ||
-	{ echo "binfmt_misc has no qemu-arm handler (install qemu-user-static)" >&2; exit 1; }
+# An arm64 CPU with AArch32 runs the image's programs itself; anything else
+# needs qemu-arm in binfmt_misc (checked once the image is mounted).
+qemu=
+if [[ -e /proc/sys/fs/binfmt_misc/qemu-arm ]]; then
+	qemu=$(command -v qemu-arm-static) || { echo "qemu-arm-static is not installed" >&2; exit 1; }
+elif [[ $(uname -m) != aarch64 ]]; then
+	echo "binfmt_misc has no qemu-arm handler (install qemu-user-static)" >&2; exit 1
+fi
 
 work=$(mktemp -d "${BUILD_PARENT:-$IMAGE_BUILD_PARENT}/$IMAGE_NAME-boot.XXXXXXXX")
 root=$work/root loop= mounted=()
@@ -108,7 +115,9 @@ esac
 loop=$(sudo losetup --show -fP "$work/disk.img")
 sudo mount "${loop}p2" "$root"
 sudo mount "${loop}p1" "$root/boot/firmware"
-sudo cp /usr/bin/qemu-arm-static "$root/usr/bin/"
+[[ -z $qemu ]] || sudo cp "$qemu" "$root/usr/bin/"
+sudo chroot "$root" /bin/true ||
+	{ echo "this machine runs no $IMAGE_ARCH programs: no AArch32 and no qemu-arm in binfmt_misc" >&2; exit 1; }
 # Fresh instances only. /dev is a tmpfs with the few nodes the programs need,
 # never this machine's devtmpfs, which is shared and would be damaged by a
 # careless write or delete inside the chroot.

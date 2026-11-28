@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build the Raspberry Pi OS image of the product locally with Docker and a pinned
 # pi-gen: stage0..stage2 (Lite) plus stage-local, which installs the local
-# radio and dashboard packages with apt. Never run in CI. Every path, name
+# radio and dashboard packages with apt. Runs locally and in CI
+# (.github/workflows/image.yml, from a release's packages). Every path, name
 # and port comes from the settings file named in image/settings.path.
 set -euo pipefail
 
@@ -140,6 +141,13 @@ EOF
 tag=$IMAGE_NAME-pigen:$id
 sed -i -e "s/ -t pi-gen / -t $tag /" -e "s/^  pi-gen \\\\$/  $tag \\\\/" "$pigen/build-docker.sh"
 [[ $(grep -c "$tag" "$pigen/build-docker.sh") == 2 ]] || { echo "pi-gen build-docker.sh changed; update the tag rewrite" >&2; exit 1; }
+# pi-gen builds in an i386 container on every 64-bit host. An arm64 host
+# cannot run one without emulating it all, and an arm64 container runs the
+# armhf build natively where the CPU has AArch32 (GitHub's ubuntu-24.04-arm):
+# give aarch64 pi-gen's native base image, as on 32-bit ARM hosts.
+sed -i 's/^  x86_64|aarch64)$/  x86_64)/' "$pigen/build-docker.sh"
+grep -qx '  x86_64)' "$pigen/build-docker.sh" && ! grep -q 'aarch64' "$pigen/build-docker.sh" ||
+	{ echo "pi-gen build-docker.sh changed; update the aarch64 base image rewrite" >&2; exit 1; }
 
 {
 	echo "pi-gen $IMAGE_PIGEN_REPO $pigen_rev"
