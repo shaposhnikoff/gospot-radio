@@ -101,10 +101,7 @@ func ctlToggle(name string, on bool, aria string) cfgControl {
 
 // ctlReveal marks a mode switch: changing it asks the server which sections
 // the page shows now (CFG-01 preview), before anything is saved.
-func ctlReveal(t cfgControl) cfgControl {
-	t.Attrs["reveal"] = "1"
-	return t
-}
+func ctlReveal(t cfgControl) cfgControl { return cfgRevealing(t) }
 
 func ctlOptionValues(options []linkOption) []string {
 	out := make([]string, len(options))

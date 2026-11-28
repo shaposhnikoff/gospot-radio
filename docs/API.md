@@ -665,24 +665,40 @@ A section has `id`, `title`, `rows`, `apply` (shows Apply Changes) and `form`
 `align`, `style`, `label`, `tooltip` and `controls`; a control has `kind`
 (`text`, `password`, `select`, `radio`, `toggle`, `hidden`, `static`,
 `button`), `name`, `value`, `text`, `options` (`[{value, label}]`) and
-`attrs`. The control names are the form keys.
+`attrs`. The control names are the form keys. `attrs.reveal: "1"` marks a
+control whose value decides which sections or rows are shown (the mode
+switches, the DMR Master): the page previews on change. `attrs.required: "1"`
+with `defaultValue` and `hint` marks a field the page highlights while it is
+empty or equal to `defaultValue` (Hotspot Security of a BrandMeister master,
+issue #32).
 
 `POST` body: `{"revision": "<from GET>", "form": {"<control name>": "<value>", …}, "preview": false}`.
 Only the controls you send are considered; toggles are `ON`/`OFF`. With
 `"preview": true` nothing is written and the reply is
-`{"revision", "sections"}` as the changed mode switches would show them.
+`{"revision", "sections"}` as the changed mode switches and the chosen DMR
+Master would show them.
 Otherwise the changes are validated, written atomically and the radio
 services restarted:
 
 ```json
 {"ok": true, "changed": ["dmrgateway", "mmdvmhost"], "restarted": ["dmrgateway.service", "mmdvmhost.service"],
- "enabled": ["mmdvmhost.service", "gospot-watchdog.service"]}
+ "enabled": ["mmdvmhost.service", "gospot-watchdog.service"],
+ "changes": [{"file": "mmdvmhost", "section": "DMR", "key": "ColorCode", "from": "1", "to": "7"},
+             {"file": "mmdvmhost", "section": "DMR Network", "key": "Password", "from": "••••", "to": "••••", "masked": true}],
+ "system": ["modem_ini"]}
 ```
 
 `enabled` is present when the Apply enabled units: one that leaves MMDVMHost
 able to run (controller MMDVMHost, a Radio/Modem Type, a mode on) enables
 `mmdvmhost.service` and `gospot-watchdog.service` if they are disabled (issue
-#30). `{"ok": true, "changed": []}` when nothing differs. `409` stale
+#30). `changes` lists every key written, *was → now* (`from`/`to` `null`: the
+key was missing / is removed), with password-like values masked (the profile
+preview's rule), and `system` names the system settings changed, never their
+values (issue #33; the page's summary card). `{"ok": true, "changed": [],
+"restarted": [], "changes": [], "system": []}` when nothing differs. `GET`
+adds `"pending": ["config"]` when the untouched main form would still write
+something (a board without a controller marker, issue #28): the page then
+offers its Apply although nothing was edited. `409` stale
 revision, `422` invalid value (the message says which; also `Radio/Modem
 Type: choose your modem first ...` for an Apply that would leave a mode on
 with no modem type), `502` the configuration could not be read.
@@ -835,7 +851,9 @@ starts with `RX` on a duplex one); `pinned` the pin flag.
 * `{"action": "apply", "id": "…", "revision": "<from preview>"}` writes the
   same plan through the Configuration helper (atomic, services restarted,
   rolled back on failure) and records the profile as active →
-  `{"ok": true, "profile": "<name>", "changed": ["mmdvmhost", …], "restarted": ["mmdvmhost.service", …]}`;
+  `{"ok": true, "profile": "<name>", "changed": ["mmdvmhost", …], "restarted": ["mmdvmhost.service", …], "changes": […], "system": […]}`
+  (`changes`/`system` as in the Configuration Apply, masked; `enabled` when
+  units were enabled; issue #33);
   `changed` is empty when the profile already matches. `409` when the
   configuration changed since the preview, `422` with the helper's reason
   (`operation failed; previous settings restored`).
@@ -984,7 +1002,9 @@ Every section of one radio configuration file as key/value pairs
 (flat files: one section named after the file); `404` when not installed.
 `POST {"revision", "values": {"<section>": {"<key>": "<value>"}}}` writes
 the changed keys with the classic rules and restarts that service →
-`{"ok": true}`; `409` stale, `422`.
+`{"ok": true, "changed": ["mmdvmhost"], "restarted": ["mmdvmhost.service"], "changes": […], "system": []}`
+(`changes` as in the Configuration Apply, password-like values masked; empty
+lists when nothing changed; issue #33); `409` stale, `422`.
 
 ### Expert: Full Edit `GET POST /manage/api/expert/full/{file}`
 
@@ -999,7 +1019,8 @@ The whole file as text. `{file}`:
 | `/manage/api/expert/full/rssidat` | `RSSI.dat` |
 
 `GET` → `{"csrf", "exists", "revision", "text"}`. `POST {"revision", "text"}`
-→ `{"ok": true}`, or for cron `{"ok": false, "blocked": [...]}` when lines are
+→ `{"ok": true, "restarted": ["mmdvmhost.service", "dmrgateway.service"]}`
+(the units restarted after the save, issue #33), or for cron `{"ok": false, "blocked": [...]}` when lines are
 refused; `409` stale, `422`.
 
 ### Expert tools: `/manage/api/expert/keys`, `/manage/api/expert/css`, `/manage/api/expert/fw`, `/manage/api/expert/ssh`, `/manage/api/expert/jitter`

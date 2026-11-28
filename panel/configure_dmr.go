@@ -14,7 +14,7 @@ import (
 // 2621-2624). Reference defects fixed here are marked "Fix:".
 
 func init() {
-	registerCfgSection(cfgSectionImpl{ID: "dmr", Order: 50, Build: buildDMRSection, Apply: applyDMRSection})
+	registerCfgSection(cfgSectionImpl{ID: "dmr", Order: 50, Build: buildDMRSection, Apply: applyDMRSection, Reveal: revealDMRSection})
 }
 
 // dmrHost is one DMR_Hosts.txt line: col[0] Name, col[2] Address,
@@ -63,6 +63,7 @@ type dmrView struct {
 	// and port match /etc/mmdvmhost [DMR Network]; "" when none matches.
 	now     string
 	nowHost string // option value of that host
+	nowPass string // that host's default password (DMR_Hosts.txt)
 	gateway bool   // now == "DMRGateway"
 	bm      bool   // BM...
 	freedmr bool   // FreeDMR_...
@@ -86,7 +87,7 @@ func newDMRView(c *cfgContext) *dmrView {
 	addr, port := c.get("mmdvmhost", "DMR Network", "Address"), c.get("mmdvmhost", "DMR Network", "Port")
 	for _, h := range v.hosts {
 		if !strings.HasPrefix(h.Name, "XLX") && addr != "" && h.Addr == addr && h.Port == port {
-			v.now, v.nowHost = h.Name, h.value()
+			v.now, v.nowHost, v.nowPass = h.Name, h.value(), h.Pass
 		}
 	}
 	v.gateway = v.now == "DMRGateway"
@@ -307,6 +308,20 @@ func dmrPassword(name, value string) cfgControl {
 	return cfgControl{Kind: "password", Name: name, Value: value, Attrs: map[string]string{"size": "30", "maxlength": "30"}}
 }
 
+// dmrHSSecurity is a Hotspot Security password field. BrandMeister refuses a
+// hotspot that logs in with the host file's default password (issue #32):
+// for a BrandMeister master the field is marked "required" and names that
+// default, and the page highlights it while it is empty or the default.
+func dmrHSSecurity(name, value string, brandMeister bool, hostDefault string) cfgControl {
+	ctl := dmrPassword(name, value)
+	if brandMeister {
+		ctl.Attrs["required"] = "1"
+		ctl.Attrs["defaultValue"] = hostDefault
+		ctl.Attrs["hint"] = "Set your BrandMeister Hotspot Security password"
+	}
+	return ctl
+}
+
 func dmrLink(text, href string) cfgControl {
 	return cfgControl{Kind: "link", Text: text, Attrs: map[string]string{"href": href, "target": "_new", "style": "color: #000;"}}
 }
@@ -344,20 +359,22 @@ func buildDMRSection(c *cfgContext) *cfgSection {
 
 	mainOpts, _ := v.hostOptions(dmrMainHost)
 	rows = append(rows, dmrRow("dmrMasterHost", dmrLabel("DMR Master:", "DMR Master (MMDVMHost)", "Set your prefered DMR master here"),
-		dmrSelectCell(selectBox("dmrMasterHost", v.nowHost, mainOpts))))
+		dmrSelectCell(cfgRevealing(selectBox("dmrMasterHost", v.nowHost, mainOpts)))))
 
 	bmPassword := v.modem.get("BrandMeister", "Password")
 	if v.gateway {
 		bmOpts, bmBy := v.hostOptions(dmrBMHost)
+		bmSel := dmrSelectedHost(bmOpts, bmBy, c.get("dmrgateway", "DMR Network 1", "Address"), c.get("dmrgateway", "DMR Network 1", "Port"))
+		bmOn := dmrIsOne(c.get("dmrgateway", "DMR Network 1", "Enabled"))
 		rows = append(rows, dmrRow("dmrMasterHost1", dmrLabel("BrandMeister Master:", "BrandMeister Master", "Set your prefered DMR master here"),
-			dmrSelectCell(selectBox("dmrMasterHost1", dmrSelectedHost(bmOpts, bmBy, c.get("dmrgateway", "DMR Network 1", "Address"), c.get("dmrgateway", "DMR Network 1", "Port")), bmOpts))))
+			dmrSelectCell(cfgRevealing(selectBox("dmrMasterHost1", bmSel, bmOpts)))))
 		rows = append(rows, dmrRow("bmHSSecurity", dmrLabel("BM Hotspot Security:", "BrandMeister Password",
 			"Override the Password for BrandMeister with your own custom password, make sure you already configured this using BM Self Care. Empty the field to use the default."),
-			td(dmrPassword("bmHSSecurity", bmPassword))))
+			td(dmrHSSecurity("bmHSSecurity", bmPassword, bmOn, bmBy[bmSel].Pass))))
 		rows = append(rows, dmrRow("bmExtendedId", dmrLabel("BrandMeister Network ESSID:", "BrandMeister Extended ID", "This is the extended ID, to make your DMR ID 9 digits long"),
 			dmrESSIDCell(c, "bmExtendedId", dmrGatewayESSID(c, "DMR Network 1"))))
 		rows = append(rows, dmrRow("dmrGatewayNet1En", dmrLabel("BrandMeister Network Enable:", "BrandMeister Network Enable", "Enable or disable BrandMeister Network"),
-			td(dmrToggle("dmrGatewayNet1En", dmrIsOne(c.get("dmrgateway", "DMR Network 1", "Enabled")), "Enable BrandMeister DMR"))))
+			td(cfgRevealing(dmrToggle("dmrGatewayNet1En", bmOn, "Enable BrandMeister DMR")))))
 		id := c.get("mmdvmhost", "General", "Id")
 		if dmrPresent(c, "dmrgateway", "DMR Network 1", "Id") {
 			id = c.get("dmrgateway", "DMR Network 1", "Id")
@@ -391,7 +408,8 @@ func buildDMRSection(c *cfgContext) *cfgSection {
 			td(dmrToggle("dmrGatewayXlxEn", dmrXLXEnabledShown(c), "Enable XLX Network"))))
 	}
 	if v.bm {
-		rows = append(rows, dmrRow("bmHSSecurity", dmrLabel("Hotspot Security:", "Custom Password", dmrCustomPasswordTip), td(dmrPassword("bmHSSecurity", bmPassword))))
+		rows = append(rows, dmrRow("bmHSSecurity", dmrLabel("Hotspot Security:", "Custom Password", dmrCustomPasswordTip),
+			td(dmrHSSecurity("bmHSSecurity", bmPassword, true, v.nowPass))))
 		id := c.get("mmdvmhost", "General", "Id")
 		if dmrPresent(c, "mmdvmhost", "DMR", "Id") {
 			id = c.get("mmdvmhost", "DMR", "Id")
@@ -551,6 +569,36 @@ func dmrText(val, shown string, max int, label string, noQuotes bool) error {
 		return cfgError(label + ": double quotes are not allowed")
 	}
 	return nil
+}
+
+// revealDMRSection stages the keys that decide the section's rows for the
+// posted form (issue #32): [DMR Network] Address and Port of the chosen DMR
+// Master (BrandMeister and TGIF show Hotspot Security, DMRGateway its
+// network rows) and, in gateway mode, the BrandMeister Master and Network
+// Enable (whether and against which default BM Hotspot Security is checked).
+// Hosts not in DMR_Hosts.txt stage nothing; Apply refuses them.
+func revealDMRSection(c *cfgContext, form cfgForm, p *cfgPlan) {
+	v := newDMRView(c)
+	if v == nil {
+		return
+	}
+	a := &dmrApply{c: c, p: p, v: v, form: form}
+	gateway := v.gateway
+	if h, ok, err := a.pick("dmrMasterHost", true, dmrMainHost, "DMR Master"); err == nil && ok {
+		a.set("mmdvmhost", "DMR Network", "Address", h.Addr)
+		a.set("mmdvmhost", "DMR Network", "Port", h.Port)
+		gateway = h.Name == "DMRGateway"
+	}
+	if !gateway {
+		return
+	}
+	if h, ok, err := a.pick("dmrMasterHost1", true, dmrBMHost, "BrandMeister Master"); err == nil && ok {
+		a.set("dmrgateway", "DMR Network 1", "Address", h.Addr)
+		a.set("dmrgateway", "DMR Network 1", "Port", h.Port)
+	}
+	if val, ok, err := dmrToggleValue(form, "dmrGatewayNet1En", ""); err == nil && ok {
+		a.set("dmrgateway", "DMR Network 1", "Enabled", val)
+	}
 }
 
 func applyDMRSection(c *cfgContext, form cfgForm, p *cfgPlan) error {

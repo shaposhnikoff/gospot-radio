@@ -494,6 +494,10 @@ func TestProfileAPI(t *testing.T) {
 	if code != 200 || len(h.applies) != 1 || !strings.Contains(string(h.applies[0]), `"ColorCode":"7"`) {
 		t.Fatalf("apply: %d %s %q", code, body, h.applies)
 	}
+	// Issue #33: the reply lists the keys for the dialog's summary.
+	if !strings.Contains(body, `"changes":[{"file":"mmdvmhost","section":"DMR","key":"ColorCode"`) || !strings.Contains(body, `"system":[]`) {
+		t.Fatalf("apply reply: %s", body)
+	}
 	if st := readActiveProfile(); st == nil || st.Name != "CC7" || st.ID != cc7 {
 		t.Fatalf("%+v", st)
 	}

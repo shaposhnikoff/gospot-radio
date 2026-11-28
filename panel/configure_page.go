@@ -158,6 +158,12 @@ type cfgSectionImpl struct {
 	// itself whether its files are in use; files that do not exist are never
 	// created.
 	EveryWrite func(c *cfgContext, p *cfgPlan)
+	// Reveal stages the keys that decide which of the section's rows the page
+	// shows for a posted form, as the mode switches do for whole sections
+	// (CFG-01): the DMR Master decides the Hotspot Security rows (issue #32).
+	// It runs on the state the mode switches leave, must decide itself whether
+	// its section is shown, and stages nothing for a value it does not accept.
+	Reveal func(c *cfgContext, form cfgForm, p *cfgPlan)
 }
 
 var cfgSections []cfgSectionImpl
@@ -186,6 +192,8 @@ type cfgPage struct {
 	CSRF     string       `json:"csrf"`
 	Revision string       `json:"revision"`
 	Sections []cfgSection `json:"sections"`
+	// Pending: forms whose Apply writes something although untouched.
+	Pending []string `json:"pending,omitempty"`
 }
 
 func buildCfgPage(c *cfgContext) []cfgSection {
@@ -201,19 +209,35 @@ func buildCfgPage(c *cfgContext) []cfgSection {
 // cfgEffective is c as the mode switches in form would leave it (CFG-01):
 // the MMDVMHost Configuration toggles stage Enable/Enabled keys, and those
 // keys decide which sections the page shows. Only those keys are overlaid;
-// a form the general applier refuses leaves c as it is.
+// a form the general applier refuses leaves the sections as they are. Then each section's
+// Reveal overlays the keys that decide its own rows (issue #32: the DMR
+// Master and the Hotspot Security rows), so the page and the appliers show
+// and read the rows of the posted choice before anything is saved.
 func cfgEffective(c *cfgContext, form cfgForm) *cfgContext {
 	p := &cfgPlan{ctx: c}
-	if applyCtl(c, form, p) != nil {
-		return c
+	eff := c
+	if applyCtl(c, form, p) == nil {
+		eff = cfgOverlay(c, p.change.Changes, func(key string) bool { return key == "Enable" || key == "Enabled" })
 	}
+	r := &cfgPlan{ctx: eff}
+	for _, s := range cfgSections {
+		if s.Reveal != nil {
+			s.Reveal(eff, form, r)
+		}
+	}
+	return cfgOverlay(eff, r.change.Changes, func(string) bool { return true })
+}
+
+// cfgOverlay is c with the planned changes to keys that keep accepts applied
+// to the files that exist; c itself when nothing differs.
+func cfgOverlay(c *cfgContext, changes map[string]map[string]map[string]*string, keep func(key string) bool) *cfgContext {
 	files := map[string]map[string]map[string]string{}
 	maps.Copy(files, c.St.Files)
 	cloned := map[string]bool{} // files copied before the first change
-	for file, sections := range p.change.Changes {
+	for file, sections := range changes {
 		for section, keys := range sections {
 			for key, v := range keys {
-				if key != "Enable" && key != "Enabled" || files[file] == nil {
+				if !keep(key) || files[file] == nil {
 					continue
 				}
 				cur, present := files[file][section][key]
@@ -538,7 +562,8 @@ func serveConfigure(w http.ResponseWriter, r *http.Request, run configHelperFunc
 		if csrf == "" {
 			return
 		}
-		writeJSON(w, 200, cfgPage{CSRF: csrf, Revision: state.Revision, Sections: buildCfgPage(c)})
+		page := buildCfgPage(c)
+		writeJSON(w, 200, cfgPage{CSRF: csrf, Revision: state.Revision, Sections: page, Pending: cfgPending(c, page)})
 	case http.MethodPost:
 		var in struct {
 			Revision string  `json:"revision"`
@@ -564,7 +589,7 @@ func serveConfigure(w http.ResponseWriter, r *http.Request, run configHelperFunc
 			return
 		}
 		if req.Changes == nil && req.System == nil {
-			writeJSON(w, 200, map[string]any{"ok": true, "changed": []string{}})
+			writeJSON(w, 200, cfgApplyReply(c, req, nil))
 			return
 		}
 		body, _ := json.Marshal(req)
@@ -580,13 +605,47 @@ func serveConfigure(w http.ResponseWriter, r *http.Request, run configHelperFunc
 			}
 			http.Error(w, e.Error, 422)
 		default:
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write(out)
+			writeJSON(w, 200, cfgApplyReply(c, req, out))
 		}
 	default:
 		w.Header().Set("Allow", "GET, POST")
 		http.Error(w, "Метод не поддерживается", 405)
 	}
+}
+
+// cfgPending lists the forms whose untouched Apply still writes something
+// (a board without a controller marker: Apply creates it, issue #28), so
+// the page offers their Apply although nothing was edited (issue #33).
+func cfgPending(c *cfgContext, page []cfgSection) []string {
+	ch, err := planCfgApply(c, c.St.Revision, cfgForm(cfgConfigValues(page)))
+	if err != nil || (ch.Changes == nil && ch.System == nil) {
+		return nil
+	}
+	return []string{"config"}
+}
+
+// cfgApplyReply is the answer to an Apply (issue #33): the helper's reply
+// (files changed, units restarted and enabled) plus what the page shows in
+// its summary: every key changed, "was -> now" with password-like values
+// masked (the profile preview's diff), and the names of the system settings
+// changed (never their values).
+func cfgApplyReply(c *cfgContext, req configChange, helperOut []byte) map[string]any {
+	reply := map[string]any{}
+	_ = json.Unmarshal(helperOut, &reply)
+	reply["ok"] = true
+	for _, k := range []string{"changed", "restarted"} {
+		if reply[k] == nil {
+			reply[k] = []string{}
+		}
+	}
+	reply["changes"] = profileKeyChanges(c, req)
+	system := []string{}
+	for op := range req.System {
+		system = append(system, op)
+	}
+	sort.Strings(system)
+	reply["system"] = system
+	return reply
 }
 
 // Helpers shared by the section files.
@@ -614,6 +673,17 @@ func selectBox(name, value string, options []linkOption) cfgControl {
 }
 
 func static(s string) cfgControl { return cfgControl{Kind: "static", Text: s} }
+
+// cfgRevealing marks a control whose value decides which sections or rows the
+// page shows: changing it asks the server for the page as the form now is
+// (the preview), before anything is saved.
+func cfgRevealing(ctl cfgControl) cfgControl {
+	if ctl.Attrs == nil {
+		ctl.Attrs = map[string]string{}
+	}
+	ctl.Attrs["reveal"] = "1"
+	return ctl
+}
 
 // on reports whether a posted toggle is ON.
 func (f cfgForm) on(name string) bool { return strings.EqualFold(f[name], "ON") }

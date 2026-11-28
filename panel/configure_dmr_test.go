@@ -134,7 +134,7 @@ func dmrSetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfgSections = nil
-	registerCfgSection(cfgSectionImpl{ID: "dmr", Order: 50, Build: buildDMRSection, Apply: applyDMRSection})
+	registerCfgSection(cfgSectionImpl{ID: "dmr", Order: 50, Build: buildDMRSection, Apply: applyDMRSection, Reveal: revealDMRSection})
 }
 
 func dmrRowIDs(s *cfgSection) []string {
@@ -706,8 +706,11 @@ func TestDMRApplyChanges(t *testing.T) {
 				"mmdvmhost|DMR Network|Local=<del>", "mmdvmhost|DMR Network|LocalPort=<del>", "mmdvmhost|DMR Network|Options=\"StartRef=4000;RelinkTime=15;\"",
 				"mmdvmhost|DMR Network|Port=55555", "mmdvmhost|DMR Network|RemoteAddress=5.6.7.8", "mmdvmhost|DMR Network|RemotePort=55555",
 				"mmdvmhost|DMR Network|Type=Direct", "ysf2dmr|DMR Network|Local=<del>"}},
+		// The posted master decides the rows (issue #32): with BM direct the
+		// DMRGateway rows are gone, so the password is the direct master's and
+		// the classic BM rule drops the DMR+ Options of DMRGateway.
 		{"gateway to BM direct with password", "gateway", nil, cfgForm{"dmrMasterHost": bmUK, "bmHSSecurity": "pw2"},
-			[]string{"dmrgateway|DMR Network 1|Password=\"pw2\"", "mmdvmhost|DMR Network|Address=44.131.4.1",
+			[]string{"dmrgateway|DMR Network 2|Options=<del>", "mmdvmhost|DMR Network|Address=44.131.4.1",
 				"mmdvmhost|DMR Network|Local=<del>", "mmdvmhost|DMR Network|LocalPort=<del>", "mmdvmhost|DMR Network|Password=\"pw2\"",
 				"mmdvmhost|DMR Network|RemoteAddress=44.131.4.1", "mmdvmhost|DMR Network|Type=Direct", "modem|BrandMeister|Password=\"pw2\"",
 				"ysf2dmr|DMR Network|Local=<del>"}},

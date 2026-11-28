@@ -618,6 +618,23 @@ The master list comes from `/usr/local/etc/DMR_Hosts.txt`.
 Hotspot Security is the password your DMR master expects — it is not the
 dashboard password and not the BrandMeister API key.
 
+The rows follow the master **chosen in the list**, not only the one already
+saved (issue #32): picking a BrandMeister or TGIF master (or `DMRGateway`, or
+another BrandMeister Master in gateway mode) asks the board for the section
+as that choice would show it, before anything is written, so the
+`Hotspot Security` field is there at once. Type the password and press
+`Apply Changes` once: the master and the password are written together, and
+the host file's default password (`passw0rd` for BrandMeister) is not
+written over what you typed. Choosing the old master again removes the row
+and writes nothing. For a BrandMeister master (in gateway mode: while
+`BrandMeister Network Enable` is on) the field is highlighted in yellow with
+"⚠ Set your BrandMeister Hotspot Security password" while it is empty or
+still the host file's default, because BrandMeister refuses a hotspot
+without its own password. The password is never shown: the field is a
+password input, and the Apply summary lists its keys with the value `••••`.
+
+![Hotspot Security highlighted right after choosing a BrandMeister master](screenshots/configuration-hotspot-security.png)
+
 ### 4.7 D-Star Configuration
 
 * `RPT1 Callsign:` — your callsign plus a module letter you choose.
@@ -729,7 +746,14 @@ ask for the new password on the next request; no radio service is touched.
    each one posts **the whole main form**, so pressing the DMR section's
    button also applies anything you changed in General, Firewall, POCSAG and
    so on. Only `Set PSK` and `Set Password` are separate — they post their
-   own two fields and nothing else.
+   own two fields and nothing else. **A button is active only while its form
+   differs from what the page showed** (issue #33): any changed switch, list,
+   option, text or password field — including one in a section a mode switch
+   has just revealed — activates every `Apply Changes`; putting the value
+   back disables them again, and so does a successful Apply. A greyed-out
+   button means there is nothing to apply. The one exception is a board
+   without a controller marker: there the untouched form still creates the
+   marker (issue #28), so `Apply Changes` is active from the start.
 2. **The request.** `POST /manage/api/configure` as JSON, with the CSRF
    token the page was given, carrying the `revision` from the load and every
    control of that form.
@@ -771,22 +795,37 @@ ask for the new password on the next request; no radio service is touched.
    mode on), `mmdvmhost.service` and `gospot-watchdog.service` are then
    enabled if they are disabled; a masked unit is left alone. If enabling
    fails, everything is rolled back as in step 4.
-6. **The page reloads.** On success you see
-   `Your configuration has been applied. Reloading...`, the page scrolls to
-   the top and reloads itself after two seconds, then shows
-   `Your configuration has been applied.` in green. That reload is
-   deliberate: every section is rebuilt from the files that were just
-   written, so what you see afterwards is what is really on disk.
+6. **Progress and the result, without a reload.** While the board works,
+   the pressed button reads `Applying…`, every other button is disabled and a
+   yellow status line under it says `Writing files… Restarting radio
+   services… N s` with the seconds so far (`Writing files…` alone for the
+   password and PSK forms). Then the page reads the configuration again and
+   rebuilds the sections **in place** from what is now on disk — the section
+   you applied stays where it was on the screen — and a green summary card
+   under that button lists what was written: `Changed` (the files),
+   `Settings` (system settings such as the controller marker),
+   `Restarted` (the services), `Enabled at boot` when the Apply enabled
+   MMDVMHost, and every key as `file [section] key: was → now`, the values
+   of password-like keys shown as `••••`. Values you had typed in the other
+   forms (Remote Access Password, Auto AP PSK) are kept. Only switching the
+   controller software reloads the whole page, since the menus change with
+   it; the card and your scroll position are restored after that reload.
+
+   ![Apply in progress: "Applying…" and the status line under the DMR section](screenshots/configuration-apply-progress.png)
+   ![The summary card after the Apply](screenshots/configuration-apply-result.png)
 7. **Errors.** A value the board rejects comes back as a plain English
-   message in a red box, and **nothing is written** — so does an Apply that
+   message in a red card under the button, which stays active, and
+   **nothing is written** — so does an Apply that
    would start MMDVMHost with a mode on and no Radio/Modem Type. If someone else (or
    another tab) changed the configuration while your page was open you get
    `The configuration changed since this page was loaded; reload it` —
    reload and make the change again.
 
-Note that a no-op Apply still shows the green "applied" banner, so the
-banner alone is not proof that something changed. To be sure, see
-"Checking that a change landed" in the troubleshooting guide.
+A failed step answers `operation failed; previous settings restored`, and the
+card adds that the previous files were put back and the services restarted
+with them. The summary card is what the board reports it wrote; to check the
+files themselves, see "Checking that a change landed" in the troubleshooting
+guide.
 
 ### 4.16 Factory Reset
 
@@ -910,7 +949,11 @@ whose mode the profile switches off) is listed as *Not applied*. If the
 configuration changed after the difference was shown, the switch is refused —
 `The configuration changed since the difference was shown; review it again`.
 A profile that already matches writes and restarts nothing; it is only marked
-active.
+active. After **Confirm switch** the dialog shows the same progress line as
+Configuration (`Writing files… Restarting radio services… N s`) and then stays
+open with the summary card — files, services restarted and every key changed,
+password-like values as `••••` — or, on a failure, the error with the note that
+the previous files were put back; **Close** closes it (issue #33).
 
 **Elsewhere.** The dashboard and admin headers and the `/kiosk` header show
 `Profile: <name>`, with `(modified)` as above. On the admin dashboard
@@ -977,6 +1020,12 @@ A file that is not installed answers `<name> is not installed`. If the file
 changed while the page was open you get
 `The file changed since this page was loaded; reload it`.
 
+As in Configuration (issue #33), the `Apply Changes` buttons are active only
+while a value differs from the file; the pressed one shows `Applying…` with
+`Writing the file… Restarting its service… N s` under it, the tables are read
+again in place and a summary card lists the keys changed (`file [section]
+key: was → now`, passwords as `••••`) and the service restarted.
+
 There is no Quick Edit for M17 (as in the reference), and the
 `starnetserver` editor exists in the API but has no menu entry.
 
@@ -1002,8 +1051,10 @@ model.
 | `RSSI Dat` | `/usr/local/etc/RSSI.dat` | nothing |
 
 If the file does not exist yet the page says
-`This file does not exist yet; saving will create it.` After a successful
-save the page re-reads the file and warns
+`This file does not exist yet; saving will create it.` `Apply Changes` is
+active only while the text differs from the file (issue #33); while it saves,
+a status line shows the seconds, and a summary card then names the services
+restarted. After a successful save the page re-reads the file and warns
 `The saved file differs from what was submitted.` if anything was changed on
 the way in.
 

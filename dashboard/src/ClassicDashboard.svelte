@@ -191,7 +191,7 @@
         {/if}
       </div>
       <ProfileSwitch target={pswitch} csrf={pcsrf} onclose={() => { pswitch = null; }}
-        ondone={r => { pswitch = null; presult = r; void loadPlist(); }} />
+        ondone={r => { presult = r; void loadPlist(); }} />
     {:else if profileLabel(d)}<p class="profile" style="text-align: center; color: #ffffff;" data-testid="dashboard-profile">{profileLabel(d)}</p>{/if}
     <p style="padding-right: 5px; text-align: right; color: #ffffff;">
       {#if admin}

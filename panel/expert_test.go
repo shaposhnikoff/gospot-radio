@@ -65,6 +65,12 @@ func TestQuickEditApplyRules(t *testing.T) {
 		strings.Join(got.Restart, ",") != "mmdvmhost.service" || got.Revision != "r1" {
 		t.Fatalf("%+v", got)
 	}
+	// Issue #33: the reply lists the keys for the page's summary, the
+	// password masked.
+	if b := w.Body.String(); !strings.Contains(b, `"key":"Password","from":null,"to":"••••","masked":true`) ||
+		!strings.Contains(b, `"key":"Display","from":null,"to":"none"`) || strings.Contains(b, "newpw") || !strings.Contains(b, `"ok":true`) {
+		t.Fatalf("reply: %s", b)
+	}
 	got = configChange{}
 	w = httptest.NewRecorder()
 	serveExpert(w, maintenanceRequest("POST", "/manage/api/expert/ircddbgateway", `{"revision":"r1","values":{"ircddbgateway":{"gatewayCallsign":"M0XYZ","ircddbPassword":""}}}`, true), fakeConfigure(t, &got, false))
