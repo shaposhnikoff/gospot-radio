@@ -3,21 +3,17 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -181,136 +177,139 @@ func wizardHandler(helper wizardHelper, assetDir string) http.HandlerFunc {
 			}
 			operatorProxy(w, r, dashboardClient, panelURL(), "/api/dashboard", true)
 			return
-		case "/manage/api/log", "/manage/api/log/download":
-			serveRadioLog(w, r)
-			return
 		}
-		if path != "/" {
-			if path != wizardConfigPath {
-				serveWizardAsset(w, r, assetDir)
-				return
-			}
-			if r.Method != http.MethodGet {
-				h.Set("Allow", "GET")
+		if path == "/" {
+			// The built-in HTML form that answered here is gone (#19): the
+			// Station Settings page of /manage/ uses /manage/api/config.
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				h.Set("Allow", "GET, HEAD")
 				http.Error(w, "Метод не поддерживается", 405)
 				return
 			}
-		}
-		action, data := "read", []byte("{}")
-		token := ""
-		if c, err := r.Cookie(wizardCookie); err == nil && len(c.Value) == 64 {
-			if _, err := hex.DecodeString(c.Value); err == nil {
-				token = c.Value
-			}
-		}
-		switch r.Method {
-		case http.MethodGet:
-		case http.MethodPost:
-			if origin := r.Header.Values("Origin"); len(origin) != 1 || !strings.EqualFold(origin[0], "https://"+r.Host) || token == "" {
-				http.Error(w, "Запрос отклонён. Обновите страницу.", 403)
-				return
-			}
-			if r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
-				http.Error(w, "Неверный формат", 415)
-				return
-			}
-			r.Body = http.MaxBytesReader(w, r.Body, 8192)
-			if err := r.ParseForm(); err != nil {
-				var large *http.MaxBytesError
-				if errors.As(err, &large) {
-					http.Error(w, "Слишком большой запрос", 413)
-				} else {
-					http.Error(w, "Неверная форма", 400)
-				}
-				return
-			}
-			form := r.PostForm
-			if subtle.ConstantTimeCompare([]byte(token), []byte(form.Get("csrf"))) != 1 {
-				http.Error(w, "Запрос отклонён. Обновите страницу.", 403)
-				return
-			}
-			action = form.Get("action")
-			switch action {
-			case "apply":
-				values := map[string]any{}
-				for _, key := range []string{"callsign", "uart", "master", "password"} {
-					v := form.Get(key)
-					if (v == "" && key != "password") || len(v) > 1024 || strings.ContainsAny(v, "\r\n\x00") {
-						http.Error(w, "Проверьте поля формы", 400)
-						return
-					}
-					values[key] = v
-				}
-				for _, key := range []string{"radio_id", "frequency", "claim", "port"} {
-					n, err := strconv.ParseUint(form.Get(key), 10, 32)
-					if err != nil || n == 0 || (key == "port" && n > 65535) {
-						http.Error(w, "Проверьте числовые поля", 400)
-						return
-					}
-					values[key] = n
-				}
-				data, _ = json.Marshal(values)
-			case "rollback":
-			default:
-				http.Error(w, "Неизвестное действие", 400)
-				return
-			}
-		default:
-			h.Set("Allow", "GET, POST")
-			http.Error(w, "Метод не поддерживается", 405)
+			http.Redirect(w, r, "/manage/", http.StatusFound)
 			return
 		}
-		select {
-		case slot <- struct{}{}:
-			defer func() { <-slot }()
-		default:
-			http.Error(w, "Настройки заняты. Повторите позже.", 503)
+		if path != wizardConfigPath {
+			serveWizardAsset(w, r, assetDir)
 			return
 		}
-		parent, limit := r.Context(), 20*time.Second
-		if action != "read" {
-			// A closed browser tab must not interrupt an in-progress config transaction.
-			parent, limit = context.WithoutCancel(parent), 110*time.Second
-		}
-		ctx, cancel := context.WithTimeout(parent, limit)
-		defer cancel()
-		out, err := helper(ctx, action, data)
-		if err != nil {
-			http.Error(w, "Не удалось выполнить операцию. Проверьте настройки и журнал службы.", 502)
-			return
-		}
-		if action != "read" {
-			http.Redirect(w, r, "/?done="+action, http.StatusSeeOther)
-			return
-		}
-		var cfg wizardConfig
-		if err := json.Unmarshal(out, &cfg); err != nil {
-			http.Error(w, "Не удалось прочитать настройки", 502)
-			return
-		}
-		if token == "" {
-			var nonce [32]byte
-			if _, err := rand.Read(nonce[:]); err != nil {
-				http.Error(w, "Управление недоступно", 503)
-				return
-			}
-			token = hex.EncodeToString(nonce[:])
-			http.SetCookie(w, &http.Cookie{Name: wizardCookie, Value: token, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-		}
-		if path == wizardConfigPath {
-			h.Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(struct {
-				Config wizardConfig `json:"config"`
-				CSRF   string       `json:"csrf"`
-			}{cfg, token})
-			return
-		}
-		h.Set("Content-Type", "text/html; charset=utf-8")
-		_ = wizardPage.Execute(w, struct {
-			wizardConfig
-			Token, Done string
-		}{cfg, token, r.URL.Query().Get("done")})
+		serveStationConfig(w, r, helper, slot)
 	}
+}
+
+// serveStationConfig is the API of the Station Settings page: GET reads the
+// seven open station values through the root helper (with the CSRF token);
+// POST applies them, or rolls the last apply back, as JSON with the
+// X-GoSpot-CSRF header like every other editor, and answers 204.
+func serveStationConfig(w http.ResponseWriter, r *http.Request, helper wizardHelper, slot chan struct{}) {
+	action, data := "read", []byte("{}")
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPost:
+		if !archiveCSRF(r) {
+			http.Error(w, "Запрос отклонён. Обновите страницу.", 403)
+			return
+		}
+		if archiveHeader(r, "Content-Type") != "application/json" {
+			http.Error(w, "Ожидается JSON", 415)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8192))
+		if err != nil {
+			http.Error(w, "Слишком большой запрос", 413)
+			return
+		}
+		if action, data, err = stationChange(body); err != nil {
+			http.Error(w, "Проверьте поля формы", 400)
+			return
+		}
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		http.Error(w, "Метод не поддерживается", 405)
+		return
+	}
+	select {
+	case slot <- struct{}{}:
+		defer func() { <-slot }()
+	default:
+		http.Error(w, "Настройки заняты. Повторите позже.", 503)
+		return
+	}
+	parent, limit := r.Context(), 20*time.Second
+	if action != "read" {
+		// A closed browser tab must not interrupt an in-progress config transaction.
+		parent, limit = context.WithoutCancel(parent), 110*time.Second
+	}
+	ctx, cancel := context.WithTimeout(parent, limit)
+	defer cancel()
+	out, err := helper(ctx, action, data)
+	if err != nil {
+		http.Error(w, "Не удалось выполнить операцию. Проверьте настройки и журнал службы.", 502)
+		return
+	}
+	if action != "read" {
+		w.WriteHeader(204)
+		return
+	}
+	var cfg wizardConfig
+	if err := json.Unmarshal(out, &cfg); err != nil {
+		http.Error(w, "Не удалось прочитать настройки", 502)
+		return
+	}
+	csrf := editorToken(w, r)
+	if csrf == "" {
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(struct {
+		Config wizardConfig `json:"config"`
+		CSRF   string       `json:"csrf"`
+	}{cfg, csrf})
+}
+
+var errStationChange = errors.New("invalid station settings change")
+
+// stationChange checks a POST body of /manage/api/config: {"action":"rollback"}
+// or {"action":"apply"} with exactly the seven values and "password" (empty
+// keeps the network password). It returns the helper action and its input.
+func stationChange(body []byte) (string, []byte, error) {
+	var in map[string]json.RawMessage
+	var action string
+	if json.Unmarshal(body, &in) != nil || json.Unmarshal(in["action"], &action) != nil {
+		return "", nil, errStationChange
+	}
+	delete(in, "action")
+	switch action {
+	case "rollback":
+		if len(in) != 0 {
+			return "", nil, errStationChange
+		}
+		return action, []byte("{}"), nil
+	case "apply":
+	default:
+		return "", nil, errStationChange
+	}
+	values := map[string]any{}
+	for _, key := range []string{"callsign", "uart", "master", "password"} {
+		var v string
+		if raw, ok := in[key]; !ok || json.Unmarshal(raw, &v) != nil ||
+			(v == "" && key != "password") || len(v) > 1024 || strings.ContainsAny(v, "\r\n\x00") {
+			return "", nil, errStationChange
+		}
+		values[key] = v
+	}
+	for _, key := range []string{"radio_id", "frequency", "claim", "port"} {
+		var n uint32
+		if raw, ok := in[key]; !ok || json.Unmarshal(raw, &n) != nil || n == 0 || (key == "port" && n > 65535) {
+			return "", nil, errStationChange
+		}
+		values[key] = n
+	}
+	if len(in) != len(values) {
+		return "", nil, errStationChange
+	}
+	data, err := json.Marshal(values)
+	return action, data, err
 }
 
 var wizardBundle = regexp.MustCompile(`^/manage/assets/([A-Za-z0-9_-][A-Za-z0-9._-]*\.(js|css|png))$`)
@@ -382,23 +381,3 @@ func serveWizardAsset(w http.ResponseWriter, r *http.Request, dir string) {
 	w.Header().Set("Content-Type", contentType)
 	http.ServeContent(w, r, name, info.ModTime(), f)
 }
-
-var wizardPage = template.Must(template.New("wizard").Parse(`<!doctype html>
-<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Настройки GoSpot</title><main><h1>Настройки GoSpot</h1>
-{{if eq .Done "apply"}}<p role="status">Настройки применены.</p>{{else if eq .Done "rollback"}}<p role="status">Предыдущие настройки восстановлены.</p>{{end}}
-<form method="post" action="/"><input type="hidden" name="csrf" value="{{.Token}}">
-<fieldset><legend>Радиостанция</legend>
-<p><label>Позывной <input required name="callsign" value="{{.Callsign}}"></label>
-<p><label>DMR ID <input required type="number" min="1" name="radio_id" value="{{.RadioID}}"></label>
-<p><label>Частота, Гц <input required type="number" min="1" name="frequency" value="{{.Frequency}}"></label>
-<p><label>Устройство UART <input required name="uart" value="{{.UART}}"></label></fieldset>
-<fieldset><legend>Сеть DMR</legend>
-<p><label>ID подключения (claim) <input required type="number" min="1" name="claim" value="{{.Claim}}"></label>
-<p><label>Сервер <input required name="master" value="{{.Master}}"></label>
-<p><label>Порт <input required type="number" min="1" max="65535" name="port" value="{{.Port}}"></label>
-<p><label>Новый пароль сети <input type="password" name="password" autocomplete="new-password"></label>
-<small>Оставьте пустым, чтобы сохранить текущий.</small></fieldset>
-<p><button name="action" value="apply">Применить настройки</button></form>
-<form method="post" action="/"><input type="hidden" name="csrf" value="{{.Token}}">
-<button name="action" value="rollback">Восстановить предыдущие настройки</button></form></main></html>`))

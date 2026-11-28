@@ -213,6 +213,10 @@ sudo systemctl restart gospot-panel
 
 См. [OPERATION.ru.md, раздел 15](OPERATION.ru.md#15-метрики-prometheus-и-grafana).
 
+Обновление также удаляет файл ключа BrandMeister, который прежние выпуски
+держали в `/var/lib/gospot-bm/api-key` (`DASHBOARD_BM_STATE_DIR`); рабочий
+ключ — `BM_API_KEY_FILE` (`/etc/bmapi.key`), он остаётся.
+
 #### Источник, который ведёт пакет `gospot`
 
 Пакет `gospot` ставит ключ подписи в `/usr/share/keyrings/gospot.gpg`

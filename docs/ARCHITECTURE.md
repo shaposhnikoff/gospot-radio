@@ -273,10 +273,9 @@ over HTTPS, for the exact host, with `Path=/` — it cannot be set by a
 subdomain or over plain HTTP. `maintenancePost` wraps the check for every JSON
 API: CSRF, then `Content-Type: application/json`, then a bounded decode.
 
-The small built-in HTML wizard form (`GET /` on the management port) uses the
-same token as a hidden `csrf` form field with
-`Content-Type: application/x-www-form-urlencoded`, an 8 KiB body cap, and the
-same single-`Origin` check.
+The Station Settings API (`POST /manage/api/config`) uses the same check
+(`archiveCSRF`, JSON, an 8 KiB body cap); there is no form-encoded write left.
+`GET /` on the management port only redirects to `/manage/`.
 
 ### 3.5 Request paths
 
@@ -709,7 +708,9 @@ The master is saved through the Configuration apply path (`POST
 needs no root command of its own. There is one BrandMeister key:
 `BM_API_KEY_FILE`, used by the admin BrandMeister Manager and this page; it is
 sent only on changes. The earlier second key file under
-`DASHBOARD_BM_STATE_DIR` and the `gospot-config bm-peer` command are gone.
+`DASHBOARD_BM_STATE_DIR` and the `gospot-config bm-peer` command are gone;
+`postinst` deletes that file (`api-key`, a regular file not named by
+`BM_API_KEY_FILE`) once on upgrade.
 
 `panel/tgif.go` is the native port of the classic TGIF panels. Two different
 TGIF services are involved, and the settings keep them apart:
@@ -811,10 +812,6 @@ the current end" as the classic pages do) and hands Live Logs to
 * One filter, `maskSecrets`, replaces values after `password`, `apikey`,
   `token`, `secret`, `psk`, `authorization` and similar keys, and URL
   passwords, with `<hidden>` in the page data and in every download.
-
-`panel/logview.go` serves `/manage/api/log`, a fixed vocabulary of MMDVMHost
-and DMRGateway journald events for the workspace log page; that page is no
-longer reachable from the menu (`#logs` is the classic page).
 
 
 ### The network status monitor

@@ -209,6 +209,10 @@ sudo systemctl restart gospot-panel
 
 See [OPERATION.md section 15](OPERATION.md#15-metrics-prometheus-and-grafana).
 
+An upgrade also deletes the BrandMeister key file earlier releases kept in
+`/var/lib/gospot-bm/api-key` (`DASHBOARD_BM_STATE_DIR`); the key in use is
+`BM_API_KEY_FILE` (`/etc/bmapi.key`), which stays.
+
 #### The source the `gospot` package keeps
 
 The `gospot` package ships the signing key as `/usr/share/keyrings/gospot.gpg`

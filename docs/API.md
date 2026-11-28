@@ -187,10 +187,6 @@ firewall
 adminpass
 ```
 
-The station wizard form (`POST /` on the management port) is the one
-exception: it takes the token as a form field, see
-[the station wizard](#get-post--management-get-manageapiconfig).
-
 ---
 
 ## 5. Status panel routes (`PANEL_PORT`)
@@ -592,24 +588,6 @@ journal entries of a unit (`<unit>-<date>.log`, at most 8 MiB). Parameters
 `source` and `day`; `offset` and `cursor` are `400`. `404` when the file does
 not exist.
 
-### `GET /manage/api/log`, `GET /manage/api/log/download`
-
-The radio log view (`panel/logview.go`): up to 64 recent journal records of
-the current boot from the MMDVMHost and DMRGateway units, reduced to a fixed
-set of events (modem open/close and errors, network login state, DMR call
-start/end with duration and BER). No parameters. Newest first.
-
-```json
-{"rows": [{"at": "2026-11-27T23:34:03.12Z", "source": "DMRGateway", "level": "message",
-           "message": "Logged into the master successfully"}]}
-```
-
-`level`: `debug`, `message`, `info`, `warning`, `error`, `fatal` or a journal
-priority name. `download` returns the same rows as tab-separated text
-(`gospot-radio-log.txt`). `503` when busy or journald is unreadable. Boards
-that log to files (`RADIO_LOG_SOURCE=files`) show few or no rows here; use
-`/manage/api/livelog`.
-
 ### `GET /manage/api/hoseline/groups`, `GET /manage/api/hoseline`
 
 The Hoseline player on the admin page: as
@@ -626,12 +604,15 @@ without login (it holds only the port).
 The admin single-page app (`/manage` redirects to `/manage/` with `301`) and
 its bundle (`.js`, `.css`, `.png`). Any other path under `/manage/` is `404`.
 
-### `GET POST /` (management), `GET /manage/api/config`
+### `GET /` (management), `GET POST /manage/api/config`
 
-The first-run station wizard (`panel/wizard.go`), used by the Station
-Settings form. Internal.
+`GET /` on the management port redirects (`302`) to `/manage/`; other
+methods are `405`. (The built-in HTML station form that used to answer there
+is gone.)
 
-`GET /manage/api/config` reads the station settings through the root helper:
+`/manage/api/config` is the Station Settings page of the admin app
+(`panel/wizard.go`, `#settings`). Internal. `GET` reads the station settings
+through the root helper:
 
 ```json
 {"config": {"callsign": "M1ABC", "radio_id": 1234567, "frequency": 435000000, "uart": "/dev/ttyAMA0",
@@ -639,14 +620,13 @@ Settings form. Internal.
  "csrf": "<64 hex characters>"}
 ```
 
-`GET /` is the same as an HTML form. `POST /` takes
-`application/x-www-form-urlencoded` (at most 8 KiB) with the `csrf` **form
-field** (not the header), the CSRF cookie and the `Origin`, and
-`action=apply` (with `callsign`, `radio_id`, `frequency`, `uart`, `claim`,
-`master`, `port`, `password`; an empty `password` keeps the current one) or
-`action=rollback` (restore the settings before the last apply). It answers
-`303` to `/?done=<action>`. Errors: `400` bad fields, `403` token or origin,
-`413`, `415`, `502` helper failure, `503` busy.
+`POST` takes JSON (at most 8 KiB) with the CSRF cookie, `X-GoSpot-CSRF` and
+`Origin` like every other editor (section 4): `{"action": "apply"}` with
+exactly `callsign`, `radio_id`, `frequency`, `uart`, `claim`, `master`,
+`port` and `password` (an empty `password` keeps the current one), or
+`{"action": "rollback"}` alone (restore the settings before the last apply).
+It answers `204`. Errors: `400` bad or extra fields, `403` token or origin,
+`413`, `415` not JSON, `502` helper failure, `503` busy.
 
 ---
 
@@ -1175,7 +1155,7 @@ but no page uses them; use `/api/dashboard` (or `/metrics`) in new scripts.
 
 **Internal**: everything else, in particular every `POST`, the editors'
 `GET` replies (their shape follows the admin page), `/runtime.json`, the
-Hoseline WebSocket, the station wizard (`/`, `/manage/api/config`), the
+Hoseline WebSocket, the Station Settings API (`/manage/api/config`), the
 profile list and actions (`GET POST /manage/api/profiles`) and the UI files. They work and are documented so you can see what the admin page
 does, but they change with the admin page without notice. A script that
 writes should do what the page does: read, send back the `revision`, check
@@ -1215,3 +1195,9 @@ the status code.
   (`127.0.0.1` by default, also after an upgrade) instead of every
   interface; `METRICS_LISTEN=panel` follows it. #18:
   `/admin/download_modem_log.php` redirects to `/manage/api/livelog/download`.
+* 2026-11-28 — #19: `GET /manage/api/log` and `GET /manage/api/log/download`
+  (the journald event summary of the removed workspace log page) are gone;
+  use `/manage/api/livelog`. The HTML station form at `/` on the management
+  port is gone (`/` redirects to `/manage/`); `POST /manage/api/config` takes
+  JSON with the `X-GoSpot-CSRF` header and answers `204` instead of the form
+  `POST /` with a `csrf` field and `303`.

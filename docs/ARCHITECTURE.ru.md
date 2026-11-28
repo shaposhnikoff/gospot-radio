@@ -283,10 +283,9 @@ shellinabox, причём порт читается из `SHELLINABOX_DEFAULTS`.
 для каждого JSON API: CSRF, затем `Content-Type: application/json`, затем
 разбор с ограничением размера.
 
-Небольшая встроенная HTML-форма мастера (`GET /` на порту управления)
-использует тот же токен как скрытое поле `csrf` с
-`Content-Type: application/x-www-form-urlencoded`, ограничением тела 8 КиБ и
-той же проверкой единственного `Origin`.
+API страницы Station Settings (`POST /manage/api/config`) использует ту же
+проверку (`archiveCSRF`, JSON, ограничение тела 8 КиБ); записей в виде формы
+не осталось. `GET /` на порту управления только перенаправляет на `/manage/`.
 
 ### 3.5 Пути запросов
 
@@ -737,7 +736,9 @@ BrandMeister по адресу `BM_API_URL` (обязательно `https` и �
 страницы BrandMeister нет. Ключ BrandMeister один — `BM_API_KEY_FILE`; им
 пользуются BrandMeister Manager админки и эта страница, и отправляется он
 только при изменениях. Прежний второй файл ключа в `DASHBOARD_BM_STATE_DIR` и
-команда `gospot-config bm-peer` удалены.
+команда `gospot-config bm-peer` удалены; `postinst` один раз при обновлении
+удаляет этот файл (`api-key`, обычный файл, на который не указывает
+`BM_API_KEY_FILE`).
 
 `panel/tgif.go` — нативный перенос классических панелей TGIF. Задействованы
 две разные службы TGIF, и настройки их разделяют:
@@ -844,10 +845,6 @@ BrandMeister по адресу `BM_API_URL` (обязательно `https` и �
 * Один фильтр, `maskSecrets`, заменяет на `<hidden>` значения после ключей
   `password`, `apikey`, `token`, `secret`, `psk`, `authorization` и похожих, а
   также пароли в URL — в данных страницы и в каждом скачивании.
-
-`panel/logview.go` обслуживает `/manage/api/log` — фиксированный набор событий
-journald MMDVMHost и DMRGateway для страницы журнала рабочего места; из меню
-эта страница больше не открывается (`#logs` — классическая страница).
 
 
 ### Монитор сетевого статуса

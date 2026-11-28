@@ -31,6 +31,7 @@ dpkg --validate-version "$version"
 sed "s/^Version: .*/Version: $version/" debian/control >"$p/DEBIAN/control"
 for script in postinst prerm postrm; do
   sed -e "s|@DASHBOARD_LIB_DIR@|$lib|g" -e "s|@WIZARD_SECRETS_HELPER@|$WIZARD_SECRETS_HELPER|g" \
+    -e "s|@DASHBOARD_BM_STATE_DIR@|$DASHBOARD_BM_STATE_DIR|g" \
     -e "s|@APT_SOURCE_FILE@|$APT_SOURCE_FILE|g" -e "s|@APT_SOURCE_STATE@|$APT_SOURCE_STATE|g" \
     "debian/$script" >"$p/DEBIAN/$script"
   if grep -q @ "$p/DEBIAN/$script"; then echo "unresolved $script placeholder" >&2; exit 1; fi

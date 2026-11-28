@@ -255,7 +255,7 @@ func TestAPIReferenceComplete(t *testing.T) {
 	routes := servedRoutes(t)
 	// Guard the extractor itself: these routes exist on every listener.
 	for _, must := range []string{"/", "/api/dashboard", "/api/last_heard.php", "/health", "/runtime.json",
-		"/manage/", "/manage/api/system", "/manage/api/livelog/download", "/manage/api/log/download",
+		"/manage/", "/manage/api/system", "/manage/api/livelog/download", "/manage/api/config",
 		"/manage/api/expert/mmdvmhost", "/manage/api/expert/full/cron", "/manage/api/expert/css", "/admin/configure.php"} {
 		if !slices.Contains(routes, must) {
 			t.Fatalf("route extractor lost %s; found %v", must, routes)

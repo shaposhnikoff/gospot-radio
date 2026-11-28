@@ -41,9 +41,6 @@ func previewHandler(assets string, upstream *url.URL, password string, roots *x5
 			if cookie, err := request.In.Cookie(previewCookie); err == nil {
 				request.Out.AddCookie(&http.Cookie{Name: upstreamCookie, Value: cookie.Value})
 			}
-			if request.Out.URL.Path == "/wizard/" {
-				request.Out.URL.Path = "/"
-			}
 		},
 		ModifyResponse: func(response *http.Response) error {
 			cookies := response.Cookies()
@@ -53,9 +50,6 @@ func previewHandler(assets string, upstream *url.URL, password string, roots *x5
 					cookie.Name, cookie.Secure = previewCookie, false
 					response.Header.Add("Set-Cookie", cookie.String())
 				}
-			}
-			if location := response.Header.Get("Location"); strings.HasPrefix(location, "/?done=") {
-				response.Header.Set("Location", "/wizard/"+strings.TrimPrefix(location, "/"))
 			}
 			return nil
 		},
@@ -75,7 +69,7 @@ func previewHandler(assets string, upstream *url.URL, password string, roots *x5
 		}
 		path := request.URL.Path
 		if request.Method == "POST" {
-			if request.Header.Get("Origin") != "http://"+request.Host || (path != "/" && path != "/wizard/" && !strings.HasPrefix(path, "/manage/api/")) {
+			if request.Header.Get("Origin") != "http://"+request.Host || !strings.HasPrefix(path, "/manage/api/") {
 				http.Error(writer, "Invalid preview write", 403)
 				return
 			}
@@ -104,7 +98,7 @@ func previewHandler(assets string, upstream *url.URL, password string, roots *x5
 			http.Redirect(writer, request, target, http.StatusFound)
 			return
 		}
-		if path == "/wizard/" || path == "/manage" || strings.HasPrefix(path, "/manage/") {
+		if path == "/manage" || strings.HasPrefix(path, "/manage/") {
 			proxy.ServeHTTP(writer, request)
 			return
 		}

@@ -5,7 +5,6 @@
   import Services from './Services.svelte';
   import Protocols from './Protocols.svelte';
   import SystemInfo from './SystemInfo.svelte';
-  import LogView from './LogView.svelte';
   const pages = [
     ['configuration','Configuration'], ['settings','Настройки станции'], ['expert','Expert'], ['services','Сервисы · DMR'], ['system','Система'], ['logs','Live Logs']
   ] as const;
@@ -44,7 +43,6 @@
   {:else if page === 'expert-mmdvmhost'}<Protocols />
   {:else if page === 'services'}<Services />
   {:else if page === 'system'}<SystemInfo />
-  {:else if page === 'logs'}<LogView />
   {:else}<StationSettings />{/if}
 </div>
 <style>

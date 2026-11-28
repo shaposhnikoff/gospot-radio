@@ -10,6 +10,17 @@ done
 # A locally edited conffile keeps its values but gains settings added by
 # newer packages; otherwise the services would refuse to start.
 @DASHBOARD_LIB_DIR@/gospot-conf-merge /etc/gospot/gospot.conf @DASHBOARD_LIB_DIR@/gospot.conf.default
+# old-bm-key: BM-01 moved the BrandMeister API key to BM_API_KEY_FILE; remove
+# the copy earlier releases kept in the management state directory, once:
+# only that regular file (not a link), and not when gospot.conf names it as
+# BM_API_KEY_FILE. Its content is never read or printed.
+old_bm_key=@DASHBOARD_BM_STATE_DIR@/api-key
+if [ -f "$old_bm_key" ] && [ ! -L "$old_bm_key" ] &&
+    ! grep -qxF "BM_API_KEY_FILE=$old_bm_key" /etc/gospot/gospot.conf; then
+    rm -f -- "$old_bm_key"
+    echo "gospot: removed the old BrandMeister key file $old_bm_key (the key is BM_API_KEY_FILE)"
+fi
+# old-bm-key end
 # The apt source of the GoSpot repository for this system's suite, so the
 # Update page and apt upgrade update GoSpot; kept as the administrator left it.
 @DASHBOARD_LIB_DIR@/gospot-apt-source install

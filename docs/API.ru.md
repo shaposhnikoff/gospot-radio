@@ -190,10 +190,6 @@ firewall
 adminpass
 ```
 
-Единственное исключение — форма мастера станции (`POST /` на порту
-управления): она берёт токен из поля формы, см.
-[мастер станции](#get-post--управление-get-manageapiconfig).
-
 ---
 
 ## 5. Пути панели состояния (`PANEL_PORT`)
@@ -599,24 +595,6 @@ D-Star, DMR, M17, NXDN, P25, YSF, POCSAG: `state` (цвет Network Status: `on`
 юнита (`<unit>-<date>.log`, не больше 8 МиБ). Параметры `source` и `day`;
 `offset` и `cursor` — `400`. `404`, если файла нет.
 
-### `GET /manage/api/log`, `GET /manage/api/log/download`
-
-Журнал радио (`panel/logview.go`): до 64 последних записей journald текущей
-загрузки от юнитов MMDVMHost и DMRGateway, сведённых к фиксированному набору
-событий (открытие/закрытие модема и ошибки, вход в сеть, начало и конец вызова
-DMR с длительностью и BER). Без параметров. Новые первыми.
-
-```json
-{"rows": [{"at": "2026-11-27T23:34:03.12Z", "source": "DMRGateway", "level": "message",
-           "message": "Logged into the master successfully"}]}
-```
-
-`level`: `debug`, `message`, `info`, `warning`, `error`, `fatal` или имя
-приоритета journald. `download` отдаёт те же строки текстом через табуляцию
-(`gospot-radio-log.txt`). `503`, если занято или journald не читается. На
-платах с файловыми журналами (`RADIO_LOG_SOURCE=files`) строк здесь мало или
-нет; используйте `/manage/api/livelog`.
-
 ### `GET /manage/api/hoseline/groups`, `GET /manage/api/hoseline`
 
 Плеер Hoseline на странице админки: как
@@ -634,12 +612,15 @@ DMR с длительностью и BER). Без параметров. Новы
 с `301`) и его сборка (`.js`, `.css`, `.png`). Любой другой путь под
 `/manage/` — `404`.
 
-### `GET POST /` (управление), `GET /manage/api/config`
+### `GET /` (управление), `GET POST /manage/api/config`
 
-Мастер первой настройки станции (`panel/wizard.go`), его использует форма
-Station Settings. Внутренний.
+`GET /` на порту управления перенаправляет (`302`) на `/manage/`; другие
+методы — `405`. (Встроенной HTML-формы станции, которая отвечала здесь раньше,
+больше нет.)
 
-`GET /manage/api/config` читает настройки станции через root-помощник:
+`/manage/api/config` — страница Station Settings приложения админки
+(`panel/wizard.go`, `#settings`). Внутренний. `GET` читает настройки станции
+через root-помощник:
 
 ```json
 {"config": {"callsign": "M1ABC", "radio_id": 1234567, "frequency": 435000000, "uart": "/dev/ttyAMA0",
@@ -647,14 +628,13 @@ Station Settings. Внутренний.
  "csrf": "<64 шестнадцатеричных символа>"}
 ```
 
-`GET /` — то же в виде HTML-формы. `POST /` принимает
-`application/x-www-form-urlencoded` (не больше 8 КиБ) с **полем формы**
-`csrf` (не заголовком), CSRF-cookie и `Origin`, и `action=apply` (с
-`callsign`, `radio_id`, `frequency`, `uart`, `claim`, `master`, `port`,
-`password`; пустой `password` оставляет текущий) или `action=rollback`
-(вернуть настройки до последнего apply). Отвечает `303` на
-`/?done=<action>`. Ошибки: `400` неверные поля, `403` токен или Origin,
-`413`, `415`, `502` сбой помощника, `503` занято.
+`POST` принимает JSON (не больше 8 КиБ) с CSRF-cookie, `X-GoSpot-CSRF` и
+`Origin`, как любой другой редактор (раздел 4): `{"action": "apply"}` ровно с
+`callsign`, `radio_id`, `frequency`, `uart`, `claim`, `master`, `port` и
+`password` (пустой `password` оставляет текущий) или один
+`{"action": "rollback"}` (вернуть настройки до последнего apply). Отвечает
+`204`. Ошибки: `400` неверные или лишние поля, `403` токен или Origin, `413`,
+`415` не JSON, `502` сбой помощника, `503` занято.
 
 ---
 
@@ -1185,7 +1165,7 @@ gospot_monitor_down{mode="DMR"} 1
 
 **Внутренние** — всё остальное, в частности каждый `POST`, ответы `GET`
 редакторов (их форма следует странице админки), `/runtime.json`, WebSocket
-Hoseline, мастер станции (`/`, `/manage/api/config`), список и действия
+Hoseline, API страницы Station Settings (`/manage/api/config`), список и действия
 профилей (`GET POST /manage/api/profiles`) и файлы интерфейса. Они
 работают и описаны, чтобы было видно, что делает админка, но меняются вместе
 с ней без предупреждения. Скрипт, который пишет, должен делать то же, что
@@ -1227,3 +1207,9 @@ Hoseline, мастер станции (`/`, `/manage/api/config`), список 
   интерфейсы; `METRICS_LISTEN=panel` следует за ним. #18:
   `/admin/download_modem_log.php` перенаправляет на
   `/manage/api/livelog/download`.
+* 2026-11-28 — #19: `GET /manage/api/log` и `GET /manage/api/log/download`
+  (сводка событий journald для удалённой страницы журнала рабочего места)
+  удалены; используйте `/manage/api/livelog`. HTML-формы станции на `/` порта
+  управления больше нет (`/` перенаправляет на `/manage/`);
+  `POST /manage/api/config` принимает JSON с заголовком `X-GoSpot-CSRF` и
+  отвечает `204` вместо формы `POST /` с полем `csrf` и `303`.

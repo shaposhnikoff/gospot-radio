@@ -18,7 +18,7 @@ from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
 from fixtures.admin_https import (
-    ADMIN_PASS, ARCHIVE_PASS, BASIC, CONFIG, INITIAL, LOG_TEXT, NETWORK_PASS, RECEIPT, ROWS, TOKEN, ZIP, serve,
+    ADMIN_PASS, ARCHIVE_PASS, BASIC, CONFIG, INITIAL, NETWORK_PASS, RECEIPT, TOKEN, ZIP, serve,
 )
 from fixtures.chromium_https import chromium
 from full_ui import ELEMENT, View, equal, tid
@@ -87,15 +87,12 @@ def audit(v, origin, state):
         url = urlsplit(r["url"])
         if url.scheme == "blob" and r["url"].startswith("blob:" + origin + "/"):
             continue  # Local export download.
-        # CDP emits the proposed 303 target even for redirect:manual. The
-        # adapter independently rejects any actual GET to either target.
-        redirect = r["method"] == "GET" and url.path == "/" and url.query in ("done=apply", "done=rollback")
-        if (f"{url.scheme}://{url.netloc}" != origin or (url.query and not redirect)
+        if (f"{url.scheme}://{url.netloc}" != origin or url.query
                 or any(s in r["url"] for s in (ADMIN_PASS, BASIC, NETWORK_PASS, ARCHIVE_PASS, TOKEN, RECEIPT))):
             raise AssertionError("unexpected request destination or data in URL")
         if any(s in str(r["headers"]) for s in (NETWORK_PASS, ARCHIVE_PASS)):
             raise AssertionError("fixture password in a request header")
-        if r.get("hasPostData") and (r["method"] != "POST" or url.path not in ("/", "/manage/api/restore")):
+        if r.get("hasPostData") and (r["method"] != "POST" or url.path not in (CONFIG, "/manage/api/restore")):
             raise AssertionError("unexpected request body")
     equal("blocked page egress attempts", v.js("return window.qaBlockedConnections"), [])
     v.check_private_state()
@@ -141,8 +138,7 @@ def config_flow(v, state, files):
     v.settings("apply")
     v.notice("status", "применены и перечитаны")
     v.ready(IMPORTED)
-    expected = dict(action="apply", csrf=TOKEN, password=NETWORK_PASS,
-                    **{k: str(val) for k, val in IMPORTED.items()})
+    expected = dict(action="apply", password=NETWORK_PASS, **IMPORTED)
     equal("exact authenticated apply body", state.writes == [expected], True)
     equal("apply cleared password", v.js("return test('settings-password').value"), "")
     v.settings("rollback")
@@ -154,7 +150,7 @@ def config_flow(v, state, files):
     v.settings("confirm-rollback")
     v.notice("status", "восстановлены и перечитаны")
     v.ready(INITIAL)
-    equal("confirmed rollback exact form", state.writes == [expected, dict(action="rollback", csrf=TOKEN)], True)
+    equal("confirmed rollback exact form", state.writes == [expected, dict(action="rollback")], True)
 
 
 def config_faults(v, state):
@@ -187,46 +183,6 @@ def config_faults(v, state):
     v.layout()
 
 
-def logs(v, state, files):
-    v.nav("logs")
-
-    def messages():
-        return v.js("return all('[data-testid=log-view] tbody tr td:last-child').map(text)")
-
-    all_messages = [row["message"] for row in ROWS]
-    wait("missing authenticated log rows", lambda: messages() == all_messages)
-    v.click(tid("log-pause"))
-    equal("paused log polling", v.js("return test('log-pause').getAttribute('aria-pressed')"), "true")
-    v.layout()
-    option = v.js("return [...test('log-source').options].find(o => o.value === 'DMRGateway')")
-    v.command(f"/element/{option[ELEMENT]}/click", {})
-    equal("log source filter", messages(), all_messages[-1:])
-    v.type_into(tid("log-filter"), "no-event-matches")
-    equal("empty log filter", messages(), [])
-    v.click(tid("log-download"))
-    downloaded = files / "gospot-radio-log.txt"
-    wait("authenticated log download missing", downloaded.is_file)
-    equal("download contains both sources regardless of display filter", downloaded.read_text(), LOG_TEXT)
-    v.type_into(tid("log-filter"), "WARN")
-    equal("case-insensitive log level filter", messages(), all_messages[-1:])
-
-    def alert():
-        return v.js("return text(document.querySelector('[data-testid=log-view] [role=alert]'))")
-
-    state.log_fault = 503
-    v.click(tid("log-refresh"))
-    wait("log stale snapshot warning missing", lambda: "последний" in alert())
-    equal("last valid rows retained after outage", messages(), all_messages[-1:])
-    state.log_fault = 403
-    v.click(tid("log-refresh"))
-    wait("log auth error missing", lambda: "Требуется вход" in alert())
-    equal("auth failure cleared previous snapshot", messages(), [])
-    state.log_fault = None
-    v.click(tid("log-pause"))
-    wait("log snapshot did not recover", lambda: not alert() and messages() == all_messages[-1:])
-    v.layout()
-
-
 def test_size(dist, tmp, width, height):
     with serve(dist, tmp) as (origin, state), chromium(origin, tmp / "key.pem") as command:
         # Verify the fixture challenges before it releases any config.
@@ -255,13 +211,12 @@ def test_size(dist, tmp, width, height):
         config_faults(v, state)
         equal("no redirect follow or unexpected config reads",
               [(m, p) for m, p in state.requests[start:] if p in (CONFIG, "/")],
-              [("GET", CONFIG), ("POST", "/"), ("GET", CONFIG), ("POST", "/"), ("GET", CONFIG),
-               ("POST", "/"), ("GET", CONFIG), ("GET", CONFIG), ("POST", "/"),
-               ("GET", CONFIG), ("POST", "/"), ("GET", CONFIG), ("GET", CONFIG)])
-        logs(v, state, tmp)
+              [("GET", CONFIG), ("POST", CONFIG), ("GET", CONFIG), ("POST", CONFIG), ("GET", CONFIG),
+               ("POST", CONFIG), ("GET", CONFIG), ("GET", CONFIG), ("POST", CONFIG),
+               ("GET", CONFIG), ("POST", CONFIG), ("GET", CONFIG), ("GET", CONFIG)])
         audit(v, origin, state)
         print(f"PASS {width}x{height}: HTTPS Basic auth, config, export/import, preview, "
-              "apply/rollback, 403/invalid/stale reads, logs/TXT, private archive adapter, layout and egress", flush=True)
+              "apply/rollback, 403/invalid/stale reads, private archive adapter, layout and egress", flush=True)
 
 
 def main():

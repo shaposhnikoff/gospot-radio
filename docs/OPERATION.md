@@ -1084,8 +1084,10 @@ DAPNET and TGIF key files are left alone, and the file stays `0600`
 only learns `set` / `not set` — and never written to a log. It is sent to
 `BM_API_URL` as `Authorization: Bearer …` on subscription changes only;
 reading the profile uses no key. (Before 0.3.x the page's API kept a second
-key file under `DASHBOARD_BM_STATE_DIR`; that file is no longer read or
-written.)
+key file, `DASHBOARD_BM_STATE_DIR/api-key`; that file is no longer read or
+written, and a package upgrade deletes it once — only that regular file, and
+not if `BM_API_KEY_FILE` names it. Save the key again on this page if you had
+only that copy.)
 
 **`BrandMeister Master`** — `Find master` narrows the BrandMeister masters
 of `DMR_Hosts.txt` by ID, country or address (`2341`, `united kingdom`,

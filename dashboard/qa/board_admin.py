@@ -21,7 +21,7 @@ def req(path, *, extra=None, auth=True, data=None):
     return api.open(u.Request(origin+'/manage/'+path, data=data,
                               headers={**(headers if auth else {}), **(extra or {})}), timeout=15)
 
-for name in ('', 'api/config', 'api/system', 'api/log', 'api/log/download','api/backup/classic','api/configure'):
+for name in ('', 'api/config', 'api/system', 'api/livelog', 'api/livelog/download','api/backup/classic','api/configure'):
     try:
         req(name, auth=False)
     except urllib.error.HTTPError as e:
@@ -32,9 +32,9 @@ print('PASS HTTPS authentication: all 7 admin routes')
 cfg = json.load(req('api/config')); assert cfg['config']['callsign'] and 'password' not in cfg['config']
 system = json.load(req('api/system')); assert system['hostname']=='gospot3' and system['memory']['totalBytes']>0
 print('PASS system:',system['hostname'],system['model'],system['kernel'])
-rows=json.load(req('api/log'))['rows']; assert isinstance(rows,list)
-assert req('api/log/download').headers.get_content_type()=='text/plain'
-print('PASS log and plain-text download;',len(rows),'sanitized rows')
+tail=json.load(req('api/livelog')); assert isinstance(tail['data'],str) and tail['offset']>=0
+assert req('api/livelog/download').headers.get_content_type()=='text/plain'
+print('PASS live log and plain-text download;',len(tail['data'].splitlines()),'masked lines')
 with req('api/backup/classic') as r:
     assert r.headers.get_content_type()=='application/zip'
     assert re.search(r'filename="GoSpot_Config_[^"]+\.zip"', r.headers.get('Content-Disposition',''))
