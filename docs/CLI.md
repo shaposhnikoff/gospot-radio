@@ -89,7 +89,7 @@ gospot help [COMMAND]
 | `2` | usage: unknown command or option, missing argument, a destructive command without `--yes` and without a terminal to ask on |
 
 Destructive commands (`power`, `factory-reset`, `restore`, `update`,
-`css reset`, `profiles apply`, `profiles delete`, `wifi down`, `wifi reset`)
+`css reset`, `profiles apply`, `profiles update`, `profiles delete`, `wifi down`, `wifi reset`)
 ask on the terminal (`factory-reset` wants the word `RESET`); in a script pass
 `--yes`.
 
@@ -275,12 +275,16 @@ sudo gospot profiles                              # * active, *+ active and modi
 sudo gospot profiles save "BM 438.800" --description "DMR, CC1"
 sudo gospot profiles preview "BM 438.800"         # what an apply would change
 sudo gospot profiles apply "BM 438.800" --yes
+sudo gospot profiles update "BM 438.800" --yes     # store the current settings in it (asks first)
+sudo gospot profiles pin "BM 438.800"             # pinned first in lists, the admin header menu and /kiosk
+sudo gospot profiles unpin "BM 438.800"
 sudo gospot profiles export "BM 438.800" -o bm.json
 sudo gospot profiles import bm.json --name "BM copy"
 sudo gospot profiles delete "BM copy" --yes
 ```
 
-A profile is named by its name (case does not matter) or its id.
+A profile is named by its name (case does not matter) or its id. The list
+shows pinned profiles first (`PIN` column).
 
 ### Anything else
 

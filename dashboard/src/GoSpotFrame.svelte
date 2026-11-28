@@ -5,9 +5,10 @@
   import { operatorOrigin } from './runtime';
   import { applyTheme } from './classic';
 
-  let { title, links, children, menu, footer = 'config', actions = {} }: {
+  let { title, links, children, menu, footer = 'config', actions = {}, wide = false }: {
     title: string; links: string[]; children: Snippet; menu?: Snippet; footer?: 'config' | 'dashboard';
     actions?: Record<string, () => void>; // links that run a page action (configure.php "Factory Reset")
+    wide?: boolean; // a wider frame (Profiles card grid); the header itself is unchanged
   } = $props();
   const targets: Record<string, string> = {
     Dashboard: '', Admin: '/manage/', 'Live Logs': '/manage/#logs', Power: '/manage/#power', Update: '/manage/#update',
@@ -30,7 +31,7 @@
 
 <svelte:head><title>GoSpot - Digital Voice Dashboard - {title}</title></svelte:head>
 
-<div class="container gospot-frame" id="top">
+<div class="container gospot-frame" class:wide id="top">
   <div class="header">
     <div style="font-size: 8px; text-align: right; padding-right: 8px;">{versions}</div>
     <h1>GoSpot Digital Voice - {title}</h1>
@@ -54,6 +55,7 @@
   /* css/pistar-css.php (built-in palette), applied to the page's own content too. */
   :global(body.gospot-classic) { margin: 8px; font: 12px verdana, arial, sans-serif; background: var(--ps-page, #edf0f5); color: #000000; }
   .container { width: 820px; text-align: left; margin: auto; border-radius: 10px; box-shadow: 3px 3px 3px #707070; background: var(--ps-content, #ffffff); }
+  .container.wide { width: min(1240px, 100%); }
   .header { background: var(--ps-banners, #dd4b39); color: var(--ps-banner-text, #ffffff); font-family: verdana, arial, sans-serif; text-align: left; padding: 5px 0; border-radius: 10px 10px 0 0; }
   .header p { margin: 12px 0; }
   .contentwide { padding: 5px; color: var(--ps-text, #000000); background: var(--ps-content, #ffffff); text-align: center; }

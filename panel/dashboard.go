@@ -109,6 +109,8 @@ type dashboard struct {
 	Monitor *dashMonitor `json:",omitempty"`
 	// Profile: the configuration profile applied last (PROF-01), if any.
 	Profile *dashProfile `json:",omitempty"`
+	// PinnedProfiles: the names of the pinned profiles, pinned order (for /kiosk).
+	PinnedProfiles []string `json:",omitempty"`
 }
 
 type dashMonitor struct {
@@ -513,6 +515,7 @@ func gatherDashboard(now time.Time) dashboard {
 	}
 	if st := readProfileState(profileCfg.stateFile); st != nil {
 		d.Profile = dashboardProfile(st, radioConfigStamp())
+		d.PinnedProfiles = st.Pinned
 	}
 	return d
 }

@@ -87,6 +87,7 @@ type profile struct {
 	Description string            `json:"description"`
 	Created     time.Time         `json:"created"`
 	Updated     time.Time         `json:"updated"`
+	Pinned      bool              `json:"pinned,omitempty"` // shown first, in the admin header menu and on /kiosk
 	Values      map[string]string `json:"values"`
 }
 
@@ -107,15 +108,22 @@ type profileSummary struct {
 	Controls    int       `json:"controls"`
 	Modes       []string  `json:"modes"`
 	Frequency   string    `json:"frequency,omitempty"`
+	RX          string    `json:"rx,omitempty"` // MHz as stored; RX = TX on a simplex profile
+	TX          string    `json:"tx,omitempty"`
+	Pinned      bool      `json:"pinned"`
 }
 
 // profileState is the active profile: PROFILES_DIR/active.state (private,
-// with the id) and PROFILE_STATE_FILE (readable by the status panel).
+// with the id and the profile active before it) and PROFILE_STATE_FILE
+// (readable by the status panel: no ids, plus the names of the pinned
+// profiles for /kiosk; the name is empty when no profile was applied yet).
 type profileState struct {
 	ID        string    `json:"id,omitempty"`
+	PrevID    string    `json:"prevId,omitempty"`
 	Name      string    `json:"name"`
 	AppliedAt time.Time `json:"appliedAt"`
 	Stamp     string    `json:"stamp"`
+	Pinned    []string  `json:"pinned,omitempty"`
 }
 
 func profileText(s string, low, high int) bool {
@@ -158,7 +166,7 @@ func validProfileValues(values map[string]string) error {
 
 func (p *profile) summary() profileSummary {
 	s := profileSummary{ID: p.ID, Name: p.Name, Description: p.Description, Created: p.Created, Updated: p.Updated,
-		Controls: len(p.Values), Modes: []string{}}
+		Controls: len(p.Values), Modes: []string{}, Pinned: p.Pinned}
 	for _, k := range profileCfg.controls {
 		if strings.HasPrefix(k, "MMDVMMode") && p.Values[k] == "ON" {
 			s.Modes = append(s.Modes, strings.TrimPrefix(k, "MMDVMMode"))
@@ -167,8 +175,10 @@ func (p *profile) summary() profileSummary {
 	switch {
 	case p.Values["confFREQ"] != "":
 		s.Frequency = p.Values["confFREQ"] + " MHz"
+		s.RX, s.TX = p.Values["confFREQ"], p.Values["confFREQ"]
 	case p.Values["confFREQrx"] != "" && p.Values["confFREQtx"] != "":
 		s.Frequency = "RX " + p.Values["confFREQrx"] + " / TX " + p.Values["confFREQtx"] + " MHz"
+		s.RX, s.TX = p.Values["confFREQrx"], p.Values["confFREQtx"]
 	}
 	return s
 }
@@ -233,7 +243,11 @@ func listProfiles() ([]*profile, error) {
 		}
 		out = append(out, p)
 	}
+	// Pinned profiles first (they also get the low quick keys), then by name.
 	sort.Slice(out, func(i, j int) bool {
+		if out[i].Pinned != out[j].Pinned {
+			return out[i].Pinned
+		}
 		if a, b := strings.ToLower(out[i].Name), strings.ToLower(out[j].Name); a != b {
 			return a < b
 		}
@@ -337,6 +351,8 @@ func renameProfile(id, name, description string, now time.Time) (*profile, error
 	if st := readActiveProfile(); st != nil && st.ID == id {
 		st.Name = name
 		_ = writeActiveProfile(*st)
+	} else {
+		_ = publishProfileState()
 	}
 	return p, nil
 }
@@ -350,9 +366,49 @@ func deleteProfile(id string) error {
 	}
 	if st := readActiveProfile(); st != nil && st.ID == id {
 		_ = os.Remove(filepath.Join(profileCfg.dir, profileActive))
-		_ = os.Remove(profileCfg.stateFile)
+	} else if st != nil && st.PrevID == id {
+		st.PrevID = ""
+		_ = writeActiveProfile(*st)
 	}
-	return nil
+	return publishProfileState()
+}
+
+// pinProfile sets or clears the pinned flag; the stored values and the
+// update time are not changed.
+func pinProfile(id string, pinned bool) (*profile, error) {
+	p, err := loadProfile(id)
+	if err != nil {
+		return nil, err
+	}
+	if p.Pinned != pinned {
+		p.Pinned = pinned
+		if err := storeProfile(p); err != nil {
+			return nil, err
+		}
+	}
+	return p, publishProfileState()
+}
+
+// updateProfile replaces a profile's values with the ones the Configuration
+// page shows now (as "save" takes them). When it is the active profile, the
+// active record takes the current stamp: the board matches it again.
+func updateProfile(id string, values map[string]string, now time.Time) (*profile, error) {
+	p, err := loadProfile(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := validProfileValues(values); err != nil {
+		return nil, err
+	}
+	p.Values, p.Updated = values, now.UTC()
+	if err := storeProfile(p); err != nil {
+		return nil, err
+	}
+	if st := readActiveProfile(); st != nil && st.ID == id {
+		st.Stamp = radioConfigStamp()
+		return p, writeActiveProfile(*st)
+	}
+	return p, nil
 }
 
 func readActiveProfile() *profileState {
@@ -361,9 +417,11 @@ func readActiveProfile() *profileState {
 		return nil
 	}
 	var st profileState
-	if json.Unmarshal(data, &st) != nil || !profileID.MatchString(st.ID) || !validProfileName(st.Name) {
+	if json.Unmarshal(data, &st) != nil || !profileID.MatchString(st.ID) || !validProfileName(st.Name) ||
+		(st.PrevID != "" && !profileID.MatchString(st.PrevID)) {
 		return nil
 	}
+	st.Pinned = nil
 	return &st
 }
 
@@ -377,11 +435,33 @@ func writeActiveProfile(st profileState) error {
 	if err := writeFileMode(filepath.Join(profileCfg.dir, profileActive), data, 0o600); err != nil {
 		return err
 	}
-	return publishActiveProfile(st)
+	return publishProfileState()
 }
 
-func publishActiveProfile(st profileState) error {
-	st.ID = ""
+// publishProfileState writes PROFILE_STATE_FILE for the status panel: the
+// active profile's name, time and stamp and the names of the pinned
+// profiles, without ids. With neither, the file is removed.
+func publishProfileState() error {
+	st := profileState{}
+	if a := readActiveProfile(); a != nil {
+		st = *a
+	}
+	st.ID, st.PrevID = "", ""
+	all, err := listProfiles()
+	if err != nil {
+		return err
+	}
+	for _, p := range all {
+		if p.Pinned {
+			st.Pinned = append(st.Pinned, p.Name)
+		}
+	}
+	if st.Name == "" && len(st.Pinned) == 0 {
+		if err := os.Remove(profileCfg.stateFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
 	data, err := json.Marshal(st)
 	if err != nil {
 		return err
@@ -390,13 +470,9 @@ func publishActiveProfile(st profileState) error {
 	return writeFileMode(profileCfg.stateFile, data, 0o644) // the status panel runs as another user
 }
 
-// restoreProfileState republishes the active profile after the management
-// service starts (its runtime directory is new then).
-func restoreProfileState() {
-	if st := readActiveProfile(); st != nil {
-		_ = publishActiveProfile(*st)
-	}
-}
+// restoreProfileState republishes the active and pinned profiles after the
+// management service starts (its runtime directory is new then).
+func restoreProfileState() { _ = publishProfileState() }
 
 // readProfileState is the status panel's view of PROFILE_STATE_FILE.
 func readProfileState(path string) *profileState {
@@ -405,7 +481,15 @@ func readProfileState(path string) *profileState {
 		return nil
 	}
 	var st profileState
-	if json.Unmarshal(data, &st) != nil || !validProfileName(st.Name) {
+	if json.Unmarshal(data, &st) != nil || (st.Name != "" && !validProfileName(st.Name)) || len(st.Pinned) > profileLimit {
+		return nil
+	}
+	for _, n := range st.Pinned {
+		if !validProfileName(n) {
+			return nil
+		}
+	}
+	if st.Name == "" && len(st.Pinned) == 0 {
 		return nil
 	}
 	return &st
@@ -418,7 +502,7 @@ type dashProfile struct {
 }
 
 func dashboardProfile(st *profileState, stamp string) *dashProfile {
-	if st == nil {
+	if st == nil || st.Name == "" {
 		return nil
 	}
 	return &dashProfile{Name: st.Name, AppliedAt: st.AppliedAt, Modified: st.Stamp != stamp}
@@ -645,7 +729,49 @@ func activeView(stamp string) any {
 	if st == nil {
 		return nil
 	}
-	return map[string]any{"id": st.ID, "name": st.Name, "appliedAt": st.AppliedAt, "modified": st.Stamp != stamp}
+	view := map[string]any{"id": st.ID, "name": st.Name, "appliedAt": st.AppliedAt, "modified": st.Stamp != stamp}
+	// The profile active before this one, for "Back to": only while it exists.
+	if st.PrevID != "" && st.PrevID != st.ID {
+		if prev, err := loadProfile(st.PrevID); err == nil {
+			view["previous"] = map[string]string{"id": prev.ID, "name": prev.Name}
+		}
+	}
+	return view
+}
+
+// profileCapture is what "update" would store: the profile's values and the
+// ones the Configuration page shows now, control by control, with the page's
+// option labels.
+type profileCapture struct {
+	Revision string                 `json:"revision"`
+	Controls []profileControlChange `json:"controls"`
+}
+
+func captureView(c *cfgContext, p *profile, values map[string]string) profileCapture {
+	labels := controlLabels(buildCfgPage(c))
+	label := func(name, v string) string {
+		if l, ok := labels[name][v]; ok && l != "" {
+			return l
+		}
+		return v
+	}
+	out := profileCapture{Revision: c.St.Revision, Controls: []profileControlChange{}}
+	for _, k := range profileCfg.controls {
+		old, had := p.Values[k]
+		cur, has := values[k]
+		if had == has && old == cur {
+			continue
+		}
+		from, to := "(not stored)", "(not stored)"
+		if had {
+			from = label(k, old)
+		}
+		if has {
+			to = label(k, cur)
+		}
+		out.Controls = append(out.Controls, profileControlChange{Control: k, From: from, To: to})
+	}
+	return out
 }
 
 // serveProfiles: /manage/api/profiles (GET list, POST actions) and
@@ -692,6 +818,7 @@ func serveProfiles(w http.ResponseWriter, r *http.Request, run configHelperFunc,
 			Name        string         `json:"name"`
 			Description string         `json:"description"`
 			Revision    string         `json:"revision"`
+			Pinned      *bool          `json:"pinned"`
 			Profile     *profileExport `json:"profile"`
 		}
 		if !profileDecode(w, r, &in) {
@@ -737,6 +864,56 @@ func serveProfiles(w http.ResponseWriter, r *http.Request, run configHelperFunc,
 				return
 			}
 			writeJSON(w, 200, map[string]any{"ok": true})
+		case "pin":
+			if in.Pinned == nil {
+				http.Error(w, "Некорректный запрос", 400)
+				return
+			}
+			p, err := pinProfile(in.ID, *in.Pinned)
+			if err != nil {
+				profileFailure(w, err)
+				return
+			}
+			writeJSON(w, 200, map[string]any{"ok": true, "profile": p.summary()})
+		case "duplicate":
+			src, err := loadProfile(in.ID)
+			if err != nil {
+				profileFailure(w, err)
+				return
+			}
+			p, err := createProfile(in.Name, src.Description, src.Values, now())
+			if err != nil {
+				profileFailure(w, err)
+				return
+			}
+			writeJSON(w, 200, map[string]any{"ok": true, "profile": p.summary()})
+		case "capture", "update":
+			p, err := loadProfile(in.ID)
+			if err != nil {
+				profileFailure(w, err)
+				return
+			}
+			state, err := readConfigState(r.Context(), run)
+			if err != nil {
+				http.Error(w, "Не удалось прочитать конфигурацию", 502)
+				return
+			}
+			c := &cfgContext{St: state, Now: now()}
+			values := captureProfile(c)
+			if in.Action == "capture" {
+				writeJSON(w, 200, captureView(c, p, values))
+				return
+			}
+			if in.Revision != state.Revision {
+				http.Error(w, "The configuration changed since the difference was shown; review it again", 409)
+				return
+			}
+			changed := len(captureView(c, p, values).Controls)
+			if p, err = updateProfile(p.ID, values, now()); err != nil {
+				profileFailure(w, err)
+				return
+			}
+			writeJSON(w, 200, map[string]any{"ok": true, "profile": p.summary(), "changed": changed})
 		case "preview", "apply":
 			p, err := loadProfile(in.ID)
 			if err != nil {
@@ -792,6 +969,13 @@ func serveProfiles(w http.ResponseWriter, r *http.Request, run configHelperFunc,
 				}
 			}
 			st := profileState{ID: p.ID, Name: p.Name, AppliedAt: now().UTC(), Stamp: radioConfigStamp()}
+			// Remember the profile switched away from, for "Back to"; a re-apply keeps it.
+			if old := readActiveProfile(); old != nil {
+				st.PrevID = old.ID
+				if old.ID == p.ID {
+					st.PrevID = old.PrevID
+				}
+			}
 			if err := writeActiveProfile(st); err != nil {
 				reply["warning"] = "The settings were applied, but the active profile could not be recorded"
 			}

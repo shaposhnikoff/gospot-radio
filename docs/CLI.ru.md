@@ -90,7 +90,7 @@ gospot help [COMMAND]
 | `2` | использование: неизвестная команда или параметр, не хватает аргумента, разрушительная команда без `--yes` и без терминала для вопроса |
 
 Разрушительные команды (`power`, `factory-reset`, `restore`, `update`,
-`css reset`, `profiles apply`, `profiles delete`, `wifi down`, `wifi reset`)
+`css reset`, `profiles apply`, `profiles update`, `profiles delete`, `wifi down`, `wifi reset`)
 спрашивают подтверждение в терминале (`factory-reset` ждёт слово `RESET`); в
 скриптах передайте `--yes`.
 
@@ -279,6 +279,9 @@ sudo gospot profiles                              # * активный, *+ ак�
 sudo gospot profiles save "BM 438.800" --description "DMR, CC1"
 sudo gospot profiles preview "BM 438.800"         # что изменит применение
 sudo gospot profiles apply "BM 438.800" --yes
+sudo gospot profiles update "BM 438.800" --yes     # записать в него текущие настройки (спросит)
+sudo gospot profiles pin "BM 438.800"             # первым в списках, в меню шапки админки и на /kiosk
+sudo gospot profiles unpin "BM 438.800"
 sudo gospot profiles export "BM 438.800" -o bm.json
 sudo gospot profiles import bm.json --name "BM copy"
 sudo gospot profiles delete "BM copy" --yes
