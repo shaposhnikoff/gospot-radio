@@ -145,11 +145,14 @@ docker cp "$dist/." "$name:/usr/local/share/gospot-native-ui/"
 echo "Admin UI source: $dist; verifying container files against source hashes"
 docker exec -i -w /usr/local/share/gospot-native-ui "$name" sha256sum -c - <"$work/ui.sha256"
 for f in MMDVM-Host.ini DMRGateway.ini; do docker cp "$work/$f" "$name:/etc/$f"; done
-# Pi-Star default configurations for Factory Reset, where gospot-radio installs them.
+# The default configurations for Factory Reset, built as gospot-radio builds
+# them (radio/gospot-clean-zip) and where it installs them.
 radio_share=$(sed -n 's/^RADIO_SHARE_DIR=//p' gospot.conf)
 bins=$(sed -n 's/^REFERENCE_BINARIES_BIN_DIR=//p' gospot.conf)
+../radio/gospot-rebrand resolve ../radio/gospot-rename.table gospot.conf >"$work/rename.table"
+../radio/gospot-clean-zip "$work/rename.table" "$(sed -n 's/^GOSPOT_LOG_DIR=//p' gospot.conf)" "$bins/config_clean.zip" "$work/config_clean.zip"
 docker exec "$name" mkdir -p "$radio_share"
-docker cp "$bins/config_clean.zip" "$name:$radio_share/config_clean.zip"
+docker cp "$work/config_clean.zip" "$name:$radio_share/config_clean.zip"
 for h in gospot-config gospot-configure gospot-calibrate gospot-jitter gospot-monitor; do
   docker cp "../panel/helper/$h" "$name:/usr/local/libexec/$h"
   test "$(sha256sum "../panel/helper/$h"|cut -d' ' -f1)" = "$(docker exec "$name" sha256sum "/usr/local/libexec/$h"|cut -d' ' -f1)"

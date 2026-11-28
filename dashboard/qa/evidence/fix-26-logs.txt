@@ -1,0 +1,39 @@
+Issue #26 (radio programs write no log; YSFGateway every-save defaults), branch fix-26-logs, 2026-11-28
+Local stand runs set REFERENCE_BINARIES_BIN_DIR/SBIN_DIR to ../../../pi-star-new/... (the worktree is one level deeper); gospot.conf restored afterwards.
+
+## Unit tests (from dashboard/)
+npm test: 67 + 7 pass, 0 fail; npm run check: 0 errors
+go -C ../panel vet ./... && go -C ../panel test ./...: ok
+python3 -B -m unittest discover -s ../panel/helper: Ran 86 tests, OK
+python3 -B -m unittest discover -s ../radio -p 'test_gospot_*.py': Ran 86 tests, OK (real config_clean.zip present)
+debian/test-gospot-conf-merge.sh, ../radio/test_seed_configs.sh, debian/test-gospot-apt-source.sh: PASS
+
+## Packages
+scripts/build-deb -> build/release-r6XSKm/gospot_0.12.3-1_armhf.deb (3884f67fb2d5b86ff63239d2b441883b7e0805e63cfceb5756a836baf7711824)
+bash scripts/test-deb-entry <deb>: exit 0
+PASS native artifact audit: 79 files; no PHP or classic runtime
+PASS apt package: /usr/share/keyrings/gospot.gpg (BAE2BDB85D5AA85ACC6C174F94D8D3BA03C70201) and /usr/lib/gospot/gospot-apt-source shipped; postinst adds /etc/apt/sources.list.d/gospot.sources after the settings merge, prerm and postrm purge remove it
+PASS postinst old BrandMeister key: /var/lib/gospot-bm/api-key removed once as a regular file (not printed); a link, a directory and a key still named by BM_API_KEY_FILE kept
+PASS postinst log levels: once per board, ysfgateway FileLevel=0 and p25gateway without a level become 1 (mode kept), FileLevel=1 untouched; a later FileLevel=0 stays; a helper failure is reported, not fatal
+radio/build-deb bookworm -> build/bookworm/gospot-radio_0.12.3-1_armhf.deb (a26df65c006e9dd005b9e93e7cbb738f23ef78ab3830a26e5a1b104f075a7b76): exit 0;
+  packaged config_clean.zip: 16 members (pistar-remote -> gospot-remote), 0 occurrences of /var/log/pi-star, every [Log] FilePath=/var/log/gospot, FileLevel 1 or 2
+
+## Stand qa/real-write/run.sh (one at a time; --modes and --logs also passed before their #26 assertions were added, these are the reruns)
+### stand-default.log
+PASS status panel: /metrics 404 with METRICS_ENABLE=0; /api/status modem and master from the process table, the MMDVMHost configuration and the shared log follower (modem down: no MMDVMHost; master unknown while the configuration is unreadable, down by the DMRGateway process on the gateway path)
+PASS on-disk settings: Callsign=DEMO1 -> DEMO2; master Address=192.0.2.11 -> 192.0.2.12; all other bytes unchanged; applied SHA256: MMDVM-Host.ini 66bdeee5e5f002d07e508e166f0cbcb25eb597beba1cdd65e300bfaf93f0b696, DMRGateway.ini edac2c3ef154388a03776bb6845f0367cfc68881c7adcd7f135aeda10d7e2bf7
+PASS confirmed operator rollback: both original files byte-identical, previous.json consumed
+PASS injected settings failure: both files restored, service recovery order, no pending state, UI reread
+exit code: 0
+### stand--factory.log
+PASS Chromium Factory Reset: Cancel writes nothing; OK restores MMDVMHost, DMRGateway and the missing YSFGateway byte-for-byte from the packaged config_clean.zip (FilePath=GOSPOT_LOG_DIR, FileLevel >= 1, no classic path) with owners and modes kept, removes the controller marker and CSS override, then restarts DMRGateway and MMDVMHost
+exit code: 0
+### stand--profiles.log
+PASS Chromium profiles (PROF-01): profile A (DMR, 438.800 MHz, CC1) and B (YSF on, DMR off, 433.450 MHz, startup YSF00001) saved from the Configuration page as gospot-wizard 0600 JSON with only PROFILE_CONTROLS; apply A, B, A through difference -> Confirm Apply: B changed only ['dmrgateway [Info] RXFrequency', 'dmrgateway [Info] TXFrequency', 'mmdvmhost [DMR Network] Enable', 'mmdvmhost [DMR] Enable', 'mmdvmhost [Info] RXFrequency', 'mmdvmhost [Info] TXFrequency', 'mmdvmhost [System Fusion Network] Enable', 'mmdvmhost [System Fusion] Enable', 'ysfgateway [Info] RXFrequency', 'ysfgateway [Info]
+exit code: 0
+### stand2--modes.log
+PASS Chromium modes (CFG-01): with DMR on, switching YSF on shows the YSF section at once with no write, reload or restart; one Apply sets [System Fusion] and [System Fusion Network] Enable=1 and WiresX passthrough in ysfgateway, completes ysfgateway ([Remote Commands], [GPSD], [APRS] Enable/Suffix, [aprs.fi] emptied, [Log] kept), [General]/[DMR]/[DMR Network]/[Modem], owner and mode unchanged, MMDVMHost restarted; reopened through the menu it shows the saved value; switching YSF off hides the section, writes Enable=0 and keeps the YSF settings; on a 390 px phone the switch reveals the section
+exit code: 0
+### stand2--logs.log
+PASS Chromium Live Logs (LOG-01): #logs without a source shows only new MMDVMHost lines with the classic download; MMDVMHost, DMRGateway, YSFGateway and the gospot-panel journal each show only their own lines, an appended line in at most 1.0 s, and download their own file (named by host and day); the day selector shows and downloads yesterday's file; Password/token values masked in the window, the API download and a real browser download; filter and pause work; traversal, unknown id, bad or foreign day and bad cursor 400 with no journal read; requests carry only id/day/offset/cursor; YSFGatewa
+exit code: 0

@@ -541,7 +541,11 @@ with that controller); `today`: the UTC date daily files use. Per source:
 `GOSPOT_LOG_DIR`; `unit`: a journald unit; `path`: one fixed file),
 `available`, `hasToday`, `reason` (`no log files`, `no log today`,
 `no log file`), `days` (file sources: up to 62 days with a file, newest
-first), `running` (the service's state, when it names one).
+first), `running` (the service's state, when it names one), `logging` (file
+sources, only when the program's configuration `CONF_<ID>` makes it write no
+log GoSpot reads: `file logging is off ([Log] FileLevel=0)`,
+`file logging is off (no [Log] FileLevel)`,
+`logs outside the GoSpot log directory ([Log] FilePath)`; never a path).
 
 ### `GET /manage/api/livelog`
 

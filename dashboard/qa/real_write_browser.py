@@ -506,6 +506,15 @@ def exercise_modes(v, stand, origin, original):
         equal(f"[{section}] unchanged", ini.get(section), ini0.get(section))
     equal("MMDVMHost file owner and mode", stat("/etc/MMDVM-Host.ini"), host_stat)
     equal("WiresX passthrough written", ini_sections(stand.read(ysf_file).decode())["General"].get("WiresXCommandPassthrough"), "1")
+    # Issue #26: the Apply also completed ysfgateway with the classic YSFGateway
+    # migration (the default copy has no [Remote Commands], [GPSD] or [APRS] Enable);
+    # its [Log] FileLevel is kept.
+    ysf_ini, ysf_ini0 = ini_sections(stand.read(ysf_file).decode()), ini_sections(ysf_before.decode())
+    equal("ysfgateway [Remote Commands]", ysf_ini.get("Remote Commands"), {"Enable": "1", "Port": "6073"})
+    equal("ysfgateway [GPSD]", ysf_ini.get("GPSD"), {"Enable": "0", "Address": "127.0.0.1", "Port": "2947"})
+    equal("ysfgateway [APRS] Enable and Suffix", (ysf_ini["APRS"].get("Enable"), ysf_ini["APRS"].get("Suffix")), ("1", "Y"))
+    equal("ysfgateway old [aprs.fi] emptied", ysf_ini.get("aprs.fi", {}), {})
+    equal("ysfgateway [Log] kept", ysf_ini.get("Log"), ysf_ini0.get("Log"))
     equal("DMRGateway untouched", stand.pair()[1], gw)
     history = stand.restarts()
     if not history or history[-1] != "mmdvmhost.service ok":
@@ -541,6 +550,7 @@ def exercise_modes(v, stand, origin, original):
     stand.exec("rm", "-f", marker)
     print("PASS Chromium modes (CFG-01): with DMR on, switching YSF on shows the YSF section at once with no write, reload or "
           "restart; one Apply sets [System Fusion] and [System Fusion Network] Enable=1 and WiresX passthrough in ysfgateway, "
+          "completes ysfgateway ([Remote Commands], [GPSD], [APRS] Enable/Suffix, [aprs.fi] emptied, [Log] kept), "
           "[General]/[DMR]/[DMR Network]/[Modem], owner and mode unchanged, MMDVMHost restarted; reopened through the menu it "
           "shows the saved value; switching YSF off hides the section, writes Enable=0 and keeps the YSF settings; on a 390 px "
           "phone the switch reveals the section and leaving without Apply writes and restarts nothing", flush=True)
@@ -990,11 +1000,20 @@ def exercise_factory(v, stand, origin, original):
     same_pair("factory configurations", stand.pair(), (zipped.read("mmdvmhost"), zipped.read("dmrgateway")))
     equal("factory reset keeps owners and modes", modes(), before_modes)
     equal("YSFGateway created from the defaults", stand.read("/etc/ysfgateway"), zipped.read("ysfgateway"))
+    # Issue #26: the restored files log to GOSPOT_LOG_DIR at FileLevel >= 1, with no classic path or name.
+    conf = stand_settings(stand)
+    for restored in (conf["CONF_MMDVMHOST"], conf["CONF_DMRGATEWAY"], conf["CONF_YSFGATEWAY"]):
+        text = stand.read(restored).decode()
+        equal(f"{restored} has no classic log path", "/var/log/pi-star" in text, False)
+        log = dict(l.split("=", 1) for l in text.split("[Log]", 1)[1].split("\n[", 1)[0].splitlines() if "=" in l)
+        equal(f"{restored} logs to the GoSpot log directory", log.get("FilePath"), conf["GOSPOT_LOG_DIR"])
+        equal(f"{restored} writes its log", int(log.get("FileLevel", "0")) >= 1, True)
     equal("marker removed", stand.exists(marker), False)
     equal("CSS override removed", stand.exists(css), False)
     equal("factory reset restarts", stand.restarts(), history + ["dmrgateway.service ok", "mmdvmhost.service ok"])
     print("PASS Chromium Factory Reset: Cancel writes nothing; OK restores MMDVMHost, DMRGateway and the missing YSFGateway "
-          "byte-for-byte from config_clean.zip with owners and modes kept, removes the controller marker and CSS override, "
+          "byte-for-byte from the packaged config_clean.zip (FilePath=GOSPOT_LOG_DIR, FileLevel >= 1, no classic path) "
+          "with owners and modes kept, removes the controller marker and CSS override, "
           "then restarts DMRGateway and MMDVMHost", flush=True)
 
 
@@ -2424,7 +2443,27 @@ def exercise_logs(v, stand, origin, folder):
             equal(path + bad, status, 400)
     equal("refused requests ran no journalctl", stand.read(JOURNAL_CALLS), calls_before)
 
-    # 6. Mobile: a deep link opens its source; an unknown one falls back to the classic page.
+    # 6. Issue #26: a program whose configuration turns file logging off is named under the selector.
+    ysf_conf = conf["CONF_YSFGATEWAY"]
+    had = stand.exists(ysf_conf)
+    before = stand.read(ysf_conf) if had else None
+    stand.exec("sh", "-c", 'printf "%s" "$2" >"$1" && chmod 644 "$1"', "sh", ysf_conf,
+               f"[Log]\nDisplayLevel=0\nFileLevel=0\nFilePath={logs}\nFileRoot=YSFGateway\n")
+    open_logs("logs-ysfgateway")
+    note = "YSFGateway: file logging is off ([Log] FileLevel=0), so it writes no log here."
+    wait("logging note", lambda: (v.js("return test('log-logging')?.textContent ?? ''") or "").startswith(note), timeout=10)
+    assert ysf_conf not in v.js("return document.body.innerText"), "a configuration path is shown"
+    choose("log-select", "dmrgateway")
+    wait("no note for DMRGateway", lambda: v.js("return location.hash === '#logs-dmrgateway' && !test('log-logging')"), timeout=10)
+    stand.exec("sh", "-c", 'sed -i "s/^FileLevel=0$/FileLevel=1/" "$1"', "sh", ysf_conf)
+    open_logs("logs-ysfgateway")
+    wait("note gone at FileLevel=1", lambda: "QA-YSF-today-1" in (tail() or "") and v.js("return !test('log-logging')"), timeout=10)
+    if had:
+        stand.exec("sh", "-c", 'printf "%s" "$2" >"$1"', "sh", ysf_conf, before.decode())
+    else:
+        stand.exec("rm", "-f", ysf_conf)
+
+    # 7. Mobile: a deep link opens its source; an unknown one falls back to the classic page.
     m = Admin(v.command, origin + "/manage/#power", 390, 844, True)
     wait("power page on mobile", lambda: m.js("return document.title.endsWith('Power')"))
     for source in ("ysfgateway", "gospot-panel"):
@@ -2444,7 +2483,8 @@ def exercise_logs(v, stand, origin, folder):
           f"line in at most {late:.1f} s, and download their own file (named by host and day); the day selector shows and "
           f"downloads yesterday's file; Password/token values masked in the window, the API download and a real browser "
           f"download; filter and pause work; traversal, unknown id, bad or foreign day and bad cursor 400 with no journal "
-          f"read; requests carry only id/day/offset/cursor; mobile deep links #logs-<id> open their source without "
+          f"read; requests carry only id/day/offset/cursor; YSFGateway with [Log] FileLevel=0 is named under the selector "
+          f"(no path shown; none for DMRGateway, gone at FileLevel=1); mobile deep links #logs-<id> open their source without "
           f"horizontal overflow; an unknown id falls back to the classic page", flush=True)
 
 

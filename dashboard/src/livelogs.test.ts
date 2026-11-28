@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  appendCapped, dayOptions, downloadURL, filterLines, hashFor, initialDay, optionLabel, parseSources, pollURL,
+  appendCapped, dayOptions, downloadURL, filterLines, hashFor, initialDay, loggingNote, optionLabel, parseSources, pollURL,
   sourceFromHash, type LogSource,
 } from './livelogs';
 
@@ -70,4 +70,16 @@ test('the window drops whole old lines past its limit', () => {
   assert.equal(appendCapped('a\n', 'b\n', 10), 'a\nb\n');
   assert.equal(appendCapped('one\ntwo\n', 'three\n', 10), 'three\n');
   assert.equal(appendCapped('', 'x'.repeat(12), 10), 'x'.repeat(10));
+});
+
+test('a program that does not log is named under the controls', () => {
+  assert.equal(loggingNote(mmdvm), '');
+  assert.equal(loggingNote(undefined), '');
+  const off: LogSource = { ...ysf, logging: 'file logging is off ([Log] FileLevel=0)' };
+  assert.equal(loggingNote(off), 'YSFGateway: file logging is off ([Log] FileLevel=0), so it writes no log here. ' +
+    'Set [Log] FileLevel=1 and FilePath to the GoSpot log directory in Expert > Quick Edit, then restart it.');
+  const good = { default: 'mmdvmhost', today: '2026-11-27', sources: [mmdvm, off] };
+  assert.deepEqual(parseSources(good), good);
+  assert.equal(parseSources({ ...good, sources: [{ ...off, logging: 1 }] }), null);
+  assert.equal(parseSources({ ...good, sources: [{ ...off, logging: 'x'.repeat(129) }] }), null);
 });

@@ -522,7 +522,20 @@ the two rules that keep the page honest live:
    file *already has* are put back in — for example dropping YSFGateway's old
    `[aprs.fi]` section — so a file is never left half-migrated. Defaults for
    keys that are *missing* are still not added, so a minimal configuration
-   stays minimal.
+   stays minimal — with the exception of rule 3.
+3. **A write completes what GoSpot depends on (issue #26).** When the plan
+   writes any radio file (and so restarts every radio service anyway), each
+   section's `EveryWrite` then stages its every-save changes in full,
+   missing keys included, on the state the form's mode switches leave,
+   whichever section was edited: the YSF section completes `/etc/ysfgateway`
+   while YSF is in use (`planYSFGatewayDefaults`: `[Remote Commands]`, which
+   the YSF Link Manager needs, `[GPSD]`, `[APRS]`, the removal of
+   `[aprs.fi]`/`[Mobile GPS]`), and the `log-levels` pseudo-section
+   (`panel/loglevels.go`, no rows) gives each LOG_SOURCES file program whose
+   `[Log]` names a `FilePath` a missing `FileLevel=1` (with
+   `RADIO_LOG_SOURCE=files`). Stored values, `FileLevel=0` included, are
+   kept; files that do not exist are not created; an untouched form, and a
+   form that writes only quiet system operations, still write nothing.
 
 `finishCfgPlan` then decides the restart. Any file change, or any system
 operation other than the "quiet" ones (`password`, `autoap_psk` — the classic

@@ -847,6 +847,23 @@ func doctorChecks(c *cli) []cliCheck {
 			add("radio logs", "warn", "%d E:/F: lines in the last 24 hours, last: %s", n, maskedText([]byte(last)))
 		}
 	}
+	// File logging of the radio programs in use (issue #26).
+	problems, checked, unreadable := radioLogLevelProblems(ctx, c.env.run)
+	switch {
+	case len(problems) > 0:
+		var parts []string
+		for _, p := range problems {
+			parts = append(parts, p.Label+": "+p.Issue)
+		}
+		add("radio logging", "warn", "%s; set [Log] FileLevel=1 and FilePath=%s (Expert > Quick Edit) and restart it",
+			strings.Join(parts, ", "), gospotLogDir)
+	case checked == 0 && unreadable > 0:
+		add("radio logging", "skip", "run with sudo to read the radio configurations")
+	case checked == 0:
+		add("radio logging", "skip", "no radio program in use")
+	default:
+		add("radio logging", "ok", "%d radio programs in use log to %s", checked, gospotLogDir)
+	}
 	if d != nil && d.Monitor != nil && len(d.Monitor.Down) > 0 {
 		var down []string
 		for _, m := range d.Monitor.Down {

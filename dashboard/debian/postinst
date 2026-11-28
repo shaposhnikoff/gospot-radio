@@ -21,6 +21,14 @@ if [ -f "$old_bm_key" ] && [ ! -L "$old_bm_key" ] &&
     echo "gospot: removed the old BrandMeister key file $old_bm_key (the key is BM_API_KEY_FILE)"
 fi
 # old-bm-key end
+# log-levels: once per board (a marker in DASHBOARD_STATE_DIR), the radio
+# programs GoSpot reads log again: [Log] FileLevel 0 or missing becomes 1 and
+# a FilePath that is not a directory becomes GOSPOT_LOG_DIR; the running ones
+# restart. Later values, FileLevel=0 included, are left to the administrator.
+if ! @DASHBOARD_LIB_DIR@/gospot-configure log-levels; then
+    echo "gospot: could not check the radio log levels; run gospot doctor" >&2
+fi
+# log-levels end
 # The apt source of the GoSpot repository for this system's suite, so the
 # Update page and apt upgrade update GoSpot; kept as the administrator left it.
 @DASHBOARD_LIB_DIR@/gospot-apt-source install

@@ -927,7 +927,7 @@ func TestDStarYSFDefaults(t *testing.T) {
 		"ysf2dmr|DMR Network|StartupPC": "0", "ysf2dmr|DMR Network|Jitter": "500", "ysf2dmr|DMR Network|EnableUnlink": "1",
 		"ysf2dmr|DMR Network|TGUnlink": "4000", "ysf2dmr|DMR Network|PCUnlink": "0", "ysf2dmr|DMR Network|Debug": "0",
 		"ysf2dmr|DMR Id Lookup|File": h("DMRIds.dat"), "ysf2dmr|DMR Id Lookup|Time": "24", "ysf2dmr|DMR Id Lookup|DropUnknown": "0",
-		"ysf2dmr|Log|DisplayLevel": "0", "ysf2dmr|Log|FileLevel": "0", "ysf2dmr|Log|FilePath": dsyLog, "ysf2dmr|Log|FileRoot": "YSF2DMR",
+		"ysf2dmr|Log|DisplayLevel": "0", "ysf2dmr|Log|FileLevel": "1", "ysf2dmr|Log|FilePath": dsyLog, "ysf2dmr|Log|FileRoot": "YSF2DMR",
 		"ysf2dmr|aprs.fi|Enable": "0", "ysf2dmr|aprs.fi|Port": "14580", "ysf2dmr|aprs.fi|Refresh": "240",
 		// DGIdGateway
 		"dgidgateway|General|LocalPort": "4200", "dgidgateway|General|RptPort": "3200", "dgidgateway|Log|DisplayLevel": "1",
@@ -940,7 +940,7 @@ func TestDStarYSFDefaults(t *testing.T) {
 	} {
 		for k, v := range map[string]string{"YSF Network|LocalPort": x.port, "YSF Network|DstPort": "42000", "YSF Network|Daemon": "1",
 			"YSF Network|EnableWiresX": "1", x.lookup + "|File": h(x.lookupFile), x.net + "|TGListFile": h(x.tg),
-			"Log|DisplayLevel": "0", "Log|FileLevel": "0", "Log|FilePath": dsyLog, "Log|FileRoot": x.root,
+			"Log|DisplayLevel": "0", "Log|FileLevel": "1", "Log|FilePath": dsyLog, "Log|FileRoot": x.root,
 			"YSF Network|WiresXMakeUpper": "1", "YSF Network|DT1": dsyDT1, "YSF Network|DT2": dsyDT2} {
 			want[x.file+"|"+k] = v
 		}
@@ -997,6 +997,28 @@ func TestDStarYSFDefaults(t *testing.T) {
 	}
 	if ch.Changes["dgidgateway"] != nil || ch.Changes["ysf2p25"] != nil {
 		t.Fatal("missing file written")
+	}
+
+	// Issue #26: a stored FileLevel of the YSF bridges is the administrator's
+	// (the classic page forced 0, so they wrote no log); only a missing one
+	// becomes 1.
+	raw = dsyRawState()
+	raw.Files["ysf2dmr"]["Log"] = map[string]string{"FileLevel": "0"}
+	raw.Files["ysf2nxdn"]["Log"] = map[string]string{"FileLevel": "2"}
+	c = dsyCtx(raw)
+	ch, err = dsyApply(c, dsyForm(c), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = dsyFlatChanges(ch)
+	if v, ok := got["ysf2dmr|Log|FileLevel"]; ok {
+		t.Fatalf("ysf2dmr FileLevel=0 changed to %q", v)
+	}
+	if v, ok := got["ysf2nxdn|Log|FileLevel"]; ok {
+		t.Fatalf("ysf2nxdn FileLevel=2 changed to %q", v)
+	}
+	if got["ysf2p25|Log|FileLevel"] != "1" {
+		t.Fatalf("missing ysf2p25 FileLevel: %q", got["ysf2p25|Log|FileLevel"])
 	}
 }
 

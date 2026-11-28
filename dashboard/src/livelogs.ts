@@ -5,6 +5,8 @@
 export type LogSource = {
   id: string; label: string; kind: 'file' | 'unit' | 'path';
   available: boolean; hasToday: boolean; reason?: string; days?: string[]; running?: boolean;
+  /** Why the program writes no log GoSpot reads ([Log] FileLevel 0, ...). */
+  logging?: string;
 };
 export type SourceList = { default: string; today: string; sources: LogSource[] };
 /** source null is the classic page (no source sent); day null follows today. */
@@ -26,6 +28,7 @@ function isSource(v: unknown): v is LogSource {
     typeof s.available === 'boolean' && typeof s.hasToday === 'boolean' &&
     (s.reason === undefined || typeof s.reason === 'string') &&
     (s.running === undefined || typeof s.running === 'boolean') &&
+    (s.logging === undefined || (typeof s.logging === 'string' && s.logging.length <= 128)) &&
     (s.days === undefined || (Array.isArray(s.days) && s.days.every(d => typeof d === 'string' && dayPattern.test(d))));
 }
 
@@ -70,6 +73,13 @@ export function downloadURL(sel: Selection): string {
 export function optionLabel(s: LogSource): string {
   const notes = [s.reason, s.running === false ? 'stopped' : ''].filter(Boolean);
   return notes.length ? `${s.label} (${notes.join(', ')})` : s.label;
+}
+
+/** loggingNote: the line under the controls when the program writes no log. */
+export function loggingNote(s: LogSource | undefined): string {
+  if (!s?.logging) return '';
+  return `${s.label}: ${s.logging}, so it writes no log here. Set [Log] FileLevel=1 and FilePath to the GoSpot ` +
+    'log directory in Expert > Quick Edit, then restart it.';
 }
 
 /** initialDay: today's log, or the newest day when there is none today. */

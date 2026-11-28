@@ -1,0 +1,93 @@
+#!/usr/bin/python3 -I
+"""Build the config_clean.zip gospot-radio ships from the Pi-Star one.
+
+  gospot-clean-zip TABLE LOG_DIR SOURCE.zip OUT.zip
+
+The zip holds the default radio configurations: postinst seeds the missing
+ones from it (seed-configs) and Configuration > Factory Reset restores them
+all. Every member is rewritten for the GoSpot layout by gospot-rebrand (next
+to this script) with the resolved rename TABLE, and named by its rules
+(pistar-remote -> gospot-remote), so no classic path or name is left in it:
+a gateway whose FilePath is the classic log directory cannot open its log and
+does not start. A member the table cannot rewrite fails the build.
+
+Then each program's [Log] (issue #26): FileLevel 0 or missing becomes 1, so
+the programs GoSpot shows in Live Logs write their daily file (P25Gateway and
+NXDNGateway carry no level, and a missing level is 0), and every FilePath
+must be LOG_DIR. Higher levels are kept.
+"""
+import os
+import subprocess
+import sys
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REBRAND = os.path.join(HERE, "gospot-rebrand")
+
+
+def fail(message):
+    print("gospot-clean-zip: " + message, file=sys.stderr)
+    sys.exit(1)
+
+
+def rebrand(table, *args, data=b""):
+    r = subprocess.run([sys.executable, "-I", REBRAND, *args], input=data, capture_output=True)
+    if r.returncode:
+        sys.stderr.write(r.stderr.decode("utf-8", "replace"))
+        fail(f"gospot-rebrand {args[0]} failed for {args[-1]}")
+    return r.stdout
+
+
+def log_levels(text, member, log_dir):
+    """[Log] FileLevel >= 1 (inserted before FilePath when missing) and FilePath == log_dir."""
+    lines = text.split("\n")
+    start = next((i for i, l in enumerate(lines) if l.strip() == "[Log]"), None)
+    if start is None:
+        return text
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].strip().startswith("[")), len(lines))
+    keys = {}
+    for i in range(start + 1, end):
+        k, sep, v = lines[i].partition("=")
+        if sep and not lines[i].lstrip().startswith(("#", ";")):
+            keys.setdefault(k.strip(), (i, v.strip()))
+    if "FilePath" not in keys:
+        return text
+    if keys["FilePath"][1] != log_dir:
+        fail(f"{member}: [Log] FilePath={keys['FilePath'][1]}, not {log_dir}")
+    level = keys.get("FileLevel")
+    if level is None:
+        lines.insert(keys["FilePath"][0], "FileLevel=1")
+    elif not level[1].isdigit() or int(level[1]) < 1:
+        lines[level[0]] = "FileLevel=1"
+    return "\n".join(lines)
+
+
+def main(argv):
+    if len(argv) != 5:
+        print(__doc__, file=sys.stderr)
+        return 2
+    table, log_dir, source, out = argv[1:]
+    if not os.path.isabs(log_dir) or os.path.normpath(log_dir) != log_dir:
+        fail(f"LOG_DIR {log_dir!r} must be a clean absolute path")
+    seen = set()
+    tmp = out + ".part"
+    with zipfile.ZipFile(source) as src, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as dst:
+        for info in src.infolist():
+            if info.is_dir():
+                continue
+            name = rebrand(table, "name", table, info.filename).decode().strip()
+            if not name or "/" in name or name in seen:
+                fail(f"member {info.filename} becomes {name!r}")
+            seen.add(name)
+            text = rebrand(table, "apply", table, "config_clean.zip:" + info.filename, data=src.read(info)).decode("utf-8")
+            text = log_levels(text, info.filename, log_dir)
+            new = zipfile.ZipInfo(name, info.date_time)
+            new.compress_type = zipfile.ZIP_DEFLATED
+            new.external_attr = 0o100644 << 16
+            dst.writestr(new, text.encode("utf-8"))
+    os.replace(tmp, out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

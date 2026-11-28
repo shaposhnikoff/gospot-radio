@@ -687,6 +687,15 @@ ask for the new password on the next request; no radio service is touched.
    The flip side: a file that your edit *does* touch also receives the
    classic every-save tidy-ups for keys it already has, so one DMR change can
    legitimately rewrite a few neighbouring keys in the same file.
+   And a form that writes anything (it restarts every radio service anyway)
+   also completes two things in full, missing keys included, whichever
+   section you edited: `/etc/ysfgateway` gets the classic YSFGateway
+   migration while YSF is in use (`[Remote Commands]`, which the YSF Link
+   Manager needs, `[GPSD]`, `[APRS]` `Enable`/`Suffix`, the old `[aprs.fi]`
+   and `[Mobile GPS]` removed), and each program GoSpot reads in Live Logs
+   gets `[Log] FileLevel=1` if its `[Log]` names a `FilePath` but no level.
+   A `FileLevel` that is set, `0` included, is kept; unlike the classic page,
+   YSF2DMR, YSF2NXDN and YSF2P25 are no longer forced to `FileLevel=0`.
 4. **The files.** Only the radio configuration files named in
    `gospot.conf` are read or written. Keys are edited in place: comments,
    ordering, ownership and modes are kept, and **a file that does not exist
@@ -734,7 +743,10 @@ The last entry in the Configuration page's menu. It asks:
 `/etc/dstarrepeater`, `/etc/timeserver`, `/etc/starnetserver`,
 `/etc/ysf2dmr`, `/etc/ysf2nxdn`, `/etc/ysf2p25`, `/etc/dmr2ysf`,
 `/etc/dmr2nxdn`, `/etc/gospot-remote`, `/etc/mobilegps`) back to the stock
-defaults from `/usr/share/gospot-radio/config_clean.zip`. It then **removes**
+defaults from `/usr/share/gospot-radio/config_clean.zip` (files the zip has no
+default for are left as they are). The package builds that zip from the
+Pi-Star one with GoSpot names and paths (`radio/gospot-clean-zip`): every
+program logs to `GOSPOT_LOG_DIR` with `FileLevel` 1 or 2. It then **removes**
 both controller markers and the dashboard theme file
 `/etc/gospot-css.ini`, and restarts the installed radio services.
 
@@ -1394,6 +1406,12 @@ The row above the pane picks what it shows:
   Update and modem-flash logs. A source with no log files at all is greyed
   out with the reason (`no log files`); `no log today` and `stopped` (the
   service is not running) are shown next to the name.
+* When the program's own configuration makes it write no log GoSpot can
+  read — `[Log] FileLevel=0` or no level, or a `FilePath` other than
+  `GOSPOT_LOG_DIR` — a line under the selector says so, for example
+  `YSFGateway: file logging is off ([Log] FileLevel=0), so it writes no log
+  here.` `gospot doctor` reports the same as `radio logging WARN`. See
+  [TROUBLESHOOTING](TROUBLESHOOTING.md#a-gateway-has-no-log).
 * Choosing a source clears the pane and shows the **last 64 KB** of that log
   (the last 200 journal entries for a service), then follows it once a
   second. The address becomes `/manage/#logs-<id>` (for example

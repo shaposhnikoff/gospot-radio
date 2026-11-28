@@ -163,6 +163,12 @@ func newLiveLogStand(t *testing.T) *liveLogStand {
 	s, _ := readSettings(shippedSettings)
 	s["GOSPOT_UPDATE_LOG"] = filepath.Join(st.dir, "gospot_update.log")
 	s["MODEM_FLASH_LOG"] = filepath.Join(st.dir, "missing_modemflash.log")
+	// The programs' configurations (FileLevel notes) live in the stand too.
+	for k := range s {
+		if strings.HasPrefix(k, "CONF_") {
+			s[k] = filepath.Join(st.dir, "etc-"+strings.ToLower(strings.TrimPrefix(k, "CONF_")))
+		}
+	}
 	sources, err := parseLogSources(s)
 	if err != nil {
 		t.Fatal(err)
