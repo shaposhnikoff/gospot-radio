@@ -49,9 +49,21 @@ Stages: `stage0 → stage1 → stage2` (Lite, not exported) `→ stage-local`:
 
 | Sub-stage | Does |
 | --- | --- |
-| `00-packages` | `apt-get install` of both local packages; enables `IMAGE_ENABLE_UNITS` (panel, management, operator panel, host-file timer); removes the management credentials the postinst created in the build container |
+| `00-packages` | `apt-get install` of both local packages; parks the GoSpot apt source the `gospot` postinst added (`APT_SOURCE_FILE` → `IMAGE_APT_SOURCE_PARKED`); enables `IMAGE_ENABLE_UNITS` (panel, management, operator panel, host-file timer); removes the management credentials the postinst created in the build container |
 | `01-firstboot` | installs `IMAGE_FIRSTBOOT_SCRIPT` and its unit, ordered before `gospot-wizard.service` |
 | `02-uart` | `enable_uart=1`, no serial console on the modem UART, serial gettys masked |
+
+**apt repository.** The `gospot` postinst adds the source of the signed
+GoSpot apt repository for the image's suite (`APT_SOURCE_FILE`, `Suites:
+trixie`, `Signed-By: APT_REPO_KEYRING`), so a flashed board updates GoSpot
+with `apt upgrade` and the dashboard's Update page. While pi-gen's export
+stage runs its final `apt-get dist-upgrade`, that source is parked:
+`00-packages` moves it to `IMAGE_APT_SOURCE_PARKED`, and `build.sh` adds
+`export-image/02-set-sources/03-run.sh`, which moves it back unchanged right
+after. Otherwise the dist-upgrade would replace the locally built packages
+with the repository's, and the image would no longer hold what the manifest
+names. The image ships no package lists of the repository; the first
+`apt update` on the board fetches them.
 
 pi-gen settings: hostname `IMAGE_HOSTNAME` (`gospot`), first user
 `GOSPOT_LINUX_USER` (`gospot`) with the Pi-Star password `raspberry`,
@@ -99,12 +111,17 @@ openssl x509 -in /etc/gospot/wizard/tls-cert.pem -noout -fingerprint -sha256
 
 - `image/stage-local/01-firstboot/tests/test_firstboot.sh` — unit tests of
   the first boot and the shared credentials helper (unprivileged).
+- `image/stage-local/00-packages/tests/test_apt_park.sh` — the apt source
+  parked by `00-packages` and restored by the export step `build.sh`
+  generates, in a fake root filesystem (unprivileged).
 - `image/verify-artifact.sh IMAGE RADIO_DEB DASHBOARD_DEB` (run by
   `build.sh`) attaches the image read-only through a loop device (`sudo`) and
   checks package versions and files, enabled/disabled units, absence of PHP,
   nginx and php-fpm, absence of credentials and SSH host keys, the packaged
   `gospot.conf` against the repository copy, sudoers (`visudo -c` in the
-  image), the Pi-Star layout, library resolution and the UART settings.
+  image), the Pi-Star layout, library resolution, the apt source (suite,
+  address, `Signed-By`, unchanged from the package's copy, not left parked)
+  and the fingerprint of its key, and the UART settings.
 - `image/boot-test.sh IMAGE` enters a copy of the image with `chroot` through
   qemu-user, runs first boot, starts the three panel listeners as their units
   do and probes the status API, the operator UI, `/kiosk` and `/manage/`

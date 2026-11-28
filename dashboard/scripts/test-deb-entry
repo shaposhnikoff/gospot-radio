@@ -4,4 +4,5 @@ d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
 dpkg-deb -R "${1:?path to .deb}" "$d"
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 node "$here/audit-native.mjs" "$d"
+bash "$here/../debian/test-apt-package.sh" "$d"
 node "$here/test-native-runtime.mjs" "$d"

@@ -1,5 +1,8 @@
 #!/bin/sh
 set -eu
+# The apt source names the signing key this package ships: drop it with the
+# package, unless the administrator edited it.
+if [ "$1" = remove ]; then @DASHBOARD_LIB_DIR@/gospot-apt-source remove || true; fi
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
     for unit in gospot-stage gospot-wizard gospot-panel; do
         systemctl stop "$unit.service"

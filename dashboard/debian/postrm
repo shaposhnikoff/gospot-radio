@@ -9,3 +9,7 @@ if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
         fi
     done
 fi
+if [ "$1" = purge ]; then
+    rm -f @APT_SOURCE_FILE@ @APT_SOURCE_STATE@
+    rmdir --ignore-fail-on-non-empty "$(dirname @APT_SOURCE_STATE@)" 2>/dev/null || true
+fi

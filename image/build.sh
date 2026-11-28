@@ -91,6 +91,19 @@ EOF
 	chmod 755 "$pigen/export-image/02-set-sources/02-run.sh"
 fi
 
+# stage-local parks the GoSpot apt source (IMAGE_APT_SOURCE_PARKED) so the
+# final dist-upgrade of export-image keeps the local packages; put it back
+# right after that, unchanged, so boards update from the repository.
+sets=$pigen/export-image/02-set-sources
+grep -q 'dist-upgrade' "$sets/01-run.sh" && [[ ! -e $sets/03-run.sh ]] ||
+	{ echo "pi-gen export-image/02-set-sources changed; update the apt source restore" >&2; exit 1; }
+cat >"$sets/03-run.sh" <<EOF
+#!/bin/bash -e
+mv "\${ROOTFS_DIR}$IMAGE_APT_SOURCE_PARKED" "\${ROOTFS_DIR}$APT_SOURCE_FILE"
+cmp -s "\${ROOTFS_DIR}$APT_SOURCE_FILE" "\${ROOTFS_DIR}$APT_SOURCE_STATE"
+EOF
+chmod 755 "$sets/03-run.sh"
+
 stage=$pigen/stage-local
 cp -a "$image/stage-local" "$stage"
 rm -rf "$stage"/*/tests
