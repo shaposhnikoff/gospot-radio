@@ -179,7 +179,7 @@ run. Both routes, including moving from an existing Pi-Star board, are in
 | [`panel/`](panel) | Go backend: dashboard, management service, configuration writers, root helpers in `panel/helper/` |
 | [`dashboard/`](dashboard) | Svelte UI (`src/`), the settings file `gospot.conf`, the `gospot` package (`debian/`, `scripts/`) and the Chromium test stands (`qa/`) |
 | [`radio/`](radio) | The `gospot-radio` package: radio binaries, D-Star rebuilds, Python 3 service handlers, rename table, board migration |
-| [`image/`](image) | Local Docker + pi-gen build of the Trixie armhf image, first-boot unit, offline verifier, QEMU boot test |
+| [`image/`](image) | Docker + pi-gen build of the Trixie armhf image (locally, and in CI for every release), first-boot unit, offline verifier, chroot boot test |
 | `Pi-Star_DV_Dash/` (the classic Pi-Star dashboard, kept outside this repository) | The classic dashboard, pinned as a read-only behavioural reference |
 | [`docs/`](docs) | Top-level documentation, English and Russian, including the HTTP API reference with `curl` and `jq` examples, [docs/API.md](docs/API.md), and the command line, [docs/CLI.md](docs/CLI.md) |
 
@@ -198,7 +198,7 @@ hard-codes a path.
   `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`, `--cli`)
   and `qa/kiosk_screens.py`. Each opens the page, writes, re-reads, compares
   the files on disk byte for byte and checks the rollback.
-- 81 offline checks on the finished image (`image/verify-artifact.sh`):
+- 83 offline checks on the finished image (`image/verify-artifact.sh`):
   packages and files, enabled and disabled units, absence of PHP/nginx/php-fpm
   and of per-board secrets, the packaged settings file against the repository
   copy, `visudo -c`, the Pi-Star layout, library resolution, UART settings.
@@ -222,6 +222,8 @@ hard-codes a path.
   Each version is tagged `v<major>.<minor>.<patch>` with its changes in the
   notes; the newest is <https://github.com/shaposhnikoff/gospot-radio/releases/latest>,
   and the `deb-<run>-<commit>` pre-releases are CI builds of every push.
+  CI builds the OS image of each version from its packages and attaches it to
+  the release (`gospot-trixie-armhf-<version>.img.xz` with its `.sha256`).
 
 ## Licence and attribution
 

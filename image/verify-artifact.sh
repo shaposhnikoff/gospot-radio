@@ -2,7 +2,8 @@
 # verify-artifact.sh IMAGE RADIO_DEB DASHBOARD_DEB: check a built image
 # offline. The root and boot partitions are attached read-only through a loop
 # device (sudo) and inspected from the host; visudo, dpkg and ldd run inside
-# the image (qemu-user via binfmt_misc). Every path and name comes from the
+# the image (natively on an arm64 CPU with AArch32, otherwise qemu-user via
+# binfmt_misc). Every path and name comes from the
 # settings file named in image/settings.path or from the two packages.
 set -euo pipefail
 [[ $# == 3 && -f $1 && -f $2 && -f $3 ]] || { echo "Usage: $0 IMAGE.img[.xz] RADIO_DEB DASHBOARD_DEB" >&2; exit 2; }

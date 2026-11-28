@@ -8,8 +8,8 @@ complete:
 | Check | What it proves | Needs |
 |---|---|---|
 | `image/stage-local/01-firstboot/tests/test_firstboot.sh` | the first-boot script in isolation | nothing (unprivileged) |
-| `image/verify-artifact.sh IMAGE RADIO_DEB DASHBOARD_DEB` | the files in the image are right (85 offline checks, see [BUILD.md](BUILD.md#verifying-an-image)) | `sudo`, qemu-user |
-| `image/boot-test.sh IMAGE` | the installed system actually runs: first boot, the three services, every listener (23 checks) | `sudo`, qemu-user |
+| `image/verify-artifact.sh IMAGE RADIO_DEB DASHBOARD_DEB` | the files in the image are right (83 offline checks, see [BUILD.md](BUILD.md#verifying-an-image)) | `sudo`, qemu-user (none on an arm64 CPU with AArch32) |
+| `image/boot-test.sh IMAGE` | the installed system actually runs: first boot, the three services, every listener (23 checks) | `sudo`, qemu-user (none on an arm64 CPU with AArch32) |
 
 After these, a flashed live board is the final word: radio, modem, Wi-Fi and
 the real systemd start-up can only be seen there (see
@@ -27,8 +27,11 @@ a **chroot** on a copy of the image:
    `IMAGE_BUILD_PARENT` (or `BUILD_PARENT` if set) and attaches it to a loop
    device.
 2. Mounts the root partition, then the boot partition on `/boot/firmware`.
-3. Copies `qemu-arm-static` into the root, so the armhf binaries run
-   through `binfmt_misc` on an x86-64 or arm64 host.
+3. Makes sure the image's armhf programs run here. An arm64 CPU with
+   AArch32 (the Neoverse-N2 of GitHub's `ubuntu-24.04-arm` runners, a
+   Raspberry Pi 3/4/5 on a 64-bit OS) runs them itself; on any other host
+   the script copies `qemu-arm-static` into the root, so they run through
+   `binfmt_misc`. If the image's `/bin/true` does not run, it stops there.
 4. Gives the chroot **fresh** kernel file systems: its own `proc`, a
    read-only `sysfs`, a `tmpfs` for `/dev` holding just the few nodes the
    programs need (`null`, `zero`, `full`, `random`, `urandom`, `tty`), a
@@ -97,11 +100,14 @@ image/boot-test.sh /var/tmp/gospot-*-build.*/pi-gen/deploy/*.img.xz
 
 The script ends with `N/23 checks passed` and exits `0` only when all of
 them pass. It takes a few minutes, most of it decompressing the image and
-the 30 seconds the services get to start under emulation. Keep the output
-with a release as `dashboard/qa/evidence/image-boot-<image>.txt`.
+the 30 seconds the services get to start. Keep the output with a release as
+`dashboard/qa/evidence/image-boot-<image>.txt`; the image workflow attaches
+it to the release as `image-boot-<version>.txt`
+([BUILD.md](BUILD.md#the-image-in-ci)).
 
-It needs `sudo` (loop devices, mounts, `chroot`), `qemu-arm-static` with a
-registered `qemu-arm` handler, `losetup`, `curl` and `xz`. Paths, unit names
+It needs `sudo` (loop devices, mounts, `chroot`), `losetup`, `curl` and
+`xz`, and — unless the CPU runs armhf programs itself — `qemu-arm-static`
+with a registered `qemu-arm` handler. Paths, unit names
 and ports come from the settings file named in `image/settings.path`.
 
 ### If it stops with "still mounted"

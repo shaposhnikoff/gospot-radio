@@ -21,7 +21,7 @@ instructions: [BUILD.md](BUILD.md).
 | `dashboard/` | The dashboard package: Svelte/TypeScript sources (`src/`), the settings file `gospot.conf`, `debian/` packaging, `scripts/` build tooling, `qa/` test stands, `docs/` parity specs |
 | `radio/` | The `gospot-radio` package: radio binaries, service handlers, systemd units, the Python 3 `gospot-watchdog`/`gospot-remote` ports, rebrand and migration tooling |
 | `image/` | The Raspberry Pi OS image build (pi-gen stages, first boot, verification, QEMU boot test) |
-| `.github/workflows/` | CI that builds and publishes the dashboard `.deb` |
+| `.github/workflows/` | CI that builds and publishes the `.deb` packages and the OS image of each release |
 | `Pi-Star_DV_Dash/` | The immutable classic PHP dashboard, revision `10bf34c9`, kept only as a behavioural reference. It is not part of the product, its package or its runtime |
 
 Two Debian packages ship to a board:
@@ -1049,8 +1049,9 @@ local `.deb` packages *as packages* (`apt-get install ./…deb`) so their
 dependencies resolve from the Raspberry Pi OS archive. Target: Trixie
 (Debian 13) **armhf** first, since all three reference boards are Raspberry
 Pi 2 Model B and cannot run arm64; arm64 is a later stage and needs a pinned
-pi-gen `arm64` branch commit and arm64 packages. The image is built **only
-locally — never in CI**.
+pi-gen `arm64` branch commit and arm64 packages. The image is built locally
+and, for every release `v<version>`, in CI from that release's packages
+(`.github/workflows/image.yml`, see [BUILD.md](BUILD.md#the-image-in-ci)).
 
 Everything the build, the checks and the first boot use comes from the settings
 file named by `image/settings.path` (currently
