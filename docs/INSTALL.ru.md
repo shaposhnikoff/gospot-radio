@@ -302,7 +302,7 @@ CI) с файлами того же состава:
 
 ```sh
 sudo apt update
-sudo apt install ./gospot_0.12.5-1_armhf.deb ./gospot-radio_0.12.5-1_armhf.deb
+sudo apt install ./gospot_0.12.6-1_armhf.deb ./gospot-radio_0.12.6-1_armhf.deb
 ```
 
 Именно одной командой: `gospot-radio` создаёт раскладку, которую настраивает
