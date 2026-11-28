@@ -87,6 +87,13 @@
 
 - Каждый документ ведётся на двух языках: `README.md` и `README.ru.md`, `docs/<имя>.md` и `docs/<имя>.ru.md`. Правка одного языка без второго считается незаконченной.
 
+## Лицензия и оформление репозиториев (решения пользователя 2026-11-28)
+
+- Собственный код GoSpot (`gospot-radio`, `gospot-repo`, `gospot-hostfiles`) распространяется под **GPL-2.0-or-later**: полный текст GPL-2 — в `LICENSE` в корне, уведомление «or (at your option) any later version» — в README. Радиопрограммы g4klx остаются под своими лицензиями.
+- Фирменные материалы — в `docs/brand/` (иконка, логотипы, `render.py`); превью для соцсетей — `.github/social-preview.png` каждого репозитория, его загружает владелец в Settings. Скриншоты в `docs/screenshots/` не переносить: на них ссылается Wiki.
+- Файлы сообщества лежат в `.github/`: `CONTRIBUTING`, `SECURITY`, `SUPPORT`, `CODE_OF_CONDUCT` (Contributor Covenant 2.1) — парами `.md`/`.ru.md`; формы issues, шаблон PR, `CODEOWNERS`. Об уязвимостях сообщают только через private vulnerability reporting GitHub, адрес почты не публикуется.
+- Набор меток issues задаёт `scripts/github-labels.sh`; запускает его владелец.
+
 ## Релизы
 
 - Релизы публикуются в GitHub Releases: оба пакета `.deb`, образ ОС, контрольные суммы и описание изменений на двух языках. Сборка пакетов идёт в CI, образ — только локально.

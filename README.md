@@ -1,12 +1,60 @@
-# GoSpot
+<p align="center">
+  <img src="docs/brand/icon.svg" alt="GoSpot logo" width="128" height="128">
+</p>
 
-A digital-voice hotspot dashboard and radio stack for the Raspberry Pi, built to
-be Pi-Star compatible on disk and PHP-free in operation.
+<h1 align="center">GoSpot</h1>
 
-Russian version: [README.ru.md](README.ru.md) · Installation:
-[docs/INSTALL.md](docs/INSTALL.md)
+<p align="center">
+  <b>A digital-voice hotspot dashboard and radio stack for the Raspberry Pi —<br>
+  Pi-Star compatible on disk, PHP-free in operation.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/shaposhnikoff/gospot-radio/actions/workflows/deb-release.yml"><img src="https://img.shields.io/github/actions/workflow/status/shaposhnikoff/gospot-radio/deb-release.yml?branch=main&amp;label=build" alt="Build status"></a>
+  <a href="https://github.com/shaposhnikoff/gospot-radio/releases/latest"><img src="https://img.shields.io/github/v/release/shaposhnikoff/gospot-radio?label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue" alt="License: GPL-2.0-or-later"></a>
+  <a href="docs/INSTALL.md"><img src="https://img.shields.io/badge/platform-Raspberry%20Pi%20%C2%B7%20armhf%20%C2%B7%20Debian%20bookworm%2Ftrixie-c51a4a" alt="Platform: Raspberry Pi, armhf, Debian bookworm/trixie"></a>
+  <a href="https://shaposhnikoff.github.io/gospot-repo/"><img src="https://img.shields.io/website?url=https%3A%2F%2Fshaposhnikoff.github.io%2Fgospot-repo%2F&amp;label=apt%20repo" alt="apt repository"></a>
+  <a href="https://github.com/shaposhnikoff/gospot-radio/discussions"><img src="https://img.shields.io/github/discussions/shaposhnikoff/gospot-radio?label=discussions" alt="Discussions"></a>
+</p>
+
+<p align="center">
+  <b>EN</b> | <a href="README.ru.md">RU</a>
+  &nbsp;·&nbsp; <a href="docs/INSTALL.md">Install</a>
+  &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/wiki">Wiki</a>
+  &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/discussions">Discussions</a>
+  &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/releases">Releases</a>
+</p>
 
 ![GoSpot operator dashboard on a live board](docs/screenshots/dashboard.png)
+
+## Why GoSpot
+
+- **Fast and light.** One Go binary serves the operator panel, the
+  administration and the API; the UI is a pre-built Svelte bundle. No PHP,
+  no PHP-FPM, no nginx — nothing to interpret on every page load.
+- **Pi-Star compatible.** The same radio configuration files in the same
+  places, so an existing setup keeps working, and a classic backup restores.
+- **Safe writes.** Every change is validated, checked against the form
+  revision and rolled back if the service does not come back.
+- **Debian-native.** Two packages from a signed
+  [apt repository](https://shaposhnikoff.github.io/gospot-repo/), upgrades
+  with `apt`, and a ready Raspberry Pi OS Trixie image.
+- **Scriptable.** The `gospot` command line does what the pages do, with
+  `--json`, on top of a documented [HTTP API](docs/API.md).
+- **Tested.** Unit tests, 19 browser scenarios against the real backend, 81
+  offline checks of the image and 23 checks of the booted system.
+
+## Contents
+
+- [What GoSpot is](#what-gospot-is) · [What GoSpot is not](#what-gospot-is-not)
+  · [Pi-Star compatibility](#pi-star-compatibility)
+- [What works today](#what-works-today) · [Hardware and OS support](#hardware-and-os-support)
+  · [Quick start](#quick-start)
+- [Repository layout](#repository-layout) · [Verification](#verification)
+- [Support and contributing](#support-and-contributing) ·
+  [Licence and attribution](#licence-and-attribution) · [Planned](#planned)
+  · [GoSpot family](#gospot-family)
 
 ## What GoSpot is
 
@@ -158,15 +206,22 @@ hard-codes a path.
   with `chroot` through qemu-user, first boot, the three services and every
   listener; see [docs/IMAGE-TESTING.md](docs/IMAGE-TESTING.md).
 
-## Reporting issues
+## Support and contributing
 
-Bugs, questions and feature requests go to
-<https://github.com/shaposhnikoff/gospot-radio/issues>; releases (both `.deb`
-packages, the image, the checksums) are at
-<https://github.com/shaposhnikoff/gospot-radio/releases>: each version is
-tagged `v<major>.<minor>.<patch>` with its changes in the notes, the newest is
-<https://github.com/shaposhnikoff/gospot-radio/releases/latest>, and the
-`deb-<run>-<commit>` pre-releases are CI builds of every push.
+- **Questions and ideas:** [Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions);
+  guides are in the [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki).
+  More in [SUPPORT.md](.github/SUPPORT.md).
+- **Bugs and feature requests:** [Issues](https://github.com/shaposhnikoff/gospot-radio/issues/new/choose),
+  with forms that ask for the board, the OS, `gospot version` and
+  `gospot doctor`.
+- **Security problems:** privately, as described in [SECURITY.md](.github/SECURITY.md).
+- **Code and documentation:** see [CONTRIBUTING.md](.github/CONTRIBUTING.md);
+  everyone follows the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
+- **Releases** (both `.deb` packages, the image, the checksums):
+  <https://github.com/shaposhnikoff/gospot-radio/releases>.
+  Each version is tagged `v<major>.<minor>.<patch>` with its changes in the
+  notes; the newest is <https://github.com/shaposhnikoff/gospot-radio/releases/latest>,
+  and the `deb-<run>-<commit>` pre-releases are CI builds of every push.
 
 ## Licence and attribution
 
@@ -178,7 +233,12 @@ MMDVMCal and the cross-mode bridges — and remains under its own licences.
 configuration format and dashboard behaviour GoSpot follows. GoSpot is an
 independent project; it is not Pi-Star and carries no Pi-Star endorsement.
 
-GoSpot's own code has no licence file yet.
+GoSpot's own code is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 2 of the License, or (at your option) any
+later version (SPDX: `GPL-2.0-or-later`). It is distributed in the hope that
+it will be useful, but WITHOUT ANY WARRANTY; see [LICENSE](LICENSE) for the
+full text.
 
 ## Planned
 
@@ -188,13 +248,13 @@ talkgroup subscriptions, openSPOT-style profiles, radio binaries built from g4kl
 Discussion: [GitHub Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions);
 guides: [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki).
 
-## GoSpot repositories
+## GoSpot family
 
-- gospot-radio (this one) — the dashboard, the radio packages, the OS image
-  and the documentation.
-- [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) — host
-  files and ID databases from primary sources, published on GitHub Pages, and
-  the `HostFilesUpdate.sh` client that `gospot-radio` ships.
-- [gospot-repo](https://github.com/shaposhnikoff/gospot-repo) — the signed apt
-  repository for `gospot` and `gospot-radio`, at
-  <https://shaposhnikoff.github.io/gospot-repo/>.
+| Repository | What it is |
+| --- | --- |
+| **gospot-radio** (this one) | The dashboard, the radio packages, the OS image and the documentation |
+| [gospot-repo](https://github.com/shaposhnikoff/gospot-repo) | The signed apt repository for `gospot` and `gospot-radio`, at <https://shaposhnikoff.github.io/gospot-repo/> |
+| [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) | Host files and ID databases from primary sources, at <https://shaposhnikoff.github.io/gospot-hostfiles/>, and the `HostFilesUpdate.sh` client that `gospot-radio` ships |
+
+Guides: [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki) ·
+questions and ideas: [Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions).

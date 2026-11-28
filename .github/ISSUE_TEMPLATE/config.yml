@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea / Вопрос или идея
+    url: https://github.com/shaposhnikoff/gospot-radio/discussions
+    about: Ask, discuss and share setups in GitHub Discussions. / Спросить, обсудить и показать свою установку.
+  - name: Guides (Wiki) / Руководства (Wiki)
+    url: https://github.com/shaposhnikoff/gospot-radio/wiki
+    about: Step-by-step guides for installing and running GoSpot. / Пошаговые руководства по установке и работе.
+  - name: Security problem / Уязвимость
+    url: https://github.com/shaposhnikoff/gospot-radio/security/advisories/new
+    about: Report it privately, not in a public issue. / Сообщите приватно, а не в публичной issue.
+  - name: Wrong or missing reflector or ID / Неверный рефлектор или ID
+    url: https://github.com/shaposhnikoff/gospot-hostfiles/issues
+    about: Host files and ID databases are built in gospot-hostfiles. / Хост-файлы и базы ID собираются в gospot-hostfiles.
