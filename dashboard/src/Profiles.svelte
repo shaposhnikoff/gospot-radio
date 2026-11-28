@@ -139,12 +139,12 @@
       <div class="scroll">
         <table data-testid="profile-list">
           <tbody>
-            <tr><th>Name</th><th>Description</th><th>Modes</th><th>Frequency</th><th>Actions</th></tr>
+            <tr><th>Name</th><th class="desc">Description</th><th>Modes</th><th>Frequency</th><th>Actions</th></tr>
             {#each profiles as p (p.id)}
-              <tr data-profile={p.name}>
+              <tr data-profile={p.name} class:active={active?.id === p.id}>
                 {#if editing?.id === p.id}
                   <td><input type="text" bind:value={editing.name} maxlength="40" aria-label="New name" /></td>
-                  <td><input type="text" bind:value={editing.description} maxlength="200" aria-label="New description" /></td>
+                  <td class="desc"><input type="text" bind:value={editing.description} maxlength="200" aria-label="New description" /></td>
                   <td class="wrap">{profileModes(p)}</td>
                   <td class="wrap">{p.frequency ?? ''}</td>
                   <td class="wrap">
@@ -153,11 +153,14 @@
                   </td>
                 {:else}
                   <td class="wrap"><b>{p.name}</b>{#if active?.id === p.id} (active){/if}</td>
-                  <td class="wrap">{p.description}</td>
+                  <td class="wrap desc">{p.description}</td>
                   <td class="wrap">{profileModes(p)}</td>
                   <td class="wrap">{p.frequency ?? ''}</td>
-                  <td class="wrap">
-                    <input type="button" value="Apply" disabled={busy} onclick={() => preview(p)} />
+                  <td class="wrap actions">
+                    <!-- Activate = switch the board to this profile (preview, then confirm). -->
+                    <input type="button" class="activate" data-action="activate" value={active?.id === p.id ? 'Re-apply' : 'Activate'}
+                      title={active?.id === p.id ? 'Write this profile again over the current settings' : 'Switch the board to this profile'}
+                      disabled={busy} onclick={() => preview(p)} />
                     <input type="button" value="Rename" disabled={busy} onclick={() => { editing = { id: p.id, name: p.name, description: p.description }; }} />
                     <input type="button" value="Delete" disabled={busy} onclick={() => remove(p)} />
                     <a class="export" href={'/manage/api/profiles/export?id=' + encodeURIComponent(p.id)}>Export</a>
@@ -176,7 +179,7 @@
   {#if pending}
     {@const pv = pending.preview}
     <div class="section" data-testid="profile-preview">
-      <h2>Apply profile {pending.profile.name}</h2>
+      <h2>Activate profile {pending.profile.name}</h2>
       {#if pv.changes.length === 0 && pv.system.length === 0}
         <p class="wrap">The current settings already match this profile: applying writes nothing and restarts nothing; it only marks the profile active.</p>
       {:else}
@@ -206,7 +209,7 @@
       {/if}
       {#if pv.skipped.length}<p class="wrap">Not applied (not shown on the Configuration page with this profile): {pv.skipped.join(', ')}</p>{/if}
       <div>
-        <input type="button" value="Confirm Apply" disabled={busy} onclick={apply} />
+        <input type="button" class="activate" data-action="confirm" value="Confirm Activate" disabled={busy} onclick={apply} />
         <input type="button" value="Cancel" disabled={busy} onclick={() => { pending = null; }} />
       </div>
     </div>
@@ -244,4 +247,12 @@
   .section > div { margin-top: 4px; }
   input[type=text] { max-width: 100%; box-sizing: border-box; }
   a.export { margin-left: 4px; }
+  input.activate { font-weight: bold; }
+  tr.active td { background: var(--ps-highlight, #fff6cc); }
+  /* Phones: no Description column, the actions stacked full width, so the
+     Activate button is never cut off at the right edge. */
+  @media (max-width: 600px) {
+    .desc { display: none; }
+    td.actions input[type=button], td.actions a.export { display: block; width: 100%; margin: 2px 0; box-sizing: border-box; text-align: center; }
+  }
 </style>
