@@ -701,7 +701,7 @@ list from §5, installs `qemu-user-static`, builds the dashboard package with
 the `bookworm-armhf` artifact.
 
 The `plan` job reads `CI_RADIO_SUITES` from `gospot.conf` (comma separated,
-`bookworm` and/or `trixie`; now `bookworm`) and hands it on as a matrix.
+`bookworm` and/or `trixie`; now `bookworm,trixie`) and hands it on as a matrix.
 
 The `radio` job runs once per suite of that list, in parallel with `build`.
 It clones the two Pi-Star repositories at the commits pinned in `gospot.conf`
@@ -723,12 +723,15 @@ reference checkouts that are not at the pinned commits and fetches
 program of the installed package starts, and uploads it as the artifact
 `radio-<suite>`.
 
-**Trixie builds are behind that flag.** Add `trixie` to `CI_RADIO_SUITES`
-only after gospot-repo maps `+trixie` builds to its `trixie` suite (branch
-`apt-trixie` there): the published gospot-repo puts every `.deb` of a release
-into `bookworm`, where the Trixie build would replace the Bookworm one. The
-Trixie matrix leg has not run in CI yet; `radio/build-deb trixie` itself is
-what the local image build uses.
+**Trixie builds are behind that flag.** `trixie` is in `CI_RADIO_SUITES`
+since gospot-repo maps the `+trixie` builds to its `trixie` suite and the
+builds without a suffix to `bookworm`; every version release carries both
+(`gospot-radio_<version>+trixie_armhf.deb` and the Bookworm build), and the
+CI image is built with the Trixie one. Before that mapping the repository
+put every `.deb` of a release into `bookworm`, where a Trixie build would
+have replaced the Bookworm one, so the flag must not get ahead of
+gospot-repo. `radio/build-deb trixie` is also what the local image build
+uses.
 
 The `release` job needs all of them. It checks out the whole history with
 its tags and first runs `scripts/release-notes version`: the `Version` of

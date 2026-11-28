@@ -12,6 +12,7 @@ English version: [INSTALL.md](INSTALL.md) · Обзор: [../README.ru.md](../RE
    следующие релизы приходили через `apt upgrade` и страницу Update.
 
 Дальше пройдите **[чек-лист после установки](#3-после-установки)**.
+Новые релизы в обоих случаях приходят одинаково: **[обновление](#4-обновление)**.
 
 Любой путь ниже — это настройка из файла
 [`dashboard/gospot.conf`](../dashboard/gospot.conf), на плате это
@@ -235,13 +236,12 @@ sudo apt install gospot gospot-radio
 (`APT_REPO_KEY_FINGERPRINT`; `gpg --show-keys /usr/share/keyrings/gospot.gpg`).
 Пакеты — те же файлы, что в релизах GitHub.
 
-**Trixie:** в выпуске `trixie` есть `gospot`; `gospot-radio` появится там,
-когда CI начнёт собирать его для Trixie (`CI_RADIO_SUITES`, см.
-[BUILD.ru.md](BUILD.ru.md#6-ci)). До тех пор на чистой Trixie
-`apt install gospot-radio` пакета не найдёт: поставьте сборку для Trixie из
-`.deb` (она есть в образе) и оставьте её. Сборку для Bookworm на Trixie не
-предлагают намеренно: её D-Star-демоны не совпадают с библиотеками Trixie с
-64-битным `time_t`.
+**Bookworm и Trixie** получают каждый свою сборку `gospot-radio`: в выпуске
+`trixie` — сборка `…+trixie` (`CI_RADIO_SUITES`, см.
+[BUILD.ru.md](BUILD.ru.md#6-ci)), в выпуске `bookworm` — сборка без
+суффикса; `gospot` в обоих — один и тот же файл. Сборку для Bookworm на
+Trixie не предлагают никогда: её D-Star-демоны не совпадают с библиотеками
+Trixie с 64-битным `time_t`.
 
 **Дальше** `sudo apt update && sudo apt upgrade` — или страница **Update**
 панели, которая делает то же самое, — ставит каждый новый релиз GoSpot. Ваш
@@ -332,15 +332,16 @@ CI) с файлами того же состава:
 
 ```sh
 sudo apt update
-sudo apt install ./gospot_0.12.7-1_armhf.deb ./gospot-radio_0.12.7-1_armhf.deb
+sudo apt install ./gospot_0.12.7-1+ci.37_armhf.deb ./gospot-radio_0.12.7-1+ci.37_armhf.deb          # bookworm
+sudo apt install ./gospot_0.12.7-1+ci.37_armhf.deb ./gospot-radio_0.12.7-1+ci.37+trixie_armhf.deb   # trixie
 ```
 
 Именно одной командой: `gospot-radio` создаёт раскладку, которую настраивает
-`gospot`, а на плате Pi-Star одна транзакция сразу заменяет оба старых пакета.
-На Bookworm и Trixie пакет `gospot` затем добавляет источник репозитория, как
-описано выше. В CI-релизе со сборкой для Trixie она называется
+`gospot`, а при обновлении одна транзакция сразу заменяет оба установленных
+пакета. На Bookworm и Trixie пакет `gospot` затем добавляет источник
+репозитория, как описано выше. Сборка для Trixie называется
 `gospot-radio_<версия>+trixie_armhf.deb`; файл без суффикса — сборка для
-Bookworm.
+Bookworm. Описание релиза перечисляет обе с командами.
 
 ### Что создают пакеты
 
@@ -448,18 +449,22 @@ sudo reboot
 
 1. **Пароль** — Configuration → *Remote Access Password*, если вы ещё не
    меняли его.
-2. **Позывной и ID** — Configuration → *General Configuration*: *Node
-   Callsign* и *CCS7/DMR ID*. Без них ни одна сеть не заработает.
-3. **Частота** — тот же раздел: *Radio Frequency* (в дуплексе — *Radio
+2. **Сначала модем** — Configuration → *General Configuration*:
+   *Radio/Modem Type*. Он задаёт порт и скорость модема; Apply, который
+   включает режим без него, отклоняется ([первая настройка](#первая-настройка)).
+   Если не знаете, что подключено, поможет `sudo gospot-findmodem`.
+3. **Позывной и ID** — тот же раздел: *Node Callsign* и *CCS7/DMR ID*. Без
+   них ни одна сеть не заработает.
+4. **Частота** — тот же раздел: *Radio Frequency* (в дуплексе — *Radio
    Frequency RX* и *TX*). Частота должна быть разрешена вашей лицензией.
-4. **Модем** — тот же раздел: *Radio/Modem Type*. Он задаёт порт и скорость
-   модема. Если не знаете, что подключено, поможет `sudo gospot-findmodem`.
-5. **Режимы** — Configuration → *Control Software*: контроллер (MMDVMHost или
-   DStarRepeater), симплекс или дуплекс и переключатели DMR, D-Star, YSF, P25,
-   NXDN, M17 и POCSAG.
+5. **Режимы** — Configuration → *Control Software* (контроллер, MMDVMHost или
+   DStarRepeater, и симплекс или дуплекс) и *MMDVMHost Configuration*
+   (переключатели DMR, D-Star, YSF, P25, NXDN, M17 и POCSAG).
 6. **Мастер DMR** — Configuration → *DMR Configuration*: *DMR Master*
-   (BrandMeister, DMR+, XLX, FreeDMR, …), *DMR ESSID* и *DMR Color Code*. Для
-   управления группами BrandMeister добавьте ключ API в Expert → *API Keys*.
+   (BrandMeister, DMR+, XLX, FreeDMR, …), *DMR ESSID* и *DMR Color Code*, а
+   также пароль *Hotspot Security*, который ваш мастер ждёт от этого
+   хотспота (это не пароль админки и не ключ API). Для управления группами
+   BrandMeister добавьте ключ API в Expert → *API Keys*.
 7. **Включите службы** для выбранных режимов (см.
    [выше](#включите-радиослужбы)) и посмотрите на **Live Logs** и операторскую
    панель: мастер должен подняться, а модем — отозваться.
@@ -469,3 +474,45 @@ sudo reboot
 
 Калибровка, CSS Tool, проверка джиттера и настенное табло `/kiosk` доступны в
 любой момент.
+
+---
+
+## 4. Обновление
+
+Все пути ниже сохраняют `gospot.conf`, файлы конфигурации радиочасти и
+маркер контроллера; новые настройки дописываются в `gospot.conf`. Что
+изменилось в каждой версии — [CHANGELOG.ru.md](../CHANGELOG.ru.md).
+
+**Из apt-репозитория** — плата, прошитая образом, и любая плата, на которой
+пакет `gospot` добавил свой источник (Bookworm и Trixie):
+
+```sh
+sudo apt update && sudo apt upgrade
+```
+
+или **Update** в админке (`/manage/#update`): она обновляет справочники и
+выполняет то же обновление ([OPERATION.ru.md, раздел
+11](OPERATION.ru.md#11-update)). `apt upgrade` никогда не ставит новую
+зависимость; релиз, которому она нужна, остаётся `kept back` до `sudo apt
+install gospot gospot-radio`. Обновление `gospot` перезапускает три службы
+дашборда; радиослужбы работают на старых программах, пока не перезапустятся
+или плата не перезагрузится. Вернуться на старую версию — см.
+[Откат](#откат).
+
+**Из файлов `.deb`** — скачайте оба файла нового релиза для своего выпуска
+и установите их одной командой, как в [Из файлов `.deb`](#из-файлов-deb).
+
+**Прошивкой нового образа** — сначала сделайте резервную копию
+(Backup/Restore), затем прошейте, смените пароль и восстановите копию. У
+платы появятся новые ключи хоста SSH и новый сертификат TLS, поэтому SSH
+предупредит о сменившемся ключе хоста: удалите старый командой
+`ssh-keygen -R gospot.local` (и для IP-адреса, по которому вы заходили) и
+сверьте отпечаток нового сертификата, как в [Первой
+загрузке](#первая-загрузка). Профилей в резервной копии пока нет:
+экспортируйте те, что хотите сохранить.
+
+**Пилотная плата с машины разработчика** —
+`dashboard/scripts/install-release v<major>.<minor>.<patch>` ставит один
+релиз версии, `install-release --apt` — то, что предлагает apt-источник
+платы; оба проверяют плату и состояние радиочасти до и после
+([BUILD.ru.md, раздел 7](BUILD.ru.md#7-деплой-релиза-на-плату)).

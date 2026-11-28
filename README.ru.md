@@ -24,6 +24,7 @@
   &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/wiki">Wiki</a>
   &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/discussions">Обсуждения</a>
   &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/releases">Релизы</a>
+  &nbsp;·&nbsp; <a href="CHANGELOG.ru.md">Изменения</a>
 </p>
 
 ![Панель оператора GoSpot на живой плате](docs/screenshots/dashboard.png)
@@ -39,8 +40,9 @@
 - **Безопасная запись.** Каждое изменение проверяется, сверяется с ревизией
   формы и откатывается, если служба не поднялась.
 - **По-дебиановски.** Два пакета из подписанного
-  [apt-репозитория](https://shaposhnikoff.github.io/gospot-repo/), обновление
-  через `apt` и готовый образ Raspberry Pi OS Trixie.
+  [apt-репозитория](https://shaposhnikoff.github.io/gospot-repo/) для Bookworm
+  и Trixie, обновление через `apt` и готовый образ Raspberry Pi OS Trixie,
+  приложенный к каждому релизу.
 - **Автоматизируется.** Командная строка `gospot` делает то же, что и
   страницы, с `--json`, поверх описанного [HTTP API](docs/API.ru.md).
 - **Проверено.** Юнит-тесты, 19 сценариев в браузере с настоящим бэкендом,
@@ -48,6 +50,7 @@
 
 ## Содержание
 
+- [Состояние](#состояние) · [Журнал изменений](CHANGELOG.ru.md)
 - [Что такое GoSpot](#что-такое-gospot) · [Чем GoSpot не является](#чем-gospot-не-является)
   · [Совместимость с Pi-Star](#совместимость-с-pi-star)
 - [Что уже работает](#что-уже-работает) · [Поддерживаемое оборудование и ОС](#поддерживаемое-оборудование-и-ос)
@@ -56,6 +59,37 @@
 - [Поддержка и участие](#поддержка-и-участие) ·
   [Лицензии и авторство](#лицензии-и-авторство) · [Что запланировано](#что-запланировано)
   · [Семейство GoSpot](#семейство-gospot)
+
+## Состояние
+
+- **Последняя версия:** GoSpot 0.12.7 (2026-11-28),
+  <https://github.com/shaposhnikoff/gospot-radio/releases/latest>. Каждая
+  версия — релиз `v<major>.<minor>.<patch>` с обоими пакетами, `SHA256SUMS`
+  и описанием на английском и русском; что изменилось в каждой, — в
+  [журнале изменений](CHANGELOG.ru.md), включая то, что уже влито в `main`,
+  но ещё не выпущено.
+- **Образ ОС:** CI собирает образ Raspberry Pi OS Lite Trixie armhf из
+  собственных пакетов каждого релиза, проверяет его (85 офлайн-проверок,
+  24 проверки загруженной системы) и прикладывает к релизу, начиная с
+  0.12.3: `gospot-trixie-armhf-<версия>.img.xz` в *Assets*
+  [последнего релиза](https://github.com/shaposhnikoff/gospot-radio/releases/latest).
+- **apt-репозиторий:** оба пакета в выпусках `bookworm` и `trixie`; плата
+  получает новые релизы через `apt upgrade` или страницу **Update**.
+- **Радиопрограммы:** с 0.12.7 собираются из закреплённых исходников
+  апстрима (`RADIO_SRC_*` в [`gospot.conf`](dashboard/gospot.conf)) на тех
+  ревизиях, из которых были прежние сборки, поэтому форматы конфигураций и
+  строки журналов не изменились. Из деревьев Pi-Star пока берутся только
+  вещи без другого первоисточника: инструменты `sbin`, `platformDetect.sh`,
+  прошивки модемов и чистая конфигурация `config_clean.zip`, которые при
+  сборке пакета переименовываются под раскладку GoSpot.
+- **Новая плата:** Configuration сразу показывает MMDVMHost Configuration;
+  сначала выберите **Radio/Modem Type**, затем режимы и нажмите *Apply
+  Changes* — см. [первую настройку](docs/INSTALL.ru.md#первая-настройка).
+- **В работе:** ход и результат Apply в Configuration
+  ([#33](https://github.com/shaposhnikoff/gospot-radio/issues/33)) и поле
+  Hotspot Security в DMR
+  ([#32](https://github.com/shaposhnikoff/gospot-radio/issues/32)); остальной
+  бэклог — в разделе [Что запланировано](#что-запланировано).
 
 ## Что такое GoSpot
 
@@ -68,15 +102,18 @@
 - **Радиопакет** ([`radio/`](radio)): MMDVMHost, DMRGateway, шлюзы
   YSF/P25/NXDN/M17/DAPNET/DGId/APRS, межрежимные мосты, демоны D-Star,
   MMDVMCal и обработчики служб — всё в раскладке Pi-Star; радиопрограммы
-  собраны из закреплённых исходников апстрима.
+  собраны из закреплённых исходников апстрима (из деревьев Pi-Star пока
+  берутся только инструменты `sbin`, `platformDetect.sh`, прошивки модемов и
+  `config_clean.zip`).
 - **Образ Raspberry Pi OS Trixie (Debian 13) armhf** ([`image/`](image)):
   пакеты ставятся внутри образа штатно, через `apt`, а не копированием файлов.
 
 На выходе два пакета Debian: `gospot` (панель) и `gospot-radio` (радиослужбы),
 архитектура armhf (текущая версия — в [релизах](https://github.com/shaposhnikoff/gospot-radio/releases)). Службы: `gospot-panel` (сборщик данных,
 внутренний, порт 8787), `gospot-wizard` (HTTPS-админка, 8788) и `gospot-stage`
-(операторская панель, 8789). Радиоюниты ставятся **выключенными** и остаются
-такими, пока оператор их не включит.
+(операторская панель, 8789). Радиоюниты ставятся **выключенными**; первый
+Apply в Configuration с выбранным Radio/Modem Type и включённым режимом
+включает MMDVMHost и сторожа, либо оператор включает их вручную.
 
 ## Чем GoSpot не является
 
@@ -127,13 +164,18 @@ Backup/Restore принимает классический архив `Pi-Star_C
   хотспотом (1920×1080, 1280×720 и портрет 1080×1920): текущий вызов с именем
   оператора и названием TG либо `Listening — last call N min ago`, ниже —
   последние десять вызовов.
+- **Монитор состояния сети**: режим, ячейка которого в Network Status
+  остаётся красной или жёлтой, показывается (`YSF Net down since 12:03,
+  restarted 1×`) на дашборде, в админке и на `/kiosk`, а его демон
+  перезапускается в пределах бюджета перезапусков; остановленный MMDVMHost
+  показывается с последней строкой ошибки.
 - `/api/dashboard` и `/api/last_heard.php` — для всего, что хочет данные.
 
 **Админка** — `https://<плата>:8788/manage/`, логин `gospot`:
 
 - **Configuration** со всеми разделами: Gateway Hardware Information, Control
-  Software (контроллер, симплекс/дуплекс, включение режимов), MMDVMHost
-  Configuration, General Configuration, DMR, D-Star, Yaesu System Fusion, P25,
+  Software (контроллер, симплекс/дуплекс), MMDVMHost Configuration
+  (включение режимов), General Configuration, DMR, D-Star, Yaesu System Fusion, P25,
   NXDN, M17, POCSAG, Mobile GPS, Firewall, Wireless и Remote Access Password —
   плюс **Factory Reset**.
 - **Expert**: Quick Edit для MMDVMHost, DMRGateway, шлюзов YSF/P25/NXDN/DAPNET,
@@ -147,6 +189,16 @@ Backup/Restore принимает классический архив `Pi-Star_C
   `wpa_supplicant`, выбор одной настройкой.
 - **Calibration**: MMDVMCal на модеме платы с живым графиком, статистикой BER
   и кнопкой *Save Offset*.
+- **BrandMeister**: хотспот так, как его видит BrandMeister, его мастер и
+  статические подписки на группы (с ключом API BM).
+- **Profiles** — именованные наборы режимов, частот, мастеров и рефлекторов
+  как в openSPOT: карточка ON AIR, карточки профилей с закреплением и
+  быстрыми клавишами 1-9, подтверждение *was → will be* перед каждым
+  переключением, *Update profile* после правки, экспорт и импорт
+  ([скриншот](docs/screenshots/profiles.png)).
+- **Метрики** (по желанию): Prometheus `/metrics` при `METRICS_ENABLE=1`, на
+  отдельном порту при `METRICS_LISTEN=0.0.0.0:9101`, и дашборд Grafana
+  ([OPERATION.ru.md §15](docs/OPERATION.ru.md#15-метрики-prometheus-и-grafana)).
 - **Live Logs** (журнал любой радиослужбы или службы GoSpot, по дням, с
   паузой, фильтром и маскированием секретов), **Power** (перезагрузка и выключение), **Update** (справочники,
   базы позывных и пакеты ОС), **Backup/Restore**.
@@ -229,7 +281,8 @@ OS. Оба пути, включая переход с существующей �
   новейшая — <https://github.com/shaposhnikoff/gospot-radio/releases/latest>,
   а пре-релизы `deb-<запуск>-<коммит>` — сборки CI каждого push.
   Образ ОС каждой версии CI собирает из её пакетов и прикладывает к релизу
-  (`gospot-trixie-armhf-<версия>.img.xz` и его `.sha256`).
+  (`gospot-trixie-armhf-<версия>.img.xz` и его `.sha256`, начиная с
+  0.12.3). Что изменилось — [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
 ## Лицензии и авторство
 
@@ -253,8 +306,25 @@ ircDDBGateway, DStarRepeater, MMDVMCal и MobileGPS, — и межрежимны
 ## Что запланировано
 
 В бэклоге, не в поставке (см. [docs/BACKLOG.md](docs/BACKLOG.md) и
-[issues](https://github.com/shaposhnikoff/gospot-radio/issues)): подписки
-BrandMeister, профили как в openSPOT, пакеты и образ arm64. Обсуждение —
+[issues](https://github.com/shaposhnikoff/gospot-radio/issues)):
+
+- WIZ-01 — мастер быстрой настройки для первого запуска и новых профилей
+  ([#34](https://github.com/shaposhnikoff/gospot-radio/issues/34));
+- MMDVM-01 — конфигурация MMDVMHost против нынешнего поколения апстрима
+  (MQTT) и план перехода
+  ([#23](https://github.com/shaposhnikoff/gospot-radio/issues/23));
+- NET-01 — IPv6 на платах по умолчанию выключен
+  ([#20](https://github.com/shaposhnikoff/gospot-radio/issues/20));
+- SEC-01 — INI радиочасти с паролями сетей не читаются всеми учётными
+  записями ([#21](https://github.com/shaposhnikoff/gospot-radio/issues/21));
+- BAK-01 — полная резервная копия: Wi-Fi из NetworkManager, `gospot.conf`,
+  профили ([#22](https://github.com/shaposhnikoff/gospot-radio/issues/22));
+- HOST-01 — собственный загрузчик справочников, только первоисточники
+  ([#1](https://github.com/shaposhnikoff/gospot-radio/issues/1));
+- VOICE-01 — передача голоса из веб-интерфейса в BrandMeister, исследовано
+  и отложено ([#10](https://github.com/shaposhnikoff/gospot-radio/issues/10));
+- пакеты и образ arm64.
+ Обсуждение —
 [GitHub Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions),
 руководства — [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki).
 

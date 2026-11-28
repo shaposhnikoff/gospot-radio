@@ -269,6 +269,15 @@ Two rows look different on purpose:
 * A **data transfer** (`DMR Data`, `POCSAG Data`) replaces them with one
   green cell carrying that label.
 
+**Where the rows come from.** The rows, and the `Trx` state above, are read
+from the radio logs ([TROUBLESHOOTING §7](TROUBLESHOOTING.md#7-the-dashboard-shows-no-last-heard)).
+The parser follows the call lines of the MMDVMHost that GoSpot ships, for
+every mode: a YSF RF call starts with `YSF, received RF header from <call> to
+DG-ID <n>`, and the D-Star and YSF late entries, the P25 voice transmissions
+and their end, the NXDN headers and late entries and the M17 voice + data
+calls are all recognised. Up to 0.12.2 YSF RF calls (and those other forms)
+never reached the list, and `Trx` kept showing the previous mode (issue #25).
+
 ### 2.8 Local RF Activity
 
 Same table, RF only, POCSAG excluded, up to 20 rows. `Loss` is replaced by:
@@ -1612,8 +1621,8 @@ the console does the same. What that means while it runs:
   `sudo apt install gospot gospot-radio` from the console.
 - To keep GoSpot at its version, delete the source file: later package
   upgrades do not add it back, and this page then updates only Raspberry Pi
-  OS. On Trixie the repository carries `gospot-radio` only once CI builds it
-  for Trixie; until then the installed one is kept.
+  OS. On Trixie the repository carries its own `…+trixie` build of
+  `gospot-radio`; the Bookworm build is never installed there.
 
 The work runs in a transient systemd unit, so closing the browser does not
 interrupt it. The page polls the log once a second and the heading switches
@@ -1897,7 +1906,14 @@ for the timer.
 seconds after it starts, and then every five minutes, it:
 
 * restarts any configured radio process that is not running, by stopping and
-  starting its unit;
+  starting its unit — but only a unit that is meant to run: it asks the
+  units' own start condition (`gospot-radio-condition`) first, and a unit it
+  rules out (its mode or network off, the other controller, not installed, a
+  placeholder configuration) is left alone, with the reason written to the
+  watchdog's journal once per change (`... is not meant to run (<reason>); leaving it
+  alone`). Up to 0.12.6 such units were "restarted" every five minutes
+  (issue #29). If the condition file is missing or not root's own, every
+  missing process is restarted as before;
 * restarts DStarRepeater after a DVAP failure (`Bad DVAP header`,
   `Cannot open the D-Star modem`) or a full buffer (`No space to write`) in
   the last five minutes of its log;
