@@ -489,6 +489,14 @@ green/amber/red thresholds. No inputs, no Apply button.
   `Slot1=0`. The classic page let the modem type override it, so a duplex
   hat in simplex kept `Duplex=1`. On a simplex modem `Duplex` stays 0 and
   `Duplex Repeater` means a half-duplex split (RX ≠ TX).
+  The page shows `Duplex Repeater` when RX ≠ TX or when `[General]
+  Duplex=1`; the classic page looked at the frequencies only, so a duplex
+  hat left with RX = TX and `Duplex=1` (by the bug fixed in 0.12.2) showed
+  `Simplex Node`, and choosing it was "No change". Now `Simplex Node` +
+  **Apply** is a real change that writes `Duplex=0` and `Slot1=0`. The
+  frequency rows still follow the frequencies: one `Radio Frequency` row
+  while RX = TX, RX and TX rows otherwise. On a simplex-only modem
+  `Duplex=1` does not count (its modem rule writes `Duplex=0` either way).
 
 ### 4.4 MMDVMHost Configuration
 
