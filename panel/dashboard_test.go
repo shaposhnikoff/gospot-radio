@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -192,5 +195,51 @@ func TestReleaseVersionSections(t *testing.T) {
 		if got := releaseVersion(parseINI(strings.NewReader(text))); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
+	}
+}
+
+// Issue #31: the admin page points at Configuration while the controller
+// marker names no Radio/Modem Type.
+func TestDashboardNoModem(t *testing.T) {
+	dir := t.TempDir()
+	saved := []string{markerMMDVMHost, markerDStarRepeater}
+	t.Cleanup(func() { markerMMDVMHost, markerDStarRepeater = saved[0], saved[1] })
+	markerMMDVMHost, markerDStarRepeater = filepath.Join(dir, "mmdvmhost"), filepath.Join(dir, "dstarrepeater")
+	for _, tc := range []struct {
+		name, controller, text string
+		want                   bool
+	}{
+		{"seeded marker", "mmdvmhost", "[Modem]\nHardware=\n", true},
+		{"no Modem section", "mmdvmhost", "[BrandMeister]\nPassword=x\n", true},
+		{"modem chosen", "mmdvmhost", "[Modem]\nHardware=zumspotusb\n", false},
+		{"DStarRepeater without a modem", "dstarrepeater", "[Modem]\nHardware=\n", true},
+		{"no controller", "none", "[Modem]\nHardware=\n", false},
+	} {
+		os.Remove(markerMMDVMHost)
+		os.Remove(markerDStarRepeater)
+		path := map[string]string{"mmdvmhost": markerMMDVMHost, "dstarrepeater": markerDStarRepeater, "none": filepath.Join(dir, "x")}[tc.controller]
+		if err := os.WriteFile(path, []byte(tc.text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := noModemChosen(tc.controller); got != tc.want {
+			t.Errorf("%s: noModemChosen = %v", tc.name, got)
+		}
+	}
+	os.Remove(markerMMDVMHost)
+	if noModemChosen("mmdvmhost") {
+		t.Error("a missing marker (native install) is not 'no modem'")
+	}
+	if os.Geteuid() != 0 {
+		os.WriteFile(markerMMDVMHost, []byte("[Modem]\nHardware=\n"), 0o000)
+		if noModemChosen("mmdvmhost") {
+			t.Error("an unreadable marker is not 'no modem'")
+		}
+	}
+	b, _ := json.Marshal(dashboard{NoModem: true})
+	if !strings.Contains(string(b), `"NoModem":true`) {
+		t.Fatalf("%s", b)
+	}
+	if b, _ := json.Marshal(dashboard{}); strings.Contains(string(b), "NoModem") {
+		t.Fatalf("NoModem without a reason: %s", b)
 	}
 }

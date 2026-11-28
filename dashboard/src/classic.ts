@@ -31,6 +31,8 @@ export type Dashboard = {
   Profile?: { Name: string; AppliedAt: string; Modified: boolean } | null;
   // The names of the pinned profiles, pinned order (PROF-01).
   PinnedProfiles?: string[] | null;
+  // The controller marker names no Radio/Modem Type yet (issue #31).
+  NoModem?: boolean;
 };
 
 /** "Profile: <name>" of the configuration profile applied last, "(modified)" after a manual change. */

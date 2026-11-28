@@ -96,6 +96,17 @@
     sections = d.sections;
   }
 
+  // Issue #31: while the controller marker names no modem (Radio/Modem Type
+  // "--"), the row is highlighted and a banner at the top says so; both go
+  // as soon as a modem is selected (before Apply) and stay gone after it.
+  const noModem = $derived(!!sections && sections.some(s => s.rows.some(r => r.id === 'confHardware')) && form.confHardware === '');
+  function showModemRow(e: Event) {
+    e.preventDefault();
+    const row = document.getElementById('confHardware');
+    row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row?.querySelector('select')?.focus({ preventScroll: true });
+  }
+
   // The values of the controls the page shows in one form (Apply posts these).
   function posted(formName: string): Record<string, string> {
     const names = new Set<string>();
@@ -116,9 +127,11 @@
       maxlength={ctl.attrs?.maxlength ? Number(ctl.attrs.maxlength) : undefined} placeholder={ctl.attrs?.placeholder}
       style={ctl.attrs?.style} id={ctl.attrs?.id} aria-label={ctl.attrs?.label ?? ctl.name} autocomplete="off" />
   {:else if ctl.kind === 'select'}
-    <select bind:value={form[ctl.name!]} style={ctl.attrs?.style} aria-label={ctl.attrs?.label ?? ctl.name}>
+    <select bind:value={form[ctl.name!]} style={ctl.attrs?.style} aria-label={ctl.attrs?.label ?? ctl.name}
+      aria-describedby={ctl.name === 'confHardware' && noModem ? 'modem-hint' : undefined}>
       {#each ctl.options ?? [] as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
     </select>
+    {#if ctl.name === 'confHardware' && noModem}<span class="modem-hint" id="modem-hint"><span aria-hidden="true">&#9888;</span> Choose your modem first</span>{/if}
   {:else if ctl.kind === 'radio'}
     {#each ctl.options ?? [] as o (o.value)}
       <label><input type="radio" name={ctl.name} value={o.value} bind:group={form[ctl.name!]}
@@ -142,6 +155,13 @@
 <GoSpotFrame title="Configuration" links={['Dashboard', 'Admin', 'Expert', 'Calibrate', 'Power', 'Update', 'Backup/Restore', 'Profiles', 'Factory Reset']} actions={{ 'Factory Reset': () => { void factoryReset(); } }}>
   {#if message}<table><tbody><tr><td style="background:#1d1; white-space: pre-line;">{message}</td></tr></tbody></table><br />{/if}
   {#if error}<table><tbody><tr><td style="background:#f33;">{error}</td></tr></tbody></table><br />{/if}
+  {#if noModem}
+    <table class="no-modem" data-testid="no-modem-banner" role="status"><tbody><tr><td>
+      <span aria-hidden="true">&#9888;</span> <b>No modem selected.</b> Choose your
+      <a href="#confHardware" onclick={showModemRow}>Radio/Modem Type</a> in General Configuration first:
+      MMDVMHost cannot start with a mode on until it is set.
+    </td></tr></tbody></table><br />
+  {/if}
   {#if !sections}
     {#if !error}Loading configuration...{/if}
   {:else}
@@ -151,7 +171,7 @@
         <table>
           <tbody>
             {#each s.rows as row, ri (row.id ?? ri)}
-              <tr id={row.id}>
+              <tr id={row.id} class:no-modem-row={row.id === 'confHardware' && noModem}>
                 {#each row.cells as cell}
                   {#if cell.header}
                     <th colspan={cell.colspan} style={cell.style}>{@render tooltip(cell)}</th>
@@ -177,6 +197,13 @@
 <style>
   .section :global(h2) { color: var(--ps-text, #000000); font: 1em verdana, arial, sans-serif; text-align: center; font-weight: bold; padding: 0; margin: 8px 0 0 0; }
   .static { white-space: pre-line; }
+  /* Issue #31: no Radio/Modem Type yet. Yellow with text and an icon, not colour alone. */
+  .no-modem td { background: #ffd800; color: #000000; border: 2px solid #b38f00; text-align: left; white-space: normal; }
+  .no-modem a { color: #000000; font-weight: bold; text-decoration: underline; }
+  tr.no-modem-row > td { background: #fff3a0 !important; color: #000000; box-shadow: inset 0 0 0 2px #e0b000; }
+  .modem-hint { display: inline-block; margin-left: 6px; padding: 1px 6px; background: #ffd800; color: #000000; border: 1px solid #b38f00; border-radius: 3px; font-weight: bold; white-space: nowrap; }
+  /* A phone: the hint on its own line, at the start of the cell, so it stays on screen. */
+  @media (max-width: 600px) { .modem-hint { display: table; margin: 4px 0 0 0; white-space: normal; } }
   /* pistar-css.php "CSS Toggle Code" */
   .toggle { position: absolute; margin-left: -9999px; visibility: hidden; }
   .toggle + label { display: block; position: relative; cursor: pointer; outline: none; }

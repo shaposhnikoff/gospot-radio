@@ -395,6 +395,74 @@ def exercise_configure(v, stand, origin, original):
     for t in ("Control Software", "MMDVMHost Configuration", "General Configuration", "DMR Configuration"):
         assert t in fresh, (t, fresh)
     equal("Radio/Modem Type on a fresh install", v.js("return document.querySelector('select[aria-label=\"confHardware\"]').value"), "")
+    # Issue #31: no Radio/Modem Type yet: a yellow banner at the top (with a
+    # link that scrolls to the row) and the row highlighted with a hint, text
+    # and icon besides the colour; selecting a modem removes both at once,
+    # before Apply; the admin page shows the banner too.
+    print("configure step: 0a. no Radio/Modem Type: yellow banner and highlighted row; a selected modem removes them", flush=True)
+
+    def modem_marks():
+        return v.js("""const b = document.querySelector('[data-testid=no-modem-banner]'), row = document.getElementById('confHardware');
+          return {banner: !!b, text: b ? b.innerText.trim() : '', row: row.classList.contains('no-modem-row'),
+            hint: document.getElementById('modem-hint')?.innerText.trim() ?? '',
+            rowBg: getComputedStyle(row.querySelector('td')).backgroundColor,
+            bannerBg: b ? getComputedStyle(b.querySelector('td')).backgroundColor : '',
+            described: document.querySelector('select[aria-label="confHardware"]').getAttribute('aria-describedby'),
+            fits: b ? b.getBoundingClientRect().right <= innerWidth + 1 : true}""")
+
+    def no_marks(stage):
+        equal(stage, {k: modem_marks()[k] for k in ("banner", "row", "hint", "described")},
+              {"banner": False, "row": False, "hint": "", "described": None})
+
+    def shot(name, width, height, mobile):
+        shots = os.environ.get("CONFIGURE_SCREENSHOTS")
+        if not shots:
+            return
+        v.cdp("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": mobile})
+        time.sleep(1)
+        full = v.js("return document.documentElement.scrollHeight")
+        data = v.cdp("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True,
+                                                "clip": {"x": 0, "y": 0, "width": width, "height": min(full, 2400), "scale": 1}})["data"]
+        Path(shots, name + ".png").write_bytes(base64.b64decode(data))
+        print(f"saved {shots}/{name}.png", flush=True)
+        v.cdp("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+
+    marks = modem_marks()
+    equal("no modem: banner", (marks["banner"], marks["text"]), (True,
+          "\u26a0 No modem selected. Choose your Radio/Modem Type in General Configuration first: MMDVMHost cannot start "
+          "with a mode on until it is set."))
+    equal("no modem: highlighted row", (marks["row"], marks["hint"], marks["described"]),
+          (True, "\u26a0 Choose your modem first", "modem-hint"))
+    equal("no modem: yellow", (marks["rowBg"], marks["bannerBg"]), ("rgb(255, 243, 160)", "rgb(255, 216, 0)"))
+    v.js("window.scrollTo(0, 0); document.querySelector('[data-testid=no-modem-banner] a').click()")
+    wait("banner link scrolls to the row", lambda: v.js(
+        "const r = document.getElementById('confHardware').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight"
+        " && document.activeElement === document.querySelector('select[aria-label=\"confHardware\"]')"))
+    for name, (width, height, mobile) in (("configuration-no-modem", (1280, 900, False)),
+                                          ("configuration-no-modem-mobile", (390, 844, True))):
+        if mobile:
+            v.cdp("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": True})
+            equal("no modem: banner inside a 390 px screen", modem_marks()["fits"], True)
+            v.cdp("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+        v.js("window.scrollTo(0, 0)")
+        shot(name, width, height, mobile)
+    v.js("const s=document.querySelector('select[aria-label=\"confHardware\"]'); s.value='zumspotusb'; s.dispatchEvent(new Event('change',{bubbles:true}))")
+    no_marks("modem selected, before Apply: no banner, no highlight")
+    shot("configuration-modem-selected", 1280, 900, False)
+    same_pair("selecting a modem writes nothing", stand.pair(), original)
+    equal("selecting a modem: marker", stand.read(marker), seeded)
+    v.js("const s=document.querySelector('select[aria-label=\"confHardware\"]'); s.value=''; s.dispatchEvent(new Event('change',{bubbles:true}))")
+    equal("back to '--': banner again", modem_marks()["banner"], True)
+    v.command("/url", {"url": origin + "/manage/"})
+    wait("admin page: no-modem banner", lambda: v.js("return !!document.querySelector('[data-testid=admin-no-modem]')"), timeout=15)
+    equal("admin page: banner", v.js("""const b = document.querySelector('[data-testid=admin-no-modem]');
+          return [b.innerText.trim(), b.querySelector('a').getAttribute('href'), getComputedStyle(b.querySelector('td')).backgroundColor]"""),
+          ["\u26a0 No modem selected. Choose the Radio/Modem Type in Configuration (General Configuration) first: MMDVMHost "
+           "cannot start with a mode on until it is set.", "/manage/#configuration", "rgb(255, 216, 0)"])
+    shot("admin-no-modem", 1280, 900, False)
+    shot("admin-no-modem-mobile", 390, 844, True)
+    load()
+
     # Issue #30: with a mode on (the stand's DMR) and no Radio/Modem Type, an
     # Apply that would restart the radio is refused and writes nothing;
     # choosing the modem writes the port MMDVMHost needs and enables its unit.
@@ -427,6 +495,11 @@ def exercise_configure(v, stand, origin, original):
     equal("modem chosen: units enabled", stand.read("/run/gospot-qa/enabled"), b"mmdvmhost.service\n")
     equal("modem chosen: Radio/Modem Type reread", v.js("return document.querySelector('select[aria-label=\"confHardware\"]').value"),
           "zumspotusb")
+    no_marks("modem chosen, after Apply: no banner, no highlight")
+    v.command("/url", {"url": origin + "/manage/"})
+    wait("admin page loaded", lambda: v.js("return !!document.getElementById('sysInfo')"), timeout=15)
+    wait("admin page: banner gone", lambda: v.js("return !document.querySelector('[data-testid=admin-no-modem]')"), timeout=15)
+    load()
     # The next Apply finds the unit enabled and leaves it so.
     v.js("const s=document.querySelector('select[aria-label=\"dmrColorCode\"]'); s.value='7'; s.dispatchEvent(new Event('change',{bubbles:true}))")
     apply_first()
@@ -518,7 +591,9 @@ def exercise_configure(v, stand, origin, original):
     stand.exec("rm", "-f", marker, "/etc/gospot/wizard/admin-password", "/usr/bin/systemd-run", "/run/gospot-qa/systemd-run")
     print("PASS Chromium Configuration: fresh install (issue #28): no marker hides MMDVMHost Configuration, "
           "seed-configs as the gospot-radio postinst runs it creates [Modem] Hardware= root:root 0644 and the page shows "
-          "MMDVMHost Configuration with Radio/Modem Type '--'; with DMR on and no modem type Apply is refused (422, "
+          "MMDVMHost Configuration with Radio/Modem Type '--', a yellow banner (link scrolls to and focuses the row) and the "
+          "row highlighted with 'Choose your modem first', both gone once a modem is selected and after Apply, the admin page "
+          "banner likewise (issue #31); with DMR on and no modem type Apply is refused (422, "
           "nothing written or restarted, issue #30), choosing the modem writes Port/Protocol/UARTPort and enables "
           "mmdvmhost.service once; a second run keeps an existing marker, Control Software "
           "Apply without a marker creates it; sections " + ", ".join(titles) + "; untouched Apply writes and restarts nothing; "

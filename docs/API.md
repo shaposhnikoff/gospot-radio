@@ -258,6 +258,7 @@ if encoding fails.
 | `Monitor` | Only when the network status monitor runs (`MONITOR_ENABLE=1`) and its state is fresh: `Action` (`restart`/`notify`), `Paused` (settling after a change), `Down` (modes reported down, same objects as [`/manage/api/monitor`](#get-manageapimonitor)) |
 | `Profile` | Only after a configuration profile was applied (PROF-01): `Name`, `AppliedAt` (UTC) and `Modified` (`true` once a radio configuration file changed after the apply); see [Profiles](#profiles-get-post-manageapiprofiles-get-manageapiprofilesexport) |
 | `PinnedProfiles` | Only when profiles are pinned: their names, pinned order (shown on `/kiosk`) |
+| `NoModem` | Only `true`, while the active controller marker names no `[Modem] Hardware` (no Radio/Modem Type chosen; the admin page shows a banner, issue #31) |
 
 Row fields (`Heard`, `Local`): `time` call start (UTC), `clock`, `mode`
 (`DMR Slot 2`, `D-Star`, `YSF`, `P25`, `NXDN`, `M17`, `POCSAG`), `callsign`,

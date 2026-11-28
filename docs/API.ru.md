@@ -261,6 +261,7 @@ adminpass
 | `Monitor` | Только если монитор сетей работает (`MONITOR_ENABLE=1`) и его состояние свежее: `Action` (`restart`/`notify`), `Paused` (пауза после изменения), `Down` (режимы, признанные упавшими, те же объекты, что в [`/manage/api/monitor`](#get-manageapimonitor)) |
 | `Profile` | Только после применения профиля конфигурации (PROF-01): `Name`, `AppliedAt` (UTC) и `Modified` (`true`, как только файл радиоконфигурации изменился после применения); см. [Профили](#профили-get-post-manageapiprofiles-get-manageapiprofilesexport) |
 | `PinnedProfiles` | Только когда есть закреплённые профили: их имена в порядке закрепления (показываются на `/kiosk`) |
+| `NoModem` | Только `true`, пока в маркере активного контроллера нет `[Modem] Hardware` (Radio/Modem Type не выбран; админка показывает баннер, issue #31) |
 
 Поля строки (`Heard`, `Local`): `time` — начало вызова (UTC), `clock`, `mode`
 (`DMR Slot 2`, `D-Star`, `YSF`, `P25`, `NXDN`, `M17`, `POCSAG`), `callsign`,

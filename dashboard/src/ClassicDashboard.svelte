@@ -215,6 +215,15 @@
 
   {#if admin}
     <div class="contentwide" id="sysInfo">
+      {#if d?.NoModem}
+        <!-- Issue #31: no Radio/Modem Type chosen yet; text and icon, not colour alone. -->
+        <table class="no-modem" role="status" data-testid="admin-no-modem"><tbody><tr><td>
+          <span aria-hidden="true">&#9888;</span> <b>No modem selected.</b> Choose the
+          <a href="/manage/#configuration">Radio/Modem Type</a> in Configuration (General Configuration) first:
+          MMDVMHost cannot start with a mode on until it is set.
+        </td></tr></tbody></table>
+        <br />
+      {/if}
       <b>Gateway Hardware Information</b>
       <table style="table-layout: fixed;">
         <tbody>
@@ -402,6 +411,9 @@
 </div>
 
 <style>
+  /* Issue #31: no Radio/Modem Type yet (text and icon, not colour alone). */
+  .container table.no-modem td { background: #ffd800; color: #000000; border: 2px solid #b38f00; text-align: left; white-space: normal; padding: 4px; }
+  .container table.no-modem a { color: #000000; font-weight: bold; text-decoration: underline; }
   /* css/pistar-css.php with its built-in palette */
   .container { width: 820px; text-align: left; margin: auto; border-radius: 10px; box-shadow: 3px 3px 3px #707070; background: #ffffff; }
   :global(body.gospot-classic) { margin: 8px; font: 12px verdana, arial, sans-serif; background: var(--ps-page, #edf0f5); color: #000000; }

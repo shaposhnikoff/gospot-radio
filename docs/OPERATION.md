@@ -383,7 +383,11 @@ Every admin page also carries a `Kiosk` link at the end of its menu.
 
 ### 3.1 Gateway Hardware Information
 
-The admin-only block at the top of the page, refreshed every 15 seconds:
+The admin-only block at the top of the page, refreshed every 15 seconds.
+While the controller marker names no modem (a fresh board), a yellow line
+above it says `⚠ No modem selected. Choose the Radio/Modem Type in
+Configuration (General Configuration) first: ...`, with a link to
+Configuration (issue #31).
 
 | Cell | What it shows |
 |---|---|
@@ -484,7 +488,13 @@ cannot start with DMR on and no Radio/Modem Type; nothing was changed.`),
 because MMDVMHost aborts without the `[Modem] UARTPort` the modem type writes
 (issue #30). The first Apply that leaves a mode on with a modem chosen
 restarts the radio units and enables `mmdvmhost.service` and
-`gospot-watchdog.service` (section 14.1).
+`gospot-watchdog.service` (section 14.1). Until a modem is chosen the page
+says so (issue #31): a yellow banner at the top, `⚠ No modem selected. Choose
+your Radio/Modem Type in General Configuration first: ...`, whose link
+scrolls to the row and puts the focus on it, and the **Radio/Modem Type** row
+itself highlighted in yellow with `⚠ Choose your modem first` next to the
+list. Both go as soon as you select a modem, before *Apply Changes*, and stay
+gone after it; picking `--` again brings them back.
 Simplex/duplex does not add or remove a section; it changes the frequency
 rows inside **General Configuration** (one `Radio Frequency` box for
 simplex, separate RX and TX boxes for duplex).

@@ -111,6 +111,9 @@ type dashboard struct {
 	Profile *dashProfile `json:",omitempty"`
 	// PinnedProfiles: the names of the pinned profiles, pinned order (for /kiosk).
 	PinnedProfiles []string `json:",omitempty"`
+	// NoModem: the controller marker names no Radio/Modem Type yet (issue #31);
+	// the admin page then points at Configuration.
+	NoModem bool `json:",omitempty"`
 }
 
 type dashMonitor struct {
@@ -489,6 +492,17 @@ func controllerMode() string {
 	return "none"
 }
 
+// noModemChosen: the active controller's marker exists but has no [Modem]
+// Hardware (the seeded marker of a fresh board, issue #28).
+func noModemChosen(controller string) bool {
+	path := map[string]string{"mmdvmhost": markerMMDVMHost, "dstarrepeater": markerDStarRepeater}[controller]
+	if path == "" {
+		return false
+	}
+	hardware, ok := markerModem(path)
+	return ok && hardware == ""
+}
+
 func gatherDashboard(now time.Time) dashboard {
 	firmware, tcxo, login := journal.snapshot()
 	rows, active, ok := recentHeard.live()
@@ -510,6 +524,7 @@ func gatherDashboard(now time.Time) dashboard {
 	})
 	d.DStarInfo = dstarDashboard(d.Controller, mmdvm, ircddbINI.load())
 	d.Theme = currentTheme()
+	d.NoModem = noModemChosen(d.Controller)
 	if monitorCfg.enable {
 		d.Monitor = dashboardMonitor(readMonitorState(monitorCfg.stateFile, now))
 	}

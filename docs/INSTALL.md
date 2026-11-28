@@ -153,7 +153,8 @@ hotspot password too, once you set it).
 Choose the **Radio/Modem Type** first: an Apply that leaves a mode on with
 no modem type is refused (`Radio/Modem Type: choose your modem first ...`,
 nothing is written), because MMDVMHost cannot start without the modem port
-that the modem type writes (issue #30).
+that the modem type writes (issue #30). Until a modem type is chosen the page
+shows a yellow `No modem selected` banner and highlights the row (issue #31).
 
 ### Enable the radio services
 
