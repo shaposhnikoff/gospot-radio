@@ -211,7 +211,9 @@ journalctl -u ysfgateway -n 5 --no-pager
 Чаще всего срабатывает защита от заводского позывного. Обработчик
 просматривает весь свой файл конфигурации без учёта регистра на наличие
 подстановочного позывного Pi-Star `M1ABC` — а для некоторых служб ещё и
-подстановочного ID `1234567` — и отказывается работать, если нашёл:
+подстановочного ID `1234567` — и отказывается работать, если нашёл. GoSpot
+добавляет слово `NOCALL` — позывной своих конфигураций по умолчанию
+(`gospot-defaults.zip`) — для всех служб из таблицы ниже:
 
 ```sh
 if [[ $(egrep -h -i "1234567|M1ABC" ${CONFIG} | wc -l) -gt 0 ]]; then
@@ -247,15 +249,17 @@ fi
 запустится, если нет `/etc/dstar-radio.mmdvmhost`, и откажется, если есть
 `/etc/dstar-radio.dstarrepeater` или работает `dstarrepeaterd`.
 
-Архив, из которого узел засеивает конфигурацию, содержит строки вида
-`Description=M1ABC_GoSpot` в секции `[Info]`, поэтому файл, который ни разу
-не проходил через страницу Configuration, заблокирован по определению.
+В архиве, из которого узел засеивает конфигурацию (`gospot-defaults.zip`),
+позывной — `NOCALL`, а на платах, настроенных прежними версиями, остался
+`M1ABC` Pi-Star (`Description=M1ABC_GoSpot` в `[Info]`), поэтому файл, который
+ни разу не проходил через страницу Configuration, заблокирован по
+определению.
 
 ### Проверка
 
 ```sh
 # В каких файлах конфигурации ещё остались подстановки?
-sudo grep -rniE 'M1ABC|1234567|TOPSECRET' /etc/mmdvmhost /etc/dmrgateway \
+sudo grep -rniE 'M1ABC|NOCALL|1234567|TOPSECRET' /etc/mmdvmhost /etc/dmrgateway \
   /etc/ysfgateway /etc/p25gateway /etc/nxdngateway /etc/m17gateway \
   /etc/dgidgateway /etc/aprsgateway /etc/dapnetgateway /etc/ircddbgateway \
   /etc/timeserver /etc/dstarrepeater /etc/ysf2* /etc/dmr2* /etc/nxdn2dmr
@@ -278,7 +282,7 @@ pgrep -a YSFGateway
 4. Убедитесь, что ничего не осталось:
 
 ```sh
-sudo grep -rniE 'M1ABC|1234567' /etc/mmdvmhost /etc/dmrgateway /etc/ysfgateway
+sudo grep -rniE 'M1ABC|NOCALL|1234567' /etc/mmdvmhost /etc/dmrgateway /etc/ysfgateway
 sudo systemctl restart ysfgateway.service
 pgrep -a YSFGateway
 ```
@@ -745,9 +749,9 @@ YSFGateway, P25Gateway, NXDNGateway, DAPNETGateway; для остальных �
 
 **Что GoSpot делает сам, а что оставляет как есть.**
 
-* Поставляемые настройки по умолчанию (`config_clean.zip`: новые файлы и
+* Поставляемые настройки по умолчанию (`gospot-defaults.zip`: новые файлы и
   Factory Reset) направляют журналы всех программ в `GOSPOT_LOG_DIR` с
-  уровнем 1 или 2.
+  уровнем 1 или выше (сборка пакета иначе останавливается).
 * Configuration добавляет недостающий `FileLevel=1` при любом Apply,
   которое пишет файлы. Принудительный `FileLevel=0` для YSF2DMR, YSF2NXDN и
   YSF2P25, как в классической странице, больше не ставится.

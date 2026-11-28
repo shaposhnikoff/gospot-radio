@@ -163,6 +163,11 @@ class Conditions(unittest.TestCase):
         self.runs("ysfparrot")
         self.b.edit("CONF_YSFGATEWAY", "Callsign=UT3UDX", "Callsign=M1ABC")
         self.skips("ysfgateway", "placeholder")
+        # NOCALL, the callsign of gospot-defaults.zip, as a whole word only.
+        self.b.edit("CONF_YSFGATEWAY", "Callsign=M1ABC", "Callsign=NOCALL")
+        self.skips("ysfgateway", "placeholder")
+        self.b.edit("CONF_YSFGATEWAY", "Callsign=NOCALL", "Callsign=NOCALLX")
+        self.runs("ysfgateway")
 
     def test_p25(self):
         self.b.write("CONF_P25GATEWAY", "[General]\nCallsign=UT3UDX\nDaemon=1\n")

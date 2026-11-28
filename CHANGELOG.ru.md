@@ -37,6 +37,21 @@
   маркер) создаются так же; правки сохраняют владельца и права файла. См.
   [docs/FILES.ru.md](docs/FILES.ru.md#радио).
 
+### Радиочасть
+
+- **Конфигурации по умолчанию из апстрима** ([#35](https://github.com/shaposhnikoff/gospot-radio/issues/35)):
+  новые и сброшенные файлы радиочасти больше не берутся из `config_clean.zip`
+  Pi-Star. `gospot-radio` ставит `gospot-defaults.zip`: конфигурация по
+  умолчанию каждой программы из той же ревизии апстрима, из которой GoSpot её
+  собирает (у D-Star — встроенные значения самого демона), плюс короткий
+  описанный overlay GoSpot — пути GoSpot, позывной `NOCALL`, все режимы и сети
+  выключены, шлюзы в режиме демона. Добавлены значения по умолчанию для
+  M17Gateway, DAPNETGateway, APRSGateway и MobileGPS, которых в старом архиве
+  не было; обновление создаёт только отсутствующие файлы и никогда не меняет
+  существующие. После Factory Reset открывается быстрая настройка (Node
+  Callsign пуст), а D-Star Link Manager возвращается, когда задан Remote
+  Password. См. [docs/BUILD.ru.md](docs/BUILD.ru.md#31-конфигурации-радиочасти-по-умолчанию-radiodefaults).
+
 ### Исправления
 
 - **YSF Link Manager на странице Admin** ([#39](https://github.com/shaposhnikoff/gospot-radio/issues/39)):

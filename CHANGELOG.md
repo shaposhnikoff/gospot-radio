@@ -36,6 +36,21 @@ In `main`, not yet in a release.
   Restore, a new marker) are created that way; edits keep the file's owner
   and mode. See [docs/FILES.md](docs/FILES.md#radio).
 
+### Radio stack
+
+- **Default configurations from upstream** ([#35](https://github.com/shaposhnikoff/gospot-radio/issues/35)):
+  new and factory-reset radio files no longer come from the Pi-Star
+  `config_clean.zip`. `gospot-radio` ships `gospot-defaults.zip`: the default
+  configuration of each program from the same upstream revision GoSpot builds
+  it from (D-Star: the daemon's own built-in defaults), plus a short
+  documented GoSpot overlay — GoSpot paths, the callsign `NOCALL`, every mode
+  and network off, the gateways in daemon mode. It also has defaults for
+  M17Gateway, DAPNETGateway, APRSGateway and MobileGPS, which the old zip
+  lacked; an upgrade creates only files that are missing and never changes
+  existing ones. After a Factory Reset Quick Setup opens (empty Node
+  Callsign), and the D-Star Link Manager returns once a Remote Password is set.
+  See [docs/BUILD.md](docs/BUILD.md#31-the-default-radio-configurations-radiodefaults).
+
 ### Fixes
 
 - **YSF Link Manager on the Admin page** ([#39](https://github.com/shaposhnikoff/gospot-radio/issues/39)):

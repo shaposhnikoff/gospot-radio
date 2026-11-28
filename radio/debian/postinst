@@ -24,13 +24,14 @@ fi
 if [ ! -e "$GOSPOT_RELEASE_FILE" ]; then
     printf '[GoSpot]\nVersion = 4.3-native\nHardware = RPi\n' >"$GOSPOT_RELEASE_FILE"
 fi
-# Missing radio configurations start from the Pi-Star defaults rewritten for
-# the GoSpot layout, as on a Pi-Star image; existing files are never touched.
-# A board with no controller marker (fresh install, image, or an upgraded
-# board that never had one) gets the MMDVMHost one with no modem selected, so
-# Configuration shows MMDVMHost Configuration (issue #28).
+# Missing radio configurations start from the packaged defaults (the upstream
+# defaults of each daemon with the GoSpot overlay, gospot-defaults.zip);
+# existing files are never touched. A board with no controller marker (fresh
+# install, image, or an upgraded board that never had one) gets the MMDVMHost
+# one with no modem selected, so Configuration shows MMDVMHost Configuration
+# (issue #28).
 RADIO_CONFIG_GROUP=$RADIO_CONFIG_GROUP RADIO_CONFIG_MODE=$RADIO_CONFIG_MODE \
-    "$RADIO_SHARE_DIR/seed-configs" "$RADIO_SHARE_DIR/config-seed" "$RADIO_SHARE_DIR/config_clean.zip" "$RADIO_SHARE_DIR/rename.table" \
+    "$RADIO_SHARE_DIR/seed-configs" "$RADIO_SHARE_DIR/config-seed" "$RADIO_DEFAULTS_ZIP" \
     "$MARKER_MMDVMHOST" "$MARKER_DSTARREPEATER"
 ldconfig
 if [ -d /run/systemd/system ]; then

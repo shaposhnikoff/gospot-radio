@@ -495,7 +495,6 @@ def css_write(request):
     return {"ok": True}
 
 
-RADIO_SHARE = setting_path(_SETTINGS, "RADIO_SHARE_DIR")
 # The radio services the classic Apply restarts, gateways first (as in panel/configure_page.go).
 FACTORY_UNITS = ["dmrgateway.service", "ysfgateway.service", "ysf2dmr.service", "ysf2nxdn.service", "ysf2p25.service",
                  "dgidgateway.service", "p25gateway.service", "nxdngateway.service", "m17gateway.service",
@@ -506,15 +505,16 @@ FACTORY_UNITS = ["dmrgateway.service", "ysfgateway.service", "ysf2dmr.service", 
 
 def factory_reset(request, run=None, is_loaded=None):
     """pistar-factory-reset without the PHP tree: every radio configuration back
-    to the Pi-Star defaults (config_clean.zip), controller markers and the CSS
-    override removed and the default MMDVMHost marker created, Wi-Fi kept;
-    then the installed radio services restart."""
+    to the packaged defaults (RADIO_DEFAULTS_ZIP: the upstream defaults of each
+    daemon with the GoSpot overlay), controller markers and the CSS override
+    removed and the default MMDVMHost marker created, Wi-Fi kept; then the
+    installed radio services restart."""
     import io
     import zipfile
     run = run or systemctl
     is_loaded = is_loaded or loaded
     require(type(request) is dict and request.get("confirm") == "RESET", "Server-side confirmation did not match")
-    blob = (RADIO_SHARE / "config_clean.zip").read_bytes()
+    blob = setting_path(_SETTINGS, "RADIO_DEFAULTS_ZIP").read_bytes()
     output = ["Loading fresh configuration file(s)..."]
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
         for name in z.namelist():
@@ -1493,8 +1493,8 @@ def apply(request, run=systemctl, is_loaded=None, enable_state=enable_state):
 # [Log] FileLevel 1 or more (0, or a missing key, opens no file) into an
 # existing FilePath. Earlier releases left boards with FileLevel=0 (the
 # classic YSF2DMR/YSF2NXDN/YSF2P25 rule, hand edits), no level at all
-# (P25Gateway and NXDNGateway from config_clean.zip) or a FilePath that does
-# not exist (factory reset with the old zip), so GoSpot showed no log. The
+# (P25Gateway and NXDNGateway from the Pi-Star defaults) or a FilePath that
+# does not exist (factory reset with the old zip), so GoSpot showed no log. The
 # package runs this once per board; the marker in DASHBOARD_STATE_DIR keeps a
 # later FileLevel=0 the administrator's choice.
 LOG_LEVELS_DONE = STATE / "log-levels-migrated"

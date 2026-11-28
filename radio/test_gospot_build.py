@@ -105,10 +105,13 @@ class Build(unittest.TestCase):
         self.assertEqual(sorted(built), sorted(shipped))
         self.assertEqual(len(set(built)), len(built))
         deb = (HERE / "build-deb").read_text()
-        # Nothing but the firmware, platformDetect.sh and config_clean.zip is
-        # taken from the Pi-Star binary tree.
+        # Nothing but the firmware and platformDetect.sh is taken from the
+        # Pi-Star binary tree; the default configurations come from
+        # radio/defaults (gospot-defaults).
         uses = set(re.findall(r'\$bin_src/([\w.]+)', deb))
-        self.assertEqual(uses, {"platformDetect.sh", "firmware", "config_clean.zip"})
+        self.assertEqual(uses, {"platformDetect.sh", "firmware"})
+        self.assertNotIn("config_clean", deb)
+        self.assertIn('./gospot-defaults "$settings_dir/gospot.conf" defaults "$p$RADIO_DEFAULTS_ZIP"', deb)
 
 
 if __name__ == "__main__":

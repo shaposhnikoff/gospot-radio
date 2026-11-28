@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# refresh [--check]
+# Takes the default configuration of every upstream member of SOURCES from
+# the revision dashboard/gospot.conf pins (RADIO_SRC_<SOURCE>_REPO/_REV):
+# the example file named in FROM, or for "write:<class>" the output of
+# dstar-defaults.sh. Without --check it writes upstream/<member> and the REV
+# and BLOB columns of SOURCES; with --check it changes nothing and exits 1
+# when any committed copy differs from what that revision gives. Needs git,
+# network access to the repositories and Docker (for the D-Star members).
+set -euo pipefail
+cd "$(dirname "$0")"
+check=false
+[[ ${1:-} == --check ]] && check=true
+# shellcheck source=../../dashboard/gospot.conf
+source ../../dashboard/gospot.conf
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+fetched=" "
+fetch() { # fetch SOURCE: the pinned checkout in $work/SOURCE
+  local s=$1 repo rev; repo=RADIO_SRC_${s}_REPO rev=RADIO_SRC_${s}_REV
+  [[ $fetched == *" $s "* ]] && return
+  git init -q "$work/$s"; git -C "$work/$s" fetch -q --depth=1 "${!repo}" "${!rev}"
+  git -C "$work/$s" checkout -q FETCH_HEAD
+  fetched+="$s "
+}
+mkdir -p "$work/new"
+generated=false
+while read -r member source rev from blob; do
+  [[ -z $member || $member == \#* || $source == gospot ]] && continue
+  fetch "$source"
+  if [[ $from == write:* ]]; then
+    generated=true
+  else
+    cp "$work/$source/$from" "$work/new/$member"
+  fi
+done <SOURCES
+if $generated; then
+  fetch IRCDDBGATEWAY; fetch DSTARREPEATER
+  ./dstar-defaults.sh "$work/IRCDDBGATEWAY" "$work/DSTARREPEATER" "$work/dstar"
+fi
+status=0
+: >"$work/SOURCES"
+while IFS= read -r line; do
+  read -r member source rev from blob <<<"$line" || true
+  if [[ -z $member || $member == \#* || $source == gospot ]]; then printf '%s\n' "$line" >>"$work/SOURCES"; continue; fi
+  pin=RADIO_SRC_${source}_REV
+  [[ $from == write:* ]] && cp "$work/dstar/$member" "$work/new/$member"
+  new_blob=$(git hash-object "$work/new/$member")
+  if $check; then
+    if [[ $rev != "${!pin}" ]] || ! cmp -s "$work/new/$member" "upstream/$member" || [[ $blob != "$new_blob" ]]; then
+      echo "DIFFERS $member ($source ${!pin} $from)"; status=1
+    else
+      echo "OK $member $source ${!pin} $from $new_blob"
+    fi
+  else
+    install -m644 "$work/new/$member" "upstream/$member"
+    printf '%s %s %s %s %s\n' "$member" "$source" "${!pin}" "$from" "$new_blob" >>"$work/SOURCES"
+  fi
+done <SOURCES
+$check || install -m644 "$work/SOURCES" SOURCES
+exit $status

@@ -848,11 +848,15 @@ The last entry in the Configuration page's menu. It asks:
 `/etc/dgidgateway`, `/etc/aprsgateway`, `/etc/ircddbgateway`,
 `/etc/dstarrepeater`, `/etc/timeserver`, `/etc/starnetserver`,
 `/etc/ysf2dmr`, `/etc/ysf2nxdn`, `/etc/ysf2p25`, `/etc/dmr2ysf`,
-`/etc/dmr2nxdn`, `/etc/gospot-remote`, `/etc/mobilegps`) back to the stock
-defaults from `/usr/share/gospot-radio/config_clean.zip` (files the zip has no
-default for are left as they are). The package builds that zip from the
-Pi-Star one with GoSpot names and paths (`radio/gospot-clean-zip`): every
-program logs to `GOSPOT_LOG_DIR` with `FileLevel` 1 or 2. It then **removes**
+`/etc/dmr2nxdn`, `/etc/gospot-remote`, `/etc/mobilegps`) back to the
+defaults in `/usr/share/gospot-radio/gospot-defaults.zip`
+(`RADIO_DEFAULTS_ZIP`). They are the upstream default configurations of each
+program, from the same revision GoSpot builds that program from, with a short
+GoSpot overlay (`radio/defaults/overlay`): host files in `GOSPOT_HOSTS_DIR`,
+logs in `GOSPOT_LOG_DIR` at `FileLevel` 1, the callsign `NOCALL`, every mode,
+mode network and the CW ID off, the gateways in daemon mode. Quick Setup
+opens on the next visit to the admin page (empty Node Callsign). The D-Star
+Link Manager appears again once a Remote Password is set in Configuration. It then **removes**
 both controller markers and the dashboard theme file
 `/etc/gospot-css.ini`, creates the fresh-install controller marker
 `/etc/dstar-radio.mmdvmhost` (MMDVMHost, `[Modem]` with an empty `Hardware=`),

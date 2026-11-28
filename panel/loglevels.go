@@ -18,8 +18,8 @@ import (
 // is 0 (Conf.cpp). They write into [Log] FilePath; GoSpot reads GOSPOT_LOG_DIR.
 //
 // Policy: GoSpot never turns an explicit FileLevel=0 back on by itself. The
-// shipped defaults (config_clean.zip) and Configuration give a missing key
-// FileLevel=1, the one-time package migration (gospot-configure log-levels,
+// shipped defaults (gospot-defaults.zip) and Configuration give a missing
+// key FileLevel=1, the one-time package migration (gospot-configure log-levels,
 // run once by the gospot postinst) turns the 0s and missing keys of earlier
 // boards into 1, and from then on a 0 is the administrator's choice: gospot
 // doctor warns and Live Logs says so.

@@ -1,8 +1,8 @@
 # GoSpot rename table: how gospot-radio rewrites the Pi-Star tools, service
-# handlers and default configurations it ships (radio/gospot-rebrand), at
-# package build time (Pi-Star_Binaries_sbin files) and at seed time
-# (config_clean.zip members). Explicit on purpose: anything this table does
-# not rename and does not allow fails the build.
+# handlers and platformDetect.sh it ships (radio/gospot-rebrand), at package
+# build time. Explicit on purpose: anything this table does not rename and
+# does not allow fails the build. The default configurations need no
+# renaming: they come from upstream (radio/defaults).
 #
 # One rule per line, fields separated by a single TAB: KIND OLD NEW.
 # ${KEY} in NEW is the value of KEY in dashboard/gospot.conf, resolved
@@ -53,7 +53,7 @@ literal	/etc/update-motd.d/50-pistar-motd	/etc/update-motd.d/50-gospot-motd
 literal	pistar-watchdog	gospot-watchdog
 literal	pistar-nextiontext.py	gospot-nextiontext.py
 literal	pistar-oledtext.py	gospot-oledtext.py
-# config_clean.zip member of the keeper remote configuration (CONF_GOSPOT_REMOTE).
+# The keeper remote (its handler, unit and configuration names).
 literal	pistar-remote	gospot-remote
 # Shell variables.
 literal	pistarCurVersion	gospotVersion

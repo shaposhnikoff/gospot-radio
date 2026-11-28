@@ -8,7 +8,7 @@ complete:
 | Check | What it proves | Needs |
 |---|---|---|
 | `image/stage-local/01-firstboot/tests/test_firstboot.sh` | the first-boot script in isolation | nothing (unprivileged) |
-| `image/verify-artifact.sh IMAGE RADIO_DEB DASHBOARD_DEB` | the files in the image are right (86 offline checks, see [BUILD.md](BUILD.md#verifying-an-image)) | `sudo`, qemu-user (none on an arm64 CPU with AArch32) |
+| `image/verify-artifact.sh IMAGE RADIO_DEB DASHBOARD_DEB` | the files in the image are right (87 offline checks, see [BUILD.md](BUILD.md#verifying-an-image)) | `sudo`, qemu-user (none on an arm64 CPU with AArch32) |
 | `image/boot-test.sh IMAGE` | the installed system actually runs: first boot, the three services, every listener (24 checks) | `sudo`, qemu-user (none on an arm64 CPU with AArch32) |
 
 After these, a flashed live board is the final word: radio, modem, Wi-Fi and

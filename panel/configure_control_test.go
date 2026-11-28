@@ -950,7 +950,7 @@ func TestCtlFreshInstallShowsMMDVMHost(t *testing.T) {
 	}
 }
 
-// ctlModesOff is st with every MMDVMHost mode off, as in config_clean.zip.
+// ctlModesOff is st with every MMDVMHost mode off, as in gospot-defaults.zip.
 func ctlModesOff(st configState) configState {
 	files := map[string]map[string]map[string]string{}
 	for name, sections := range st.Files {

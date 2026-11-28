@@ -59,6 +59,7 @@ other local accounts cannot.
 | D-Star | `/etc/dstarrepeater`, `/etc/ircddbgateway`, `/etc/timeserver`, `/etc/starnetserver` |
 | Which controller runs (MMDVMHost or DStarRepeater), the modem type (`[Modem] Hardware`) and the BrandMeister hotspot password | `/etc/dstar-radio.mmdvmhost`, `/etc/dstar-radio.dstarrepeater` (`MARKER_*`); `gospot-radio` creates the MMDVMHost one with no modem selected when neither exists, and never changes an existing one |
 | Remote control by RF | `/etc/gospot-remote` (`CONF_GOSPOT_REMOTE`) |
+| The defaults new and reset files come from: the upstream default configuration of each program, from the revision GoSpot builds it from, with the GoSpot overlay (`radio/defaults`) | `/usr/share/gospot-radio/gospot-defaults.zip` (`RADIO_DEFAULTS_ZIP`), part of the `gospot-radio` package |
 | Host lists and ID databases | `/usr/local/etc/` (`GOSPOT_HOSTS_DIR`), updated by `gospot-hostfiles.timer` (daily) and `gospot-hostfiles-missing.timer` (a minute after boot while missing) from [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) |
 
 **Hotspot Security password.** The password of your BrandMeister hotspot

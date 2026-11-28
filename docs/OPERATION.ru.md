@@ -870,11 +870,14 @@ MMDVMHost, YSFGateway и NXDNGateway на `127.0.0.1:7834`. Файл
 `/etc/dstarrepeater`, `/etc/timeserver`, `/etc/starnetserver`,
 `/etc/ysf2dmr`, `/etc/ysf2nxdn`, `/etc/ysf2p25`, `/etc/dmr2ysf`,
 `/etc/dmr2nxdn`, `/etc/gospot-remote`, `/etc/mobilegps`) возвращаются к
-заводским значениям из `/usr/share/gospot-radio/config_clean.zip` (файлы, для
-которых в архиве нет значений по умолчанию, остаются как есть). Пакет
-собирает этот архив из архива Pi-Star с именами и путями GoSpot
-(`radio/gospot-clean-zip`): каждая программа пишет журнал в
-`GOSPOT_LOG_DIR` с `FileLevel` 1 или 2. Затем
+значениям из `/usr/share/gospot-radio/gospot-defaults.zip`
+(`RADIO_DEFAULTS_ZIP`). Это конфигурации по умолчанию самих программ из
+апстрима, той же ревизии, из которой GoSpot собирает программу, с коротким
+overlay GoSpot (`radio/defaults/overlay`): хост-файлы в `GOSPOT_HOSTS_DIR`,
+журналы в `GOSPOT_LOG_DIR` с `FileLevel` 1, позывной `NOCALL`, все режимы,
+сети режимов и CW ID выключены, шлюзы в режиме демона. При следующем входе в
+админку открывается быстрая настройка (Node Callsign пуст). D-Star Link
+Manager появляется снова, когда в Configuration задан Remote Password. Затем
 **удаляются** оба маркера контроллера и файл оформления
 `/etc/gospot-css.ini`, создаётся маркер контроллера чистой установки
 `/etc/dstar-radio.mmdvmhost` (MMDVMHost, `[Modem]` с пустым `Hardware=`), после

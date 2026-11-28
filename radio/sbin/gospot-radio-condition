@@ -16,7 +16,8 @@ started the daemon:
   * the mode or bridge that uses it is enabled ([X Network] Enable in
     MMDVMHost, [Enabled] Enabled in the bridge files), and it is pointed at
     this board (127.0.0.1) where the handler checked that;
-  * the configuration is not a classic placeholder (M1ABC, 1234567, ...).
+  * the configuration is not a placeholder: the classic ones (M1ABC,
+    1234567, ...) and NOCALL, the callsign of the GoSpot defaults.
 
 One check is GoSpot's own: when the daemon is already running outside this
 unit (started by a classic handler before SVC-01), the unit does not start
@@ -92,7 +93,9 @@ class Ini:
         return section in self.sections
 
     def placeholder(self, *words):
-        return any(re.search(w, self.text, re.I) for w in words)
+        """A classic placeholder word anywhere, or NOCALL (the callsign of the
+        GoSpot defaults, gospot-defaults.zip) as a whole word."""
+        return any(re.search(w, self.text, re.I) for w in words + (r"\bNOCALL\b",))
 
 
 class Board:

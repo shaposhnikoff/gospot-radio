@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Build gospot-radio: the radio programs built from their pinned upstream
 # sources (build-radio.sh, build-dstar.sh) with the display libraries Debian
-# lacks, the reusable Pi-Star sbin tools, platformDetect.sh and default
-# configurations (renamed and rewritten for the GoSpot layout by
-# gospot-rebrand with gospot-rename.table), the modem firmware, the Python 3
+# lacks, the reusable Pi-Star sbin tools and platformDetect.sh (renamed and
+# rewritten for the GoSpot layout by gospot-rebrand with
+# gospot-rename.table), the default radio configurations (the upstream ones
+# of radio/defaults with the GoSpot overlay, gospot-defaults), the modem
+# firmware, the Python 3
 # ports gospot-watchdog and gospot-remote (radio/sbin), systemd units for the
 # daemons, and the host-file updater HostFilesUpdate.sh (client/ of
 # gospot-hostfiles at HOSTFILES_CLIENT_REV) with its timers
@@ -61,12 +63,11 @@ sed "s/^Version: .*/Version: $version/" debian/control >"$p/DEBIAN/control"
 sed "s|@RADIO_SHARE_DIR@|$RADIO_SHARE_DIR|g" debian/postinst >"$p/DEBIAN/postinst"
 chmod 755 "$p/DEBIAN/postinst"
 
-# The rename table with every ${KEY} taken from gospot.conf; the board keeps it
-# for seed-configs.
-table=$p$RADIO_SHARE_DIR/rename.table
+# The rename table with every ${KEY} taken from gospot.conf, for the Pi-Star
+# tools below (build time only).
+table=$d/rename.table
 ./gospot-rebrand resolve gospot-rename.table "$settings_dir/gospot.conf" >"$table"
-chmod 644 "$table"
-install -m755 gospot-rebrand seed-configs "$p$RADIO_SHARE_DIR/"
+install -m755 seed-configs "$p$RADIO_SHARE_DIR/"
 # rebrand SOURCE NAME DEST: a Pi-Star script rewritten by the table; fails on
 # anything the table neither renames nor allows.
 rebrand() { ./gospot-rebrand apply "$table" "$2" <"$1" >"$3"; chmod 755 "$3"; }
@@ -104,10 +105,12 @@ for h in DPlus_Hosts.txt DExtra_Hosts.txt DCS_Hosts.txt CCS_Hosts.txt XLXHosts.t
 done
 cp -a "$bin_src/firmware" "$p$GOSPOT_BIN_DIR/firmware"
 find "$p$GOSPOT_BIN_DIR/firmware" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
-# The default configurations with GoSpot names and paths, logging to
-# GOSPOT_LOG_DIR (issue #26): seeded by postinst, restored by Factory Reset.
-./gospot-clean-zip "$table" "$GOSPOT_LOG_DIR" "$bin_src/config_clean.zip" "$p$RADIO_SHARE_DIR/config_clean.zip"
-chmod 644 "$p$RADIO_SHARE_DIR/config_clean.zip"
+# The default radio configurations: the upstream defaults of each daemon at
+# its pinned revision with the GoSpot overlay (radio/defaults, issue #35),
+# seeded by postinst and restored by Factory Reset.
+[[ $RADIO_DEFAULTS_ZIP == "$RADIO_SHARE_DIR"/* ]] || { echo "RADIO_DEFAULTS_ZIP must be in RADIO_SHARE_DIR" >&2; exit 1; }
+./gospot-defaults "$settings_dir/gospot.conf" defaults "$p$RADIO_DEFAULTS_ZIP"
+chmod 644 "$p$RADIO_DEFAULTS_ZIP"
 # Pi-Star tools without references to the PHP dashboard, nginx or /var/www,
 # installed under the names of the table's tool rules.
 # The host-file updater is GoSpot's own: it reads the paths file below and
@@ -164,7 +167,7 @@ done
 # need, resolved at build time; every radio configuration (CONF_*) for the
 # migration, and the handler units it restarts when the log path moved.
 paths_keys=(GOSPOT_LOG_DIR GOSPOT_HOSTS_DIR GOSPOT_RELEASE_FILE GOSPOT_CSS_FILE GOSPOT_KEEPER_LOG RADIO_USER RADIO_SHARE_DIR
-  RADIO_CONFIG_GROUP RADIO_CONFIG_MODE
+  RADIO_CONFIG_GROUP RADIO_CONFIG_MODE RADIO_DEFAULTS_ZIP
   GOSPOT_BIN_DIR GOSPOT_SBIN_DIR SYSTEM_LOG_DIR MARKER_MMDVMHOST MARKER_DSTARREPEATER
   UNIT_MMDVMHOST UNIT_DSTARREPEATER UNIT_GOSPOT_WATCHDOG UNIT_GOSPOT_REMOTE
   WATCHDOG_DSTARREPEATER_PROCESSES WATCHDOG_MMDVMHOST_PROCESSES WATCHDOG_COMMON_PROCESSES
@@ -181,28 +184,24 @@ for key in "${paths_keys[@]}" "${conf_keys[@]}" RADIO_UNITS; do
 done >"$p$RADIO_SHARE_DIR/paths"
 chmod 644 "$p$RADIO_SHARE_DIR/paths"
 
-# Default Pi-Star configurations (config_clean.zip) and where each one lives
-# (the member's GoSpot name decides its CONF_ key); postinst creates only the
-# files that are missing, rewritten by the table. Every member is checked here.
+# The default configurations and where each one lives (the member's name
+# decides its CONF_ key); postinst creates only the files that are missing.
 : >"$p$RADIO_SHARE_DIR/config-seed"
-for member in $(unzip -Z1 "$p$RADIO_SHARE_DIR/config_clean.zip"); do
-  key=CONF_$(./gospot-rebrand name "$table" "$member" | tr 'a-z-' 'A-Z_')
+for member in $(unzip -Z1 "$p$RADIO_DEFAULTS_ZIP"); do
+  key=CONF_$(tr 'a-z-' 'A-Z_' <<<"$member")
   target=${!key:-}
-  if [[ -z $target ]]; then echo "gospot.conf has no $key for config_clean.zip member $member" >&2; exit 1; fi
-  unzip -p "$p$RADIO_SHARE_DIR/config_clean.zip" "$member" | ./gospot-rebrand check "$table" "config_clean.zip:$member"
+  if [[ -z $target ]]; then echo "gospot.conf has no $key for gospot-defaults.zip member $member" >&2; exit 1; fi
   printf '%s %s\n' "$member" "$target" >>"$p$RADIO_SHARE_DIR/config-seed"
 done
 chmod 644 "$p$RADIO_SHARE_DIR/config-seed"
 
 if find "$p" -name '*.php' | grep -q .; then echo "PHP in package" >&2; exit 1; fi
 # No Pi-Star names in the installed file names, and none left in the text
-# files except where the table allows them. The table itself (old names are
-# its data), the config_clean.zip member list (the zip's Pi-Star member
-# names), the control file (its description cites the Pi-Star builds) and the
-# Python ports with their handlers (they cite the Pi-Star originals) are the
-# deliberate exceptions.
+# files except where the table allows them. The control file (its
+# description cites the Pi-Star builds) and the Python ports with their
+# handlers (they cite the Pi-Star originals) are the deliberate exceptions.
 if find "$p" -iname '*pistar*' -o -iname '*pi-star*' | grep .; then echo "Pi-Star file names in package" >&2; exit 1; fi
-exempt=("$p/DEBIAN/control" "$table" "$p$RADIO_SHARE_DIR/config-seed" "$p$RADIO_SHARE_DIR/gospot-rebrand")
+exempt=("$p/DEBIAN/control")
 for entry in "${daemons[@]}"; do exempt+=("$p$GOSPOT_SBIN_DIR/${entry%%:*}" "$p$GOSPOT_SBIN_DIR/${entry#*:}"); done
 while IFS= read -r f; do
   for e in "${exempt[@]}"; do [[ $f == "$e" ]] && continue 2; done

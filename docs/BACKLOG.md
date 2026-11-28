@@ -99,11 +99,11 @@ NXDNGateway и DGIdGateway на конфигурациях `config_clean.zip` с
 `qa/evidence/radio-repo-01.txt`).
 
 Из деревьев Pi-Star (`REFERENCE_BINARIES_*`) пока берутся вещи без другого
-первоисточника: инструменты `sbin` (`gospot-*`), `platformDetect.sh`,
-прошивки модемов (`firmware/`) и `config_clean.zip`; поэтому
-`gospot-rebrand` и таблица переименования остаются в сборке для них.
-Следующий шаг — собственные версии этих инструментов и конфигураций по
-умолчанию.
+первоисточника: инструменты `sbin` (`gospot-*`), `platformDetect.sh` и
+прошивки модемов (`firmware/`); поэтому `gospot-rebrand` и таблица
+переименования остаются в сборке для них. Конфигурации по умолчанию с
+PS-01 берутся из апстрима (`radio/defaults`, `gospot-defaults.zip`).
+Следующий шаг — собственные версии этих инструментов.
 
 ### CLI-01
 
@@ -866,7 +866,7 @@ Issue: [#35](https://github.com/shaposhnikoff/gospot-radio/issues/35)
 | 17 служебных утилит sbin (после переименования `gospot-*`) | Pi-Star_Binaries_sbin | свои версии на Python 3/bash по образцу `gospot-watchdog` и `gospot-remote`; ненужные убрать |
 | `platformDetect.sh` | Pi-Star_v4_Binaries_Bin | своя определялка платы (`/proc/device-tree/model`), уже есть в панели |
 | прошивки модемов и утилиты прошивки | Pi-Star_v4_Binaries_Bin | собирать или скачивать из первоисточников (MMDVM_HS, ZUMspot…) с закреплёнными версиями и суммами |
-| `config_clean.zip` | Pi-Star_v4_Binaries_Bin | свои шаблоны INI в репозитории (из закреплённых ревизий g4klx), собираемые `gospot-clean-zip` |
+| ~~`config_clean.zip`~~ | заменён | конфигурации по умолчанию самих программ из закреплённых ревизий `RADIO_SRC_*` с overlay GoSpot: `radio/defaults`, `radio/gospot-defaults` → `gospot-defaults.zip` (запрос владельца 2026-11-28) |
 
 После этого не нужны ни `REFERENCE_BINARIES_*`, ни таблица переименования, ни
 `gospot-rebrand`.

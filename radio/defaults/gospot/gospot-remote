@@ -1,0 +1,41 @@
+# GoSpot Remote: the keeper's RF kill switch (gospot-remote.service).
+# A keeper callsign heard calling one of the targets below stops the radio
+# services, restarts them or reboots the board. GoSpot-owned template in the
+# classic layout gospot-remote reads.
+
+[enable]
+# true or false
+enabled=false
+
+[keeper]
+# The keeper's callsign
+callsign=NOCALL
+
+[d-star]
+# UR field commands
+svckill=SVCKILL
+svcrestart=SVCRSTRT
+reboot=REBOOTPI
+#shutdown=SHUTDOWN
+#8Ball=8BALL
+
+[dmr]
+# Talkgroup commands
+svckill=9999999
+svcrestart=9999998
+reboot=9999997
+#shutdown=9999996
+
+[ysf]
+# Room commands
+svckill=99999
+svcrestart=99998
+reboot=99997
+#shutdown=99996
+
+[p25]
+# Talkgroup commands (1-65535)
+svckill=65531
+svcrestart=65532
+reboot=65533
+#shutdown=65534

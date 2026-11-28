@@ -136,7 +136,8 @@ openssl x509 -in /etc/gospot/wizard/tls-cert.pem -noout -fingerprint -sha256
 ### Quick Setup on the first start
 
 The first time you open the admin page (`https://<board>:8788/manage/`) on a
-board that is not set up yet — the callsign is the factory `M1ABC` (or empty)
+board that is not set up yet — the callsign is the factory `NOCALL` (`M1ABC`
+on boards from earlier versions) or empty
 or no **Radio/Modem Type** is chosen — it opens **Quick Setup**
 (`/manage/#setup`) instead: six short steps (station, modem, frequency, modes
 with a short step per mode, security, summary) and one *Apply*. It changes

@@ -208,7 +208,9 @@ journalctl -u ysfgateway -n 5 --no-pager
 The check that catches almost everyone is the default-callsign guard. The
 handler greps its whole configuration file, case-insensitively, for the
 Pi-Star placeholder callsign `M1ABC` — and for several services also the
-placeholder ID `1234567` — and gives up if it finds either:
+placeholder ID `1234567` — and gives up if it finds either. GoSpot adds the
+word `NOCALL`, the callsign of its own default configurations
+(`gospot-defaults.zip`), for every service in the table below:
 
 ```sh
 if [[ $(egrep -h -i "1234567|M1ABC" ${CONFIG} | wc -l) -gt 0 ]]; then
@@ -244,15 +246,16 @@ every gateway silent. Its own pre-flight is different: it refuses to start
 unless `/etc/dstar-radio.mmdvmhost` exists, and refuses if
 `/etc/dstar-radio.dstarrepeater` exists or `dstarrepeaterd` is running.
 
-The archive the node seeds its configuration from contains lines such as
-`Description=M1ABC_GoSpot` in the `[Info]` section, so a file that has
+The archive the node seeds its configuration from (`gospot-defaults.zip`)
+names the callsign `NOCALL`, and boards set up by earlier versions carry the
+Pi-Star `M1ABC` (`Description=M1ABC_GoSpot` in `[Info]`), so a file that has
 never been through the Configuration page is blocked by definition.
 
 ### The check
 
 ```sh
 # Which configuration files still hold a placeholder?
-sudo grep -rniE 'M1ABC|1234567|TOPSECRET' /etc/mmdvmhost /etc/dmrgateway \
+sudo grep -rniE 'M1ABC|NOCALL|1234567|TOPSECRET' /etc/mmdvmhost /etc/dmrgateway \
   /etc/ysfgateway /etc/p25gateway /etc/nxdngateway /etc/m17gateway \
   /etc/dgidgateway /etc/aprsgateway /etc/dapnetgateway /etc/ircddbgateway \
   /etc/timeserver /etc/dstarrepeater /etc/ysf2* /etc/dmr2* /etc/nxdn2dmr
@@ -275,7 +278,7 @@ the callsign and the ID into every file that needs them in one pass.
 4. Re-check that nothing is left:
 
 ```sh
-sudo grep -rniE 'M1ABC|1234567' /etc/mmdvmhost /etc/dmrgateway /etc/ysfgateway
+sudo grep -rniE 'M1ABC|NOCALL|1234567' /etc/mmdvmhost /etc/dmrgateway /etc/ysfgateway
 sudo systemctl restart ysfgateway.service
 pgrep -a YSFGateway
 ```
@@ -734,8 +737,9 @@ the next **Configuration → Apply Changes** that writes anything.
 
 **What GoSpot does by itself, and what it leaves alone.**
 
-* The shipped defaults (`config_clean.zip`, used for new files and by
-  Factory Reset) log every program to `GOSPOT_LOG_DIR` at level 1 or 2.
+* The shipped defaults (`gospot-defaults.zip`, used for new files and by
+  Factory Reset) log every program to `GOSPOT_LOG_DIR` at level 1 or more
+  (the package build refuses anything else).
 * Configuration adds a missing `FileLevel=1` on any Apply that writes. It
   no longer forces YSF2DMR, YSF2NXDN and YSF2P25 to `FileLevel=0` as the
   classic page did.

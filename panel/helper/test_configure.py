@@ -17,7 +17,7 @@ for line in conf.splitlines():
                                           "WPA_SUPPLICANT_CONF", "CRONTAB_FILE", "GOSPOT_HOSTS_DIR",
                                           "BM_API_KEY_FILE", "DAPNET_API_KEY_FILE", "TGIF_API_KEY_FILE",
                                           "HOSTS_FILE", "HOSTAPD_CONF", "HOSTAP_OFF_FLAG", "GOSPOT_UPNP_SCRIPT",
-                                          "WIZARD_CONFIG_DIR", "DHCPCD_CONF", "GOSPOT_CSS_FILE", "RADIO_SHARE_DIR",
+                                          "WIZARD_CONFIG_DIR", "DHCPCD_CONF", "GOSPOT_CSS_FILE", "RADIO_DEFAULTS_ZIP",
                                           "GOSPOT_LOG_DIR"):
         line = f"{key}={TMP / key.lower()}"
     lines.append(line)
@@ -390,15 +390,14 @@ class CssToolTest(unittest.TestCase):
 class FactoryResetTest(unittest.TestCase):
     def test_restores_defaults_removes_markers_keeps_owner(self):
         import io, zipfile
-        helper.RADIO_SHARE.mkdir(exist_ok=True)
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
-            z.writestr("mmdvmhost", "[General]\nCallsign=M1ABC\n")
-            z.writestr("ysfgateway", "[General]\nCallsign=M1ABC\n")
-            # The packaged zip carries GoSpot names (radio/gospot-clean-zip).
-            z.writestr("gospot-remote", "# GoSpot Remote config file\n[enable]\nenabled=false\n")
+            z.writestr("mmdvmhost", "[General]\nCallsign=NOCALL\n")
+            z.writestr("ysfgateway", "[General]\nCallsign=NOCALL\n")
+            # The packaged zip carries GoSpot names (radio/gospot-defaults).
+            z.writestr("gospot-remote", "# GoSpot Remote\n[enable]\nenabled=false\n")
             z.writestr("not-a-config", "x")
-        (helper.RADIO_SHARE / "config_clean.zip").write_bytes(buf.getvalue())
+        (TMP / "radio_defaults_zip").write_bytes(buf.getvalue())
         helper.FILES["mmdvmhost"].write_text("[General]\nCallsign=UT3UDX\n")
         os.chmod(helper.FILES["mmdvmhost"], 0o640)
         helper.FILES["ysfgateway"].unlink(missing_ok=True)
@@ -411,10 +410,10 @@ class FactoryResetTest(unittest.TestCase):
         out = helper.factory_reset({"confirm": "RESET"}, run=lambda *a: calls.append(a),
                                    is_loaded=lambda u: u in ("mmdvmhost.service", "dmrgateway.service"))
         self.assertTrue(out["ok"])
-        self.assertEqual(helper.FILES["mmdvmhost"].read_text(), "[General]\nCallsign=M1ABC\n")
+        self.assertEqual(helper.FILES["mmdvmhost"].read_text(), "[General]\nCallsign=NOCALL\n")
         self.assertEqual(stat.S_IMODE(helper.FILES["mmdvmhost"].stat().st_mode), 0o640)
-        self.assertEqual(helper.FILES["ysfgateway"].read_text(), "[General]\nCallsign=M1ABC\n")
-        self.assertEqual(helper.FILES["gospot-remote"].read_text(), "# GoSpot Remote config file\n[enable]\nenabled=false\n")
+        self.assertEqual(helper.FILES["ysfgateway"].read_text(), "[General]\nCallsign=NOCALL\n")
+        self.assertEqual(helper.FILES["gospot-remote"].read_text(), "# GoSpot Remote\n[enable]\nenabled=false\n")
         # Issue #28: the controller marker goes back to the fresh-install one:
         # MMDVMHost, no modem selected, RADIO_CONFIG_MODE (SEC-01); the CSS
         # override is gone. A missing configuration is created the same way.

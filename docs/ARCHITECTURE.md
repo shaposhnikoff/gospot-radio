@@ -1049,14 +1049,16 @@ uid, with no group/other write bits, opened `O_NOFOLLOW`; keys and values are
 re-validated; and the `GOSPOT_RADIO_PATHS` override is honoured only when not
 running as root.
 
-**Configuration seeding.** `build-deb` turns the Pi-Star `config_clean.zip`
-into a `config-seed` list of `member target` pairs, resolving each target
-through the rename table and the `CONF_*` settings keys, and dry-runs the
-rewrite of every member so an unknown Pi-Star string fails the *build* rather
-than the install. On the board, `postinst` runs
-`seed-configs config-seed config_clean.zip rename.table`, which — **only for a
-target that does not exist** — extracts the member, rewrites it through
-`gospot-rebrand apply`, and moves it into place atomically at mode `0644`.
+**Configuration seeding.** `build-deb` builds `RADIO_DEFAULTS_ZIP`
+(`gospot-defaults.zip`) with `radio/gospot-defaults`: the upstream default of
+each daemon at its pinned revision plus the GoSpot overlay of
+`radio/defaults` (BUILD.md, section 3.1), every check failing the *build*
+rather than the install. It lists the members as `member target` pairs in
+`config-seed`, the target being the member's `CONF_*` key. On the board,
+`postinst` runs `seed-configs config-seed gospot-defaults.zip`, which — **only
+for a target that does not exist** — extracts the member as it is and moves
+it into place atomically, `RADIO_CONFIG_MODE` in `RADIO_CONFIG_GROUP`
+(SEC-01). Factory Reset restores every member from the same zip.
 Existing files are never read or touched. Seeding runs *after*
 `gospot-radio-migrate`, so an upgraded board keeps its migrated configuration
 and only genuinely absent files are created. `/etc/gospot-release` is likewise
@@ -1068,7 +1070,7 @@ MMDVMHost Configuration (issue #28); an existing marker is never touched.
 
 **Renaming and migration.** `gospot-rebrand` with the table
 `gospot-rename.table` (kinds `tool`, `literal`, `word`, `delete`, `allow`,
-`allow-comment`) rewrites every Pi-Star script and configuration default, and
+`allow-comment`) rewrites every Pi-Star script it ships, and
 **fails on any `pistar`/`pi-star`/`pi_star` occurrence the table neither
 renames nor explicitly allows**. Layout paths in the table are written as
 `${KEY}` and resolved from `gospot.conf` at build time, so the table itself

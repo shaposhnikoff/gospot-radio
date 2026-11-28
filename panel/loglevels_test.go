@@ -76,7 +76,8 @@ Rooms=@HOSTS@/FCSHosts.txt
 Description=M0ABC_GoSpot_ND
 `
 
-// p25gatewayClean is the [Log] of config_clean.zip's p25gateway: no level.
+// p25gatewayClean is the [Log] of the Pi-Star defaults' p25gateway (earlier
+// GoSpot releases seeded it): no level.
 const p25gatewayClean = "[General]\nCallsign=M0ABC\n\n[Log]\nFilePath=/var/log/gospot\nFileRoot=P25Gateway\n\n[Network]\nStatic=10200\n"
 
 // logLevelsState is a hotspot with YSF on (or off) and gospot3's ysfgateway.

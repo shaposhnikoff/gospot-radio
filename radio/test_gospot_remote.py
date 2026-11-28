@@ -524,19 +524,13 @@ class Settings(Fixture):
         conf.unlink()
         self.assertFalse(remote.Settings(self.paths).enabled)
 
-    def test_pi_star_default_config(self):
-        """config_clean.zip member pistar-remote (the Pi-Star name), seeded as gospot-remote: disabled, four commands per mode."""
-        settings_file = HERE.parent / "dashboard" / "gospot.conf"  # REFERENCE_BINARIES_BIN_DIR is relative to it
-        bin_dir = next(line.split("=", 1)[1] for line in settings_file.read_text().splitlines()
-                       if line.startswith("REFERENCE_BINARIES_BIN_DIR="))
-        zip_path = (settings_file.parent / bin_dir).resolve() / "config_clean.zip"
-        if not zip_path.exists():
-            self.skipTest("Pi-Star_v4_Binaries_Bin is not checked out here")
-        import zipfile
-        (self.root / "etc" / "gospot-remote").write_bytes(zipfile.ZipFile(zip_path).read("pistar-remote"))
+    def test_default_config(self):
+        """The GoSpot template gospot-defaults.zip seeds as gospot-remote
+        (radio/defaults/gospot/gospot-remote): disabled, four commands per mode."""
+        (self.root / "etc" / "gospot-remote").write_bytes((HERE / "defaults" / "gospot" / "gospot-remote").read_bytes())
         settings = remote.Settings(self.paths)
         self.assertFalse(settings.enabled)
-        self.assertEqual(settings.keeper, "M1ABC")
+        self.assertEqual(settings.keeper, "NOCALL")
         self.assertEqual(settings.commands["d-star"], {"svckill": "SVCKILL", "svcrestart": "SVCRSTRT",
                                                        "reboot": "REBOOTPI"})
         self.assertEqual(settings.commands["p25"], {"svckill": "65531", "svcrestart": "65532", "reboot": "65533"})

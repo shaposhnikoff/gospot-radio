@@ -150,20 +150,17 @@ echo "Admin UI source: $dist; verifying container files against source hashes"
 docker exec -i -w /usr/local/share/gospot-native-ui "$name" sha256sum -c - <"$work/ui.sha256"
 for f in MMDVM-Host.ini DMRGateway.ini; do docker cp "$work/$f" "$name:/etc/$f"; done
 # The default configurations for Factory Reset, built as gospot-radio builds
-# them (radio/gospot-clean-zip) and where it installs them.
+# them (radio/gospot-defaults from radio/defaults) and where it installs them.
 radio_share=$(sed -n 's/^RADIO_SHARE_DIR=//p' gospot.conf)
-bins=$(sed -n 's/^REFERENCE_BINARIES_BIN_DIR=//p' gospot.conf)
-../radio/gospot-rebrand resolve ../radio/gospot-rename.table gospot.conf >"$work/rename.table"
-../radio/gospot-clean-zip "$work/rename.table" "$(sed -n 's/^GOSPOT_LOG_DIR=//p' gospot.conf)" "$bins/config_clean.zip" "$work/config_clean.zip"
+defaults_zip=$(sed -n 's/^RADIO_DEFAULTS_ZIP=//p' gospot.conf)
+../radio/gospot-defaults gospot.conf ../radio/defaults "$work/gospot-defaults.zip"
 docker exec "$name" mkdir -p "$radio_share"
-docker cp "$work/config_clean.zip" "$name:$radio_share/config_clean.zip"
-# The seeding tool of the gospot-radio postinst and what it reads, where the
-# package installs them (--configure runs it on a fresh state, issue #28).
+docker cp "$work/gospot-defaults.zip" "$name:$defaults_zip"
+# The seeding tool of the gospot-radio postinst, where the package installs
+# it (--configure runs it on a fresh state, issue #28).
 docker cp ../radio/seed-configs "$name:$radio_share/seed-configs"
-docker cp ../radio/gospot-rebrand "$name:$radio_share/gospot-rebrand"
-docker cp "$work/rename.table" "$name:$radio_share/rename.table"
-docker exec "$name" sh -eu -c 'cd "$1"; chown root:root seed-configs gospot-rebrand rename.table config_clean.zip
-  chmod 755 seed-configs gospot-rebrand; chmod 644 rename.table config_clean.zip' sh "$radio_share"
+docker exec "$name" sh -eu -c 'chown root:root "$1/seed-configs" "$2"; chmod 755 "$1/seed-configs"; chmod 644 "$2"' \
+  sh "$radio_share" "$defaults_zip"
 for h in gospot-config gospot-configure gospot-calibrate gospot-jitter gospot-monitor; do
   docker cp "../panel/helper/$h" "$name:/usr/local/libexec/$h"
   test "$(sha256sum "../panel/helper/$h"|cut -d' ' -f1)" = "$(docker exec "$name" sha256sum "/usr/local/libexec/$h"|cut -d' ' -f1)"

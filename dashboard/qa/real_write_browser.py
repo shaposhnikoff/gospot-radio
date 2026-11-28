@@ -471,7 +471,7 @@ def exercise_configure(v, stand, origin, original):
     marker, other, share = conf["MARKER_MMDVMHOST"], conf["MARKER_DSTARREPEATER"], conf["RADIO_SHARE_DIR"]
     seeded = b"[Modem]\nHardware=\n"
     seed_cmd = (f'RADIO_CONFIG_GROUP={conf["RADIO_CONFIG_GROUP"]} RADIO_CONFIG_MODE={conf["RADIO_CONFIG_MODE"]} '
-                f'"{share}/seed-configs" /run/gospot-qa/empty-seed "{share}/config_clean.zip" "{share}/rename.table" '
+                f'"{share}/seed-configs" /run/gospot-qa/empty-seed "{conf["RADIO_DEFAULTS_ZIP"]}" '
                 f'"{marker}" "{other}"')
     stand.exec("rm", "-f", marker, other)
     stand.exec("sh", "-c", ": >/run/gospot-qa/empty-seed")
@@ -854,7 +854,7 @@ def exercise_modes(v, stand, origin, original):
     host, gw = original
     conf = stand_settings(stand)
     marker, ysf_file = "/etc/dstar-radio.mmdvmhost", conf["CONF_YSFGATEWAY"]
-    zip_path = conf["RADIO_SHARE_DIR"] + "/config_clean.zip"
+    zip_path = conf["RADIO_DEFAULTS_ZIP"]
     stand.exec("sh", "-c", f"printf '[Modem]\\nHardware=zumspotgpio\\n' > {marker}")
     stand.exec("python3", "-I", "-c", "import sys, zipfile; open(sys.argv[2], 'wb').write(zipfile.ZipFile(sys.argv[1]).read('ysfgateway'))",
                zip_path, ysf_file)
@@ -970,7 +970,7 @@ def exercise_profiles(v, stand, origin, original, folder):
     conf = stand_settings(stand)
     marker, ysf_file = "/etc/dstar-radio.mmdvmhost", conf["CONF_YSFGATEWAY"]
     profiles_dir, state_file = conf["PROFILES_DIR"], conf["PROFILE_STATE_FILE"]
-    zip_path = conf["RADIO_SHARE_DIR"] + "/config_clean.zip"
+    zip_path = conf["RADIO_DEFAULTS_ZIP"]
     stand.exec("sh", "-c", f"printf '[Modem]\\nHardware=zumspotgpio\\n' > {marker}")
     stand.exec("python3", "-I", "-c", "import sys, zipfile; open(sys.argv[2], 'wb').write(zipfile.ZipFile(sys.argv[1]).read('ysfgateway'))",
                zip_path, ysf_file)
@@ -1561,11 +1561,11 @@ def exercise_css(v, stand, origin, original):
 
 
 def exercise_factory(v, stand, origin, original):
-    """Configuration > Factory Reset through Chromium against the real helper and config_clean.zip."""
+    """Configuration > Factory Reset through Chromium against the real helper and gospot-defaults.zip."""
     import io
     marker, css = "/etc/dstar-radio.mmdvmhost", "/etc/gospot-css.ini"
-    share = stand.exec("sh", "-c", "ls /usr/share/gospot-radio/config_clean.zip").stdout.decode().strip()
-    zipped = ZipFile(io.BytesIO(stand.read(share)))
+    conf = stand_settings(stand)
+    zipped = ZipFile(io.BytesIO(stand.read(conf["RADIO_DEFAULTS_ZIP"])))
     stand.exec("sh", "-c", f"printf '[Modem]\\nHardware=zumspotgpio\\n' > {marker}; printf '[Background]\\nPage=000000\\n' > {css}; rm -f /etc/ysfgateway")
     modes = lambda: stand.exec("stat", "-c", "%U:%G %a", "/etc/MMDVM-Host.ini", "/etc/DMRGateway.ini").stdout.decode().split("\n")[:2]
     before_modes = modes()
@@ -1579,7 +1579,7 @@ def exercise_factory(v, stand, origin, original):
     v.js(link)
     same_pair("cancelled factory reset", stand.pair(), original)
     equal("cancelled factory reset keeps the marker", stand.exists(marker), True)
-    # 2. OK restores every configuration from config_clean.zip
+    # 2. OK restores every configuration from gospot-defaults.zip
     v.js("window.confirm = () => true")
     v.js(link)
     wait("factory reset not acknowledged", lambda: v.js("return document.body.innerText.includes('Loading fresh configuration file(s)...')"))
@@ -1587,8 +1587,17 @@ def exercise_factory(v, stand, origin, original):
     equal("factory reset keeps owners and modes", modes(), before_modes)
     equal("YSFGateway created from the defaults", stand.read("/etc/ysfgateway"), zipped.read("ysfgateway"))
     stand.check_private("factory reset", "/etc/MMDVM-Host.ini", "/etc/DMRGateway.ini", "/etc/ysfgateway")
+    # Issue #35: they are the upstream defaults (radio/defaults/upstream, the
+    # pinned revisions) with the GoSpot overlay: an upstream-only value stays,
+    # the identity is NOCALL and every mode is off.
+    upstream = ini_sections((Path(__file__).resolve().parents[2] / "radio" / "defaults" / "upstream" / "mmdvmhost").read_text())
+    restored_mm = ini_sections(stand.read(conf["CONF_MMDVMHOST"]).decode())
+    equal("upstream [Modem] UARTSpeed kept", restored_mm["Modem"]["UARTSpeed"], upstream["Modem"]["UARTSpeed"])
+    equal("upstream [DMR Network] Type kept", restored_mm["DMR Network"]["Type"], upstream["DMR Network"]["Type"])
+    equal("neutral callsign", restored_mm["General"]["Callsign"], "NOCALL")
+    equal("every mode off", {s: k["Enable"] for s, k in restored_mm.items() if "Enable" in k and s != "Transparent Data"
+                             and k["Enable"] != "0"}, {})
     # Issue #26: the restored files log to GOSPOT_LOG_DIR at FileLevel >= 1, with no classic path or name.
-    conf = stand_settings(stand)
     for restored in (conf["CONF_MMDVMHOST"], conf["CONF_DMRGATEWAY"], conf["CONF_YSFGATEWAY"]):
         text = stand.read(restored).decode()
         equal(f"{restored} has no classic log path", "/var/log/pi-star" in text, False)
@@ -1602,7 +1611,8 @@ def exercise_factory(v, stand, origin, original):
     equal("CSS override removed", stand.exists(css), False)
     equal("factory reset restarts", stand.restarts(), history + ["dmrgateway.service ok", "mmdvmhost.service ok"])
     print("PASS Chromium Factory Reset: Cancel writes nothing; OK restores MMDVMHost, DMRGateway and the missing YSFGateway "
-          "byte-for-byte from the packaged config_clean.zip (FilePath=GOSPOT_LOG_DIR, FileLevel >= 1, no classic path) "
+          "byte-for-byte from the packaged gospot-defaults.zip (the upstream defaults of the pinned revisions with the GoSpot "
+          "overlay: upstream values kept, callsign NOCALL, every mode off; FilePath=GOSPOT_LOG_DIR, FileLevel >= 1, no classic path) "
           f"with owners and modes kept ({RADIO_PERM}, a missing one created so, SEC-01), resets the controller marker to "
           f"MMDVMHost with no modem selected ([Modem] Hardware=, {RADIO_PERM}), removes the CSS override, "
           "then restarts DMRGateway and MMDVMHost", flush=True)
@@ -3433,7 +3443,7 @@ def exercise_setup(v, stand, origin, original):
         return log, forms
 
     # 0. A fresh state: Factory Reset (every configuration from the packaged
-    # config_clean.zip), no controller marker, then the marker the gospot-radio
+    # gospot-defaults.zip), no controller marker, then the marker the gospot-radio
     # postinst seeds; the DMR host list, a YSF host and a RadioID list.
     print("setup step: 0. a fresh state: factory configurations, the seeded marker, factory callsign and password", flush=True)
     stand.exec("sh", "-c", f"mkdir -p /etc/gospot/wizard; rm -f {admin_file}; "
@@ -3442,8 +3452,8 @@ def exercise_setup(v, stand, origin, original):
     equal("factory reset", status, 200)
     stand.exec("rm", "-f", marker, other)
     stand.exec("sh", "-c", ": >/run/gospot-qa/empty-seed")
-    seed = stand.exec("sh", "-c", f'umask 022; "{share}/seed-configs" /run/gospot-qa/empty-seed "{share}/config_clean.zip" '
-                      f'"{share}/rename.table" "{marker}" "{other}"').stdout.decode()
+    seed = stand.exec("sh", "-c", f'umask 022; "{share}/seed-configs" /run/gospot-qa/empty-seed "{conf["RADIO_DEFAULTS_ZIP"]}" '
+                      f'"{marker}" "{other}"').stdout.decode()
     equal("seed-configs output", seed, f"gospot-radio: created {marker} (MMDVMHost controller, no modem selected)\n")
     stand.exec("sh", "-c", 'mkdir -p "$1"; printf "%s" "$2" >"$1/DMR_Hosts.txt"; printf "%s" "$3" >"$1/DMRIds.dat"; '
                'chmod 644 "$1/DMR_Hosts.txt" "$1/DMRIds.dat"', "sh", hosts_dir, BM_HOSTS,
@@ -3451,7 +3461,7 @@ def exercise_setup(v, stand, origin, original):
     stand.exec("sh", "-c", f'rm -f "{profiles_dir}"/*.json /run/gospot-qa/enabled /run/gospot-qa/systemd-run')
     fresh = snapshot()
     host_ini = ini_sections(fresh[conf["CONF_MMDVMHOST"]][0].decode())
-    equal("factory callsign", host_ini["General"]["Callsign"], "M1ABC")
+    equal("factory callsign", host_ini["General"]["Callsign"], "NOCALL")
     equal("factory modes off", [host_ini.get(m, {}).get("Enable") for m in ("DMR", "System Fusion")], ["0", "0"])
     equal("seeded marker", fresh[marker][0], b"[Modem]\nHardware=\n")
     history0 = stand.restarts()
@@ -3565,9 +3575,9 @@ def exercise_setup(v, stand, origin, original):
     step_is("summary")
     wait("plan shown", lambda: v.js("return !!document.querySelector('[data-testid=setup-plan-keys]')"), timeout=15)
     keys = v.js("return [...document.querySelectorAll('[data-testid=setup-plan-keys] li')].map(l => l.textContent)")
-    for want in ("mmdvmhost [General] Callsign: M1ABC → G4QAS", "mmdvmhost [DMR] Enable: 0 → 1", "mmdvmhost [System Fusion] Enable: 0 → 1",
-                 "mmdvmhost [DMR Network] Password: •••• → ••••", f"mmdvmhost [General] Id: 1234567 → {SETUP_ID}",
-                 "mmdvmhost [Info] RXFrequency: 438800000 → 433450000"):
+    for want in ("mmdvmhost [General] Callsign: NOCALL → G4QAS", "mmdvmhost [DMR] Enable: 0 → 1", "mmdvmhost [System Fusion] Enable: 0 → 1",
+                 "mmdvmhost [DMR Network] Password: (not set) → ••••", f"mmdvmhost [General] Id: 123456 → {SETUP_ID}",
+                 "mmdvmhost [Info] RXFrequency: 435000000 → 433450000"):
         assert want in keys, (want, keys)
     page = text_of_page()
     assert "Radio/Modem Type" in page and "the radio services restart" in page and "changed (applied last)" in page, page
@@ -3605,8 +3615,10 @@ def exercise_setup(v, stand, origin, original):
     equal("DMR ID written", (after["General"]["Id"], after["DMR"]["Id"]), (SETUP_ID, SETUP_ID))
     equal("modes on", [after[m]["Enable"] for m in ("DMR", "DMR Network", "System Fusion", "System Fusion Network")], ["1"] * 4)
     equal("frequency", (after["Info"]["RXFrequency"], after["Info"]["TXFrequency"]), ("433450000", "433450000"))
-    equal("BrandMeister master", {k: after["DMR Network"].get(k) for k in ("Address", "Port", "Password")},
-          {"Address": "192.0.2.41", "Port": "62031", "Password": f'"{SETUP_HOTSPOT}"'})
+    # MMDVMHost 218a017 reads the direct master from RemoteAddress/RemotePort,
+    # the keys of the upstream defaults (Address/Port were the Pi-Star ones).
+    equal("BrandMeister master", {k: after["DMR Network"].get(k) for k in ("Type", "RemoteAddress", "RemotePort", "Password")},
+          {"Type": "Direct", "RemoteAddress": "192.0.2.41", "RemotePort": "62031", "Password": f'"{SETUP_HOTSPOT}"'})
     equal("modem port", (after["Modem"].get("Protocol"), after["Modem"].get("UARTPort")), ("uart", "/dev/ttyACM0"))
     equal("YSF startup", ini_sections(wizard_files[conf["CONF_YSFGATEWAY"]][0].decode())["Network"].get("Startup"), "ZZ Parrot")
     marker_ini = ini_sections(wizard_files[marker][0].decode())
@@ -3677,7 +3689,8 @@ def exercise_setup(v, stand, origin, original):
     # no valid ccsHost, and every Apply that completes it picks one of the
     # three CCS hosts at random (the classic load spreading). Both runs must
     # have picked one of them; everything else must be byte-for-byte equal.
-    ccs = re.compile(rb"^ccsHost=CCS70[124]$", re.M)
+    # (With CCS off, as in the upstream defaults, the stored "CCS704  " stays.)
+    ccs = re.compile(rb"^ccsHost=CCS70[124] *$", re.M)
     for snap in (wizard_files, config_files):
         irc = conf["CONF_IRCDDBGATEWAY"]
         if snap[irc]:
@@ -3728,8 +3741,8 @@ def exercise_setup(v, stand, origin, original):
     status, body = v.command('/execute/async', {'script': "const done = arguments[0]; fetch('/manage/api/profiles').then(async r => done([r.status, await r.text()]))", 'args': []})
     ysf = [p for p in json.loads(body)["profiles"] if p["name"] == "YSF 438.800"]
     equal("new profile", [(p["modes"], p["frequency"]) for p in ysf], [(["FUSION"], "438.800000 MHz")])
-    print("PASS Chromium Quick Setup (WIZ-01): on a fresh state (Factory Reset from config_clean.zip, no marker, then the "
-          "seeded [Modem] Hardware=, factory callsign M1ABC and password) the admin page opens #setup; station (callsign "
+    print("PASS Chromium Quick Setup (WIZ-01): on a fresh state (Factory Reset from gospot-defaults.zip, no marker, then the "
+          "seeded [Modem] Hardware=, factory callsign NOCALL and password) the admin page opens #setup; station (callsign "
           "checked, factory one refused, RadioID name from DMRIds.dat), modem (grouped, searchable, port from the board's "
           "plan, Check modem says MMDVMHost is not running and starts nothing), frequency (band warning, Duplex shows RX/TX "
           "at once with the 1 Hz warning, back to Simplex), modes DMR+YSF adding their steps, DMR (a BrandMeister master "

@@ -5,7 +5,6 @@ import os
 import subprocess
 import tempfile
 import unittest
-import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -23,7 +22,7 @@ def setting(key):
 
 # The reference checkouts, where gospot.conf says (relative to dashboard/).
 SBIN = (SETTINGS.parent / setting("REFERENCE_BINARIES_SBIN_DIR")).resolve()
-ZIP = (SETTINGS.parent / setting("REFERENCE_BINARIES_BIN_DIR")).resolve() / "config_clean.zip"
+BIN = (SETTINGS.parent / setting("REFERENCE_BINARIES_BIN_DIR")).resolve()
 # The classic handlers the table must also rewrite (no longer shipped since
 # SVC-01: systemd runs the daemons; kept to check the table on them).
 HANDLERS = ("mmdvmhost dmrgateway ysfgateway ysfparrot p25gateway p25parrot nxdngateway nxdnparrot nxdn2dmr "
@@ -130,7 +129,7 @@ class Rebrand(unittest.TestCase):
         names = [line.split()[0] for line in run("tools", str(self.table)).stdout.decode().splitlines()]
         names += [h + ".service" for h in HANDLERS]
         out = {}
-        bin_dir = ZIP.parent
+        bin_dir = BIN
         for name in names + ["platformDetect.sh"]:
             src = bin_dir / name if name == "platformDetect.sh" else SBIN / name
             if not src.exists():
@@ -159,16 +158,6 @@ class Rebrand(unittest.TestCase):
             self.assertIn("Generic", out["platformDetect.sh"])
         # Attribution banners are kept as they are.
         self.assertIn("# Written for Pi-Star (http://www.mw0mwz.co.uk/pi-star) #", out["ircddbgateway.service"])
-
-    @unittest.skipUnless(ZIP.is_file(), "Pi-Star_v4_Binaries_Bin is not checked out here")
-    def test_every_default_config(self):
-        with zipfile.ZipFile(ZIP) as z:
-            for member in z.namelist():
-                code, text, err = self.apply(z.read(member).decode(), member)
-                self.assertEqual(code, 0, err)
-                self.assertNotIn("/var/log/pi-star", text)
-                if "FilePath=" in text:
-                    self.assertIn("FilePath=" + self.s["GOSPOT_LOG_DIR"] + "\n", text)
 
 
 if __name__ == "__main__":

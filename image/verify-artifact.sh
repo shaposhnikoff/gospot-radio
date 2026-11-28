@@ -148,7 +148,8 @@ check "$GOSPOT_RELEASE_FILE present" test -s "$mnt$GOSPOT_RELEASE_FILE"
 mapfile -t seeded < <(awk '{ print $2 }' "$mnt$RADIO_SHARE_DIR/config-seed")
 missing=
 for target in "${seeded[@]}"; do [[ -s $mnt$target ]] || missing+=" $target"; done
-check "radio configurations seeded from config_clean.zip (${#seeded[@]})" none "$missing"
+check "radio configurations seeded from gospot-defaults.zip (${#seeded[@]})" none "$missing"
+check "the default configurations $RADIO_DEFAULTS_ZIP present, no config_clean.zip" bash -c '[[ -s $1 && ! -e $2 ]]' _ "$mnt$RADIO_DEFAULTS_ZIP" "$mnt$RADIO_SHARE_DIR/config_clean.zip"
 # SEC-01: they hold network passwords once configured; only root and
 # RADIO_CONFIG_GROUP (the image's group, by number: stat names come from the host) read them.
 radio_gid=$(awk -F: -v g="$RADIO_CONFIG_GROUP" '$1 == g { print $3 }' "$mnt/etc/group")

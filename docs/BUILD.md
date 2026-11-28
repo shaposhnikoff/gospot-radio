@@ -30,10 +30,10 @@ Russian version: [BUILD.ru.md](BUILD.ru.md). How the pieces fit together:
 | **~25 GB free under `/var/tmp`** | the OS image | `IMAGE_BUILD_PARENT` |
 
 The radio programs are built from their upstream sources (section 3), which
-the build fetches itself. For what has no other upstream than Pi-Star — the
-reusable `sbin` tools, `platformDetect.sh`, the modem firmware and the default
-configurations `config_clean.zip` — the radio package still needs the two
-Pi-Star trees outside the repository, at the paths the settings name
+the build fetches itself, and so are the default radio configurations
+(`radio/defaults`, section 3.1). For what has no other upstream than Pi-Star —
+the reusable `sbin` tools, `platformDetect.sh` and the modem firmware — the
+radio package still needs the two Pi-Star trees outside the repository, at the paths the settings name
 (`REFERENCE_BINARIES_BIN_DIR`, `REFERENCE_BINARIES_SBIN_DIR`, relative to
 `dashboard/`), checked out at the commits `REFERENCE_BINARIES_BIN_REV` and
 `REFERENCE_BINARIES_SBIN_REV` (`radio/build-deb` refuses any other). In a git
@@ -229,12 +229,8 @@ Pi-Star tools and `platformDetect.sh`, generates 27 systemd units and the
   `GOSPOT_ALLOW_STALE_DSTAR=1`, for inspection only);
 * a unit named in the settings that the package does not install;
 * a settings key the `paths` file needs but `gospot.conf` lacks;
-* a `config_clean.zip` member with no matching `CONF_*` key, or one the rename
-  table cannot rewrite. The packaged zip is built by `radio/gospot-clean-zip`:
-  every member rewritten by the table and named by it (`gospot-remote`), and
-  each `[Log]` given `FileLevel` ≥ 1 with `FilePath` = `GOSPOT_LOG_DIR` (any
-  other `FilePath` fails the build); `radio/test_gospot_clean_zip.py` checks
-  it, on the real zip when `REFERENCE_BINARIES_BIN_DIR` has one;
+* a `gospot-defaults.zip` member with no matching `CONF_*` key, or anything
+  `radio/gospot-defaults` refuses while it builds the zip (section 3.1);
 * any `*.php` file, any `*pistar*`/`*pi-star*` file name, or any text
   occurrence of `pistar`/`pi-star`/`pi_star` the table neither renames nor
   explicitly allows.
@@ -254,6 +250,51 @@ libraries only. CI runs it on every build.
 
 Note: only `build-radio.sh` and `build-dstar.sh` validate the suite argument;
 `build-deb` uses it only as the `build/<suite>` path component.
+
+### 3.1 The default radio configurations (`radio/defaults`)
+
+The package ships `RADIO_DEFAULTS_ZIP` (`/usr/share/gospot-radio/gospot-defaults.zip`):
+one default configuration per file Configuration edits (the helper's `FILES`,
+20 members), which the `postinst` seeds where a file is missing and Factory
+Reset restores. Issue #35: none of it comes from Pi-Star any more.
+
+* **`radio/defaults/upstream/`** — the upstream default of each daemon, taken
+  from the same repository and revision GoSpot builds the daemon from
+  (`RADIO_SRC_<SOURCE>_REPO`/`_REV`): MMDVMHost `MMDVM.ini`, DMRGateway
+  `DMRGateway.ini`, the YSF/P25/NXDN/M17/DAPNET/APRS gateways, DGIdGateway,
+  MobileGPS and the MMDVM_CM bridges `YSF2DMR`, `YSF2NXDN`, `YSF2P25`, `DMR2YSF`,
+  `DMR2NXDN`. ircDDBGateway, TimeServer, StarNetServer and DStarRepeater ship
+  no example: their files are what each daemon's own configuration class
+  (`C…Config::write()`) writes with no configuration present, i.e. the
+  binary's built-in defaults (`radio/defaults/dstar-defaults.sh`).
+* **`radio/defaults/gospot/gospot-remote`** — GoSpot's own template for the
+  keeper remote (no upstream).
+* **`radio/defaults/SOURCES`** — member, source, revision, upstream path (or
+  `write:<class>`) and the git blob id of every committed copy.
+* **`radio/defaults/overlay`** — the only changes: paths to `GOSPOT_HOSTS_DIR`
+  and `GOSPOT_LOG_DIR`, `Daemon=1` for the `Type=forking` units, the neutral
+  callsign `NOCALL` instead of upstream's own, every MMDVMHost mode, mode
+  network and the CW ID off, DMRGateway's XLX start link off, the classic
+  `[Enabled] Enabled=0` switches, the YSF/P25/NXDN gateways' remote command
+  ports on (the Admin link managers), the DMR2YSF/DMR2NXDN cross-over ports
+  62033/62034 and 62035/62036, and ircDDBGateway's `logEnabled=1`,
+  `remoteEnabled=1`, `remotePort=10022` (Links.log, Headers.log and the
+  D-Star Link Manager; the remote port opens only once a Remote Password is
+  set). Each group carries its reason.
+
+`radio/gospot-defaults SETTINGS radio/defaults OUT.zip` (called by
+`build-deb`) checks every copy against its blob id and every revision against
+the pin, applies the overlay and fails on an overlay key that changes nothing,
+a `[Log] FilePath` other than `GOSPOT_LOG_DIR` or without `FileLevel` ≥ 1
+(issue #26), any callsign but `NOCALL`, or a Pi-Star name. The zip is
+byte-identical between builds.
+
+`radio/test_gospot_defaults.py` proves offline that the archive is the
+upstream files plus the overlay and nothing else, line by line.
+`radio/defaults/refresh --check` proves the copies against the pinned
+revisions themselves (git, network, Docker for the D-Star members); after a
+`RADIO_SRC_*` pin moves, `radio/defaults/refresh` takes the new files and the
+build refuses to run until it has.
 
 ## 4. The OS image
 
@@ -468,20 +509,20 @@ python3 -B -m unittest discover -s radio -p 'test_gospot_*.py'
 `test_seed_configs.sh` has no shebang (its first line is `set -euo pipefail`),
 so run it as an executable file or through `bash`; it needs `zip` and `unzip`.
 It builds its own fixture archive and proves that absent configurations are
-created at mode `0644` with the Pi-Star strings rewritten, that an unknown
-Pi-Star path is refused and not installed, that an existing file is left
-byte- and mode-identical, that a listed-but-absent member is skipped, and that
-a second run changes nothing.
+created at mode `0644` byte for byte from the archive, that an existing file
+is left byte- and mode-identical, that a listed-but-absent member is skipped,
+that a second run changes nothing, and the marker and SEC-01 group rules.
 
 The Python suites cover `gospot-watchdog`, `gospot-remote`, `gospot-rebrand`,
 `gospot-radio-migrate` and the source build (`test_gospot_build.py`: every
 `RADIO_SRC_*` is a GitHub repository with a 40-digit commit, the build stamps
 follow the suite and the pins, unpinned revisions and unknown suites are
 refused, and `build-deb` installs exactly the programs `build-radio.sh`
-builds, taking nothing but the firmware, `platformDetect.sh` and
-`config_clean.zip` from the Pi-Star binary tree). The two daemon suites run the real daemon and its
+builds, taking nothing but the firmware and `platformDetect.sh` from the
+Pi-Star binary tree; `test_gospot_defaults.py` checks the default
+configurations, section 3.1). The two daemon suites run the real daemon and its
 real handler as subprocesses with a fake `systemctl`, so they need no root.
-Two `gospot-rebrand` tests are skipped unless the Pi-Star binary trees are
+One `gospot-rebrand` test is skipped unless the Pi-Star binary trees are
 checked out next to the repository.
 
 ### The dashboard shell tests
@@ -635,7 +676,7 @@ set of scenario flags and what each one proves:
 | `--expert` | Expert Quick Edit (Apply disabled until a value changes and after a revert; `ColorCode 1 → 5` with a progress line and a summary card of the key and the restart, no reload; one MMDVMHost restart, reopen shows the new value, unchanged values posted write nothing, stale `409`, missing CSRF `403`), Full Edit of DMRGateway (Apply disabled until the text changes; whole text written keeping `mmdvm:mmdvm 600`, MMDVMHost then DMRGateway restarted and named in the summary card), System Cron refusing a blocked pattern, and API Keys storing a 1 KB BrandMeister JWT at `0600` with no restarts |
 | `--backup` | The classic zip download (`GoSpot_Config_<host>_<Y-M-d>.zip`, classic member names, exact bytes, no PHP), restore with modes preserved and the right restart order, a classic `Pi-Star_Config` archive restoring `pistar-css.ini` as `/etc/gospot-css.ini`, and an unsafe archive refused with no writes or restarts |
 | `--css` | CSS Tool: defaults with no file; a save writes the classic file `root:root 644` (an empty value as none) with no restarts; the banner colour and `BannerH1` show on the admin pages and the dashboard; the QRZ lookup round-trips; a stale page `409`; Factory Reset refuses a wrong confirmation and removes the file on `RESET` |
-| `--factory` | Factory Reset: Cancel writes nothing; OK restores MMDVMHost, DMRGateway and a missing YSFGateway byte for byte from `config_clean.zip` as the package builds it (`radio/gospot-clean-zip`: `FilePath` = `GOSPOT_LOG_DIR`, `FileLevel` ≥ 1, no classic path) with owners and modes kept, removes the controller marker and the CSS override, and restarts DMRGateway then MMDVMHost |
+| `--factory` | Factory Reset: Cancel writes nothing; OK restores MMDVMHost, DMRGateway and a missing YSFGateway byte for byte from `gospot-defaults.zip` as the package builds it (`radio/gospot-defaults`: the upstream defaults with the overlay — an upstream value such as `[Modem] UARTSpeed` kept, callsign `NOCALL`, every mode off; `FilePath` = `GOSPOT_LOG_DIR`, `FileLevel` ≥ 1, no classic path) with owners and modes kept, removes the controller marker and the CSS override, and restarts DMRGateway then MMDVMHost |
 | `--wifi` | The Wi-Fi page against a `wpa_supplicant` fixture (the stand rewrites `WIFI_BACKEND` for this scenario): networks listed without keys; a save without CSRF `403`; Delete + Save sends one POST and removes only the selected block, keeping `root:root 600`; a PSK change matches an **independently computed** WPA hash (PBKDF2-HMAC-SHA1, 4096 rounds, 32 bytes) with every other byte kept; a two-tab stale form `409` with no second install; an invalid PSK blocked in the page and `422` from the API; a missing `wlan0` reported; no restarts |
 | `--calibration` | Start holds MMDVMHost and runs MMDVMCal on the `[Modem]` port; output and the saved frequency are shown; key presses reach MMDVMCal's stdin; a second start `409`; Save Offset writes exactly `[Modem] RXOffset` (`mmdvm:mmdvm 640`, no restart); a stale page `409`; Stop and an abandoned page each restart MMDVMHost exactly once |
 | `--jitter` | The Expert Jitter Test runs `gospot-jittertest BM` into a cleared log (`root:root 644`) and shows it; a second run `409`; an unknown group `400`; no group means DMR+; no restarts |
@@ -648,7 +689,7 @@ set of scenario flags and what each one proves:
 | `--modes` | CFG-01, with DMR on and the YSFGateway defaults installed: switching YSF on shows its section without a write, reload or restart; one Apply writes `[System Fusion]`/`[System Fusion Network]` `Enable=1` and WiresX passthrough, keeps `[General]`, `[DMR]`, `[DMR Network]`, `[Modem]`, owner and mode; reopened through the menu it shows the saved value; switching YSF off writes `Enable=0` and keeps the YSF settings; on a 390 px phone leaving without Apply writes nothing. |
 | `--profiles` | PROF-01: profile A (DMR, 438.800 MHz simplex, CC1) and profile B (DMR off, YSF on, 433.450 MHz, startup host YSF00001) saved from the Configuration page (0600 JSON owned by `gospot-wizard`, only `PROFILE_CONTROLS`); A, B, A switched on the Profiles page with the card's Switch button and the confirm dialog (difference first; after the confirm the dialog shows the progress line, then stays open with the summary card or the error with the rollback note, issue #33): B changes only the switches, frequencies and startup host in `/etc/MMDVM-Host.ini`, DMRGateway and YSFGateway, callsign/IDs/`[Modem]`/owner and mode unchanged, DMRGateway then MMDVMHost restarted; A → B → A byte-identical; an identical apply writes nothing; injected MMDVMHost failure rolls back with the error shown; stale difference 409; the admin header shows the profile and `(modified)`; the ON AIR card shows `modified` and Back to; Update profile after a manual ColorCode edit stores it and back (no write, no restart); pin stored, listed first and published for `/kiosk`; the admin header menu opens the same confirm; quick key ignored while typing, `1` switches to B; Back to A byte-identical; export, import (unknown control 422), rename, delete from the card menu; `PROFILES_SCREENSHOTS=<dir>` also saves `profiles.png` and `profiles-mobile.png`; no secret in responses, the page or the export; 1280 px and 390 px. |
 | `--cli` | CLI-01: the `gospot` command line inside the container (the package's wrapper, `MANAGEMENT_PORT` pointed at the stand listener, the admin password and certificate in `WIZARD_CONFIG_DIR`): Configuration Colour Code `1 → 7` and Quick Edit `[DMR] ColorCode 1 → 5`, each first on the page and then with `gospot` from the same fixture, give byte-identical INIs with the same restarts (DMRGateway then MMDVMHost; MMDVMHost); the page shows the value the CLI wrote; an invalid value is `422` with no write; the BrandMeister API key typed in the page and read by `gospot keys set` from stdin give the same `/etc/bmapi.key` bytes, owner and mode; without sudo the management commands refuse; `power`, `factory-reset` and `restore` refuse without `--yes`; `service restart` reports the missing API route; every process command line and environment of the container is sampled meanwhile and neither the key nor the admin password appears there, in the CLI output or in the service logs |
-| `--setup` | WIZ-01 Quick Setup, run with the factory admin password `raspberry`: a fresh state (Factory Reset from the packaged `config_clean.zip`, no marker, then the marker `seed-configs` creates as the `gospot-radio` postinst does; factory callsign `M1ABC`); `/manage/` opens `#setup`; station (empty callsign and `M1ABC` refused, the DMR ID's name from a fixture `DMRIds.dat`), modem (grouped and searchable list, the port, *Check modem* reports that MMDVMHost is not running and starts nothing), frequency (band warning; Duplex shows RX/TX at once with the 1 Hz warning; back to Simplex), modes DMR and YSF adding their steps, DMR (a BrandMeister master reveals Hotspot Security, highlighted until set), YSF startup reflector, security (the factory password must change; mismatch refused), summary (the board's masked plan; nothing written or restarted until Apply); one Apply: the files, one radio restart, `mmdvmhost.service` enabled, the profile `DMR+YSF 433.450` saved, the password written `0600` last and the HTTPS restart scheduled; no secret in any answer, the page, browser storage, the stored profile or the service logs; the admin page then stays the admin page. Then the fresh state again and the same values typed into Configuration (its banner links to Quick Setup): the posted form is identical and every configuration file, the marker and the password file are byte-for-byte the same, with the same restarts and enabled units. Finally *Profiles → New with Quick Setup* (frequency, YSF only) saves a profile without Apply, writing and restarting nothing. `SETUP_SCREENSHOTS=<dir>` saves every step at 1280 px and 390 px (`docs/screenshots/setup-*.png`). |
+| `--setup` | WIZ-01 Quick Setup, run with the factory admin password `raspberry`: a fresh state (Factory Reset from the packaged `gospot-defaults.zip`, no marker, then the marker `seed-configs` creates as the `gospot-radio` postinst does; factory callsign `NOCALL`); `/manage/` opens `#setup`; station (empty callsign and `M1ABC` refused, the DMR ID's name from a fixture `DMRIds.dat`), modem (grouped and searchable list, the port, *Check modem* reports that MMDVMHost is not running and starts nothing), frequency (band warning; Duplex shows RX/TX at once with the 1 Hz warning; back to Simplex), modes DMR and YSF adding their steps, DMR (a BrandMeister master reveals Hotspot Security, highlighted until set), YSF startup reflector, security (the factory password must change; mismatch refused), summary (the board's masked plan; nothing written or restarted until Apply); one Apply: the files, one radio restart, `mmdvmhost.service` enabled, the profile `DMR+YSF 433.450` saved, the password written `0600` last and the HTTPS restart scheduled; no secret in any answer, the page, browser storage, the stored profile or the service logs; the admin page then stays the admin page. Then the fresh state again and the same values typed into Configuration (its banner links to Quick Setup): the posted form is identical and every configuration file, the marker and the password file are byte-for-byte the same, with the same restarts and enabled units. Finally *Profiles → New with Quick Setup* (frequency, YSF only) saves a profile without Apply, writing and restarting nothing. `SETUP_SCREENSHOTS=<dir>` saves every step at 1280 px and 390 px (`docs/screenshots/setup-*.png`). |
 | `--preview` | Builds and runs `preview.go` as a loopback HTTP gateway and prints its URL for manual inspection. It is not part of any release and not meant for a real board |
 
 How the isolation works, and therefore what the result means:
@@ -711,8 +752,8 @@ The `plan` job reads `CI_RADIO_SUITES` from `gospot.conf` (comma separated,
 The `radio` job runs once per suite of that list, in parallel with `build`.
 It clones the two Pi-Star repositories at the commits pinned in `gospot.conf`
 (`REFERENCE_BINARIES_*_REPO`/`_REV`) to the `REFERENCE_BINARIES_*_DIR` paths
-(only for the `sbin` tools, `platformDetect.sh`, firmware and
-`config_clean.zip`), runs the radio tests against them (first suite only),
+(only for the `sbin` tools, `platformDetect.sh` and firmware), runs the radio tests against them and
+`radio/defaults/refresh --check` (first suite only),
 registers QEMU for armv7 and restores the programs built from source and the
 D-Star daemons of that suite from the cache (keys `radio-src-<suite>-` and
 `radio-dstar-<suite>-` plus the build stamps; the first run per suite and

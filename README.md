@@ -74,7 +74,7 @@
   the [changelog](CHANGELOG.md), including what is merged on `main` but not
   released yet.
 - **OS image:** CI builds a Raspberry Pi OS Lite Trixie armhf image from each
-  release's own packages, checks it (86 offline checks, 24 checks of the
+  release's own packages, checks it (87 offline checks, 24 checks of the
   booted system) and attaches it to the release, since 0.12.3:
   `gospot-trixie-armhf-<version>.img.xz` under *Assets* of the
   [latest release](https://github.com/shaposhnikoff/gospot-radio/releases/latest).
@@ -83,10 +83,13 @@
 - **Radio programs:** built from pinned upstream sources (`RADIO_SRC_*` in
   [`gospot.conf`](dashboard/gospot.conf)) since 0.12.7, at the revisions the
   earlier builds came from, so configuration formats and log lines are
-  unchanged. From the Pi-Star trees still come only the things with no other
-  upstream: the `sbin` tools, `platformDetect.sh`, the modem firmware and the
-  clean configuration `config_clean.zip`, renamed for the GoSpot layout when
-  the package is built.
+  unchanged. The default radio configurations are the upstream ones of each
+  program at those revisions with a short GoSpot overlay
+  ([`radio/defaults`](radio/defaults),
+  [#35](https://github.com/shaposhnikoff/gospot-radio/issues/35)). From the
+  Pi-Star trees still come only the things with no other upstream: the `sbin`
+  tools, `platformDetect.sh` and the modem firmware, renamed for the GoSpot
+  layout when the package is built.
 - **A fresh board:** Configuration shows MMDVMHost Configuration at once;
   choose the **Radio/Modem Type** first, then the modes, and *Apply Changes*
   — see [first-time setup](docs/INSTALL.md#first-time-setup).
@@ -106,9 +109,9 @@
 - A **radio package** ([`radio/`](radio)) with MMDVMHost, DMRGateway, the
   YSF/P25/NXDN/M17/DAPNET/DGId/APRS gateways, the cross-mode bridges, the
   D-Star daemons, MMDVMCal and the service handlers, all on the Pi-Star layout,
-  the radio programs built from pinned upstream sources (only the `sbin`
-  tools, `platformDetect.sh`, modem firmware and `config_clean.zip` still
-  come from the Pi-Star trees).
+  the radio programs and their default configurations taken from pinned
+  upstream sources (only the `sbin` tools, `platformDetect.sh` and modem
+  firmware still come from the Pi-Star trees).
 - A **Raspberry Pi OS Trixie (Debian 13) armhf image** ([`image/`](image)) that
   installs those packages the normal way, with `apt`, inside the image.
 
@@ -266,7 +269,7 @@ hard-codes a path.
   `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`, `--cli`, `--setup`)
   and `qa/kiosk_screens.py`. Each opens the page, writes, re-reads, compares
   the files on disk byte for byte and checks the rollback.
-- 86 offline checks on the finished image (`image/verify-artifact.sh`):
+- 87 offline checks on the finished image (`image/verify-artifact.sh`):
   packages and files, enabled and disabled units, absence of PHP/nginx/php-fpm
   and of per-board secrets, the packaged settings file against the repository
   copy, `visudo -c`, the Pi-Star layout, library resolution, UART settings.

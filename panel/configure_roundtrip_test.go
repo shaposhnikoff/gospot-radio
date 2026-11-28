@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -168,29 +169,21 @@ func TestConfigureCallsignWithoutIrcDDBGateway(t *testing.T) {
 	}
 }
 
-// On a board seeded from config_clean.zip, saving a new Node Callsign must
-// leave no M1ABC in any key the plan keeps of a file it changes: the Pi-Star
-// handlers refuse to start a gateway whose config still contains M1ABC.
+// On a board seeded from gospot-defaults.zip, saving a new Node Callsign
+// must leave no NOCALL in any key the plan keeps of a file it changes:
+// gospot-radio-condition refuses to start a gateway whose configuration still
+// contains the placeholder.
 func TestConfigureCallsignClearsSeededDefaults(t *testing.T) {
-	z, err := zip.OpenReader(filepath.Join("..", "Pi-Star_v4_Binaries_Bin", "config_clean.zip"))
-	if err != nil {
-		t.Skip("config_clean.zip not present")
-	}
-	defer z.Close()
-	files := map[string]string{}
-	for _, f := range z.File {
-		r, _ := f.Open()
-		b, _ := io.ReadAll(r)
-		r.Close()
-		files[f.Name] = string(b)
-	}
+	files := packagedDefaults(t)
 	all := cfgSections
 	ctlEnv(t)
 	cfgSections = all
 	st := ctlState(files, map[string]*string{"mmdvmhost": ctlMarker("zumspotgpio"), "dstarrepeater": nil})
 	c := &cfgContext{St: st}
 	form := ctlForm(c)
-	if form["confCallsign"] != "M1ABC" {
+	// The Node Callsign comes from ircDDBGateway's gatewayCallsign, empty
+	// in the upstream defaults (Quick Setup opens).
+	if form["confCallsign"] != "" {
 		t.Fatalf("shown %q", form["confCallsign"])
 	}
 	form["confCallsign"] = "UT3UDX"
@@ -205,11 +198,11 @@ func TestConfigureCallsignClearsSeededDefaults(t *testing.T) {
 		}
 		for section, keys := range st.Files[file] {
 			for key, old := range keys {
-				if !strings.Contains(old, "M1ABC") {
+				if !strings.Contains(old, "NOCALL") {
 					continue
 				}
 				v, planned := req.Changes[file][section][key]
-				if !planned || (v != nil && strings.Contains(*v, "M1ABC")) {
+				if !planned || (v != nil && strings.Contains(*v, "NOCALL")) {
 					t.Errorf("%s [%s] %s keeps %q", file, section, key, old)
 				}
 			}
@@ -219,4 +212,29 @@ func TestConfigureCallsignClearsSeededDefaults(t *testing.T) {
 	if req, _ := planCfgApply(c, "r1", ctlForm(c)); req.Changes != nil || req.Restart != nil {
 		t.Fatalf("untouched: %+v", req.Changes)
 	}
+}
+
+// packagedDefaults is gospot-defaults.zip as radio/build-deb builds it
+// (radio/gospot-defaults from radio/defaults), member name -> text.
+func packagedDefaults(t *testing.T) map[string]string {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "gospot-defaults.zip")
+	cmd := exec.Command("python3", "-I", filepath.Join("..", "radio", "gospot-defaults"),
+		filepath.Join("..", "dashboard", "gospot.conf"), filepath.Join("..", "radio", "defaults"), out)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("gospot-defaults: %v %s", err, b)
+	}
+	z, err := zip.OpenReader(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	files := map[string]string{}
+	for _, f := range z.File {
+		r, _ := f.Open()
+		b, _ := io.ReadAll(r)
+		r.Close()
+		files[f.Name] = string(b)
+	}
+	return files
 }

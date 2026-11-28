@@ -2,41 +2,31 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d); trap 'rm -rf "${t:?}"' EXIT
 cd "$t"
-"$here/gospot-rebrand" resolve "$here/gospot-rename.table" "$here/../dashboard/gospot.conf" >table
-log_dir=$(sed -n 's/^GOSPOT_LOG_DIR=//p' "$here/../dashboard/gospot.conf")
-printf '[General]\nCallsign=M1ABC\n[Info]\nDescription=M1ABC_Pi-Star\nURL=http://www.mw0mwz.co.uk/pi-star/\n[Log]\nFilePath=/var/log/pi-star\nFileRoot=YSFGateway\n' >ysfgateway
-printf 'gatewayCallsign=M1ABC\n' >ircddbgateway
+printf '[General]\nCallsign=NOCALL\n[Log]\nFilePath=/var/log/gospot\nFileRoot=YSFGateway\n' >ysfgateway
+printf 'gatewayCallsign=\n' >ircddbgateway
 printf '[General]\nCallsign=DEFAULT\n' >mmdvmhost
-printf '# Pi-Star Remote config file\n[enable]\nenabled=false\n' >pistar-remote
-printf '[General]\nPath=/opt/pistar-unknown\n' >unknown
-zip -q defaults.zip ysfgateway ircddbgateway mmdvmhost pistar-remote unknown
+printf '[enable]\nenabled=false\n' >gospot-remote
+zip -q defaults.zip ysfgateway ircddbgateway mmdvmhost gospot-remote
 mkdir etc
 printf '[General]\nCallsign=UT3UDX\n' >etc/mmdvmhost
 chmod 600 etc/mmdvmhost
-member=$("$here/gospot-rebrand" name table pistar-remote)
-[[ $member == gospot-remote ]]
-printf 'ysfgateway %s/etc/ysfgateway\nircddbgateway %s/etc/ircddbgateway\nmmdvmhost %s/etc/mmdvmhost\npistar-remote %s/etc/%s\nmissing %s/etc/missing\n' \
-  "$t" "$t" "$t" "$t" "$member" "$t" >seed
-printf 'unknown %s/etc/unknown\n' "$t" >>seed
-"$here/seed-configs" seed defaults.zip table >out 2>err && false
-grep -q 'unknown:2: not in gospot-rename.table' err
-[[ ! -e etc/unknown ]]
-[[ $(cat etc/ysfgateway) == $'[General]\nCallsign=M1ABC\n[Info]\nDescription=M1ABC_GoSpot\nURL=http://www.mw0mwz.co.uk/pi-star/\n[Log]\nFilePath='"$log_dir"$'\nFileRoot=YSFGateway' ]]
-cmp -s ircddbgateway etc/ircddbgateway
-[[ $(cat etc/gospot-remote) == $'# GoSpot Remote config file\n[enable]\nenabled=false' ]]
+printf 'ysfgateway %s/etc/ysfgateway\nircddbgateway %s/etc/ircddbgateway\nmmdvmhost %s/etc/mmdvmhost\ngospot-remote %s/etc/gospot-remote\nmissing %s/etc/missing\n' \
+  "$t" "$t" "$t" "$t" "$t" >seed
+"$here/seed-configs" seed defaults.zip >out 2>err
+cmp -s ysfgateway etc/ysfgateway && cmp -s ircddbgateway etc/ircddbgateway && cmp -s gospot-remote etc/gospot-remote
 [[ $(cat etc/mmdvmhost) == $'[General]\nCallsign=UT3UDX' ]]
 [[ $(stat -c %a etc/mmdvmhost) == 600 && $(stat -c %a etc/ysfgateway) == 644 && $(stat -c %a etc/gospot-remote) == 644 ]]
 [[ ! -e etc/missing ]] && ! ls etc/.gospot-seed.* >/dev/null 2>&1
-before=$(stat -c %Y etc/ysfgateway); sed -i '/^unknown /d' seed; "$here/seed-configs" seed defaults.zip table >out2 2>/dev/null
+before=$(stat -c %Y etc/ysfgateway); "$here/seed-configs" seed defaults.zip >out2 2>/dev/null
 [[ $(stat -c %Y etc/ysfgateway) == "$before" && ! -s out2 ]]
-grep -q "created $t/etc/ysfgateway" out
+grep -q "created $t/etc/ysfgateway from the GoSpot defaults" out
 [[ ! -e etc/dstar-radio.mmdvmhost ]]  # no marker arguments: no marker
-echo "PASS seed-configs: missing ysfgateway/ircddbgateway/gospot-remote created 0644 from the zip and rewritten (FilePath -> $log_dir, Description, comments; URL kept), unknown pistar path refused, existing mmdvmhost (0600) untouched, unknown member skipped, idempotent"
+echo "PASS seed-configs: missing ysfgateway/ircddbgateway/gospot-remote created 0644 byte for byte from the zip, existing mmdvmhost (0600) untouched, a member the zip lacks skipped, idempotent"
 
 # Issue #28: the controller marker, as the gospot-radio postinst passes it.
 mm=$t/etc/dstar-radio.mmdvmhost ds=$t/etc/dstar-radio.dstarrepeater
 : >empty
-seed_markers() { "$here/seed-configs" empty defaults.zip table "$mm" "$ds"; }
+seed_markers() { "$here/seed-configs" empty defaults.zip "$mm" "$ds"; }
 # 1. neither marker: the MMDVMHost marker with no modem selected, 0644
 seed_markers >out3
 [[ -f $mm && $(cat "$mm") == $'[Modem]\nHardware=' && $(stat -c %a "$mm") == 644 && $(stat -c %u "$mm") == "$(id -u)" && ! -e $ds ]]
@@ -62,9 +52,9 @@ echo "PASS seed-configs markers: no marker -> $mm with [Modem] Hardware= (0644, 
 # and the marker are RADIO_CONFIG_MODE in that group; an unknown group keeps 0644.
 rm -rf etc; mkdir etc
 grp=$(id -gn)
-RADIO_CONFIG_GROUP=$grp RADIO_CONFIG_MODE=0640 "$here/seed-configs" seed defaults.zip table "$mm" "$ds" >out7 2>/dev/null
+RADIO_CONFIG_GROUP=$grp RADIO_CONFIG_MODE=0640 "$here/seed-configs" seed defaults.zip "$mm" "$ds" >out7 2>/dev/null
 [[ $(stat -c '%G %a' etc/ysfgateway) == "$grp 640" && $(stat -c '%G %a' "$mm") == "$grp 640" ]]
 rm -rf etc; mkdir etc
-RADIO_CONFIG_GROUP=no-such-group-sec01 "$here/seed-configs" seed defaults.zip table "$mm" "$ds" >out8 2>/dev/null
+RADIO_CONFIG_GROUP=no-such-group-sec01 "$here/seed-configs" seed defaults.zip "$mm" "$ds" >out8 2>/dev/null
 [[ $(stat -c %a etc/ysfgateway) == 644 && $(stat -c %a "$mm") == 644 ]]
 echo "PASS seed-configs modes: with RADIO_CONFIG_GROUP new configurations and the marker are RADIO_CONFIG_MODE in that group; without the group 0644"

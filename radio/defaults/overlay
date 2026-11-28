@@ -1,0 +1,388 @@
+# GoSpot overlay on the upstream default configurations (SOURCES).
+#
+# radio/gospot-defaults applies it to each member of upstream/ and gospot/
+# and packs the result into gospot-defaults.zip. Everything not named here
+# keeps the upstream value. Only what the GoSpot layout requires belongs
+# here, each group with its reason; radio/test_gospot_defaults.py proves the
+# archive differs from upstream by these keys and nothing else.
+#
+# [MEMBER:SECTION] heads the keys of one section of one member; flat files
+# (no sections, such as ircddbgateway) use [MEMBER:]. KEY=VALUE sets the
+# first KEY of that section, or appends it to the section (which is created
+# when missing). @KEY@ in a value is KEY of dashboard/gospot.conf.
+#
+# Common reasons:
+#   path      GoSpot keeps the host files and lookup tables in
+#             GOSPOT_HOSTS_DIR and the daily logs in GOSPOT_LOG_DIR; upstream
+#             names files relative to the working directory, which is "/"
+#             under systemd.
+#   forking   the unit is Type=forking (radio/radio-units): the daemon must
+#             go to the background itself (Daemon=1).
+#   identity  upstream ships its authors' callsigns (G4KLX, G9BF, GB3IN); a
+#             board must never use them. NOCALL is in SETUP_FACTORY_CALLSIGNS
+#             (Quick Setup opens) and is a placeholder for
+#             gospot-radio-condition (the daemon does not start).
+#   off       nothing transmits or connects before the operator chooses:
+#             Configuration and Quick Setup switch modes on (issues #28, #30).
+#   enabled   the classic [Enabled] Enabled switch gospot-radio-condition and
+#             Configuration use for daemons MMDVMHost does not start itself.
+#   remote    the Admin page's link managers (YSF, P25, NXDN) and the
+#             gospot-*link tools send their commands to the gateway's remote
+#             command port on 127.0.0.1; upstream ships it off, and
+#             Configuration only fills it in where the key is missing.
+
+# ---------------------------------------------------------------- MMDVMHost
+[mmdvmhost:General]
+# identity
+Callsign=NOCALL
+# Upstream's [Info] RX and TX frequencies are the same (435.000 MHz), which
+# is simplex; Configuration and Quick Setup set Duplex from the Radio/Modem
+# Type, and start from simplex as a fresh hotspot is.
+Duplex=0
+
+[mmdvmhost:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[mmdvmhost:CW Id]
+# off: the CW ID would key the transmitter every 10 minutes.
+Enable=0
+
+[mmdvmhost:DMR Id Lookup]
+# path
+File=@GOSPOT_HOSTS_DIR@/DMRIds.dat
+
+[mmdvmhost:NXDN Id Lookup]
+# path
+File=@GOSPOT_HOSTS_DIR@/NXDN.csv
+
+[mmdvmhost:Modem]
+# path (Expert > Tools edits this RSSI.dat)
+RSSIMappingFile=@GOSPOT_HOSTS_DIR@/RSSI.dat
+
+# off: every mode and every mode network.
+[mmdvmhost:D-Star]
+Enable=0
+[mmdvmhost:DMR]
+Enable=0
+[mmdvmhost:System Fusion]
+Enable=0
+[mmdvmhost:P25]
+Enable=0
+[mmdvmhost:NXDN]
+Enable=0
+[mmdvmhost:M17]
+Enable=0
+[mmdvmhost:POCSAG]
+Enable=0
+[mmdvmhost:FM]
+Enable=0
+[mmdvmhost:AX.25]
+Enable=0
+[mmdvmhost:D-Star Network]
+Enable=0
+[mmdvmhost:DMR Network]
+Enable=0
+[mmdvmhost:System Fusion Network]
+Enable=0
+[mmdvmhost:P25 Network]
+Enable=0
+[mmdvmhost:NXDN Network]
+Enable=0
+[mmdvmhost:M17 Network]
+Enable=0
+[mmdvmhost:POCSAG Network]
+Enable=0
+[mmdvmhost:FM Network]
+Enable=0
+[mmdvmhost:AX.25 Network]
+Enable=0
+
+# --------------------------------------------------------------- DMRGateway
+[dmrgateway:General]
+# forking
+Daemon=1
+
+[dmrgateway:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[dmrgateway:XLX Network]
+# off: upstream links to XLX950 at start.
+Enabled=0
+# path
+File=@GOSPOT_HOSTS_DIR@/XLXHosts.txt
+
+# --------------------------------------------------------------- YSFGateway
+[ysfgateway:General]
+# identity
+Callsign=NOCALL
+# forking
+Daemon=1
+
+[ysfgateway:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[ysfgateway:YSF Network]
+# path
+Hosts=@GOSPOT_HOSTS_DIR@/YSFHosts.txt
+
+[ysfgateway:FCS Network]
+# path (HostFilesUpdate.sh delivers the FCS rooms as FCSHosts.txt)
+Rooms=@GOSPOT_HOSTS_DIR@/FCSHosts.txt
+
+[ysfgateway:Remote Commands]
+# remote
+Enable=1
+
+# -------------------------------------------------------------- DGIdGateway
+[dgidgateway:General]
+# identity
+Callsign=NOCALL
+# forking
+Daemon=1
+
+[dgidgateway:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[dgidgateway:YSF Network]
+# path
+Hosts=@GOSPOT_HOSTS_DIR@/YSFHosts.txt
+
+[dgidgateway:Enabled]
+# enabled
+Enabled=0
+
+# --------------------------------------------------------------- P25Gateway
+[p25gateway:General]
+# identity
+Callsign=NOCALL
+
+[p25gateway:Id Lookup]
+# path
+Name=@GOSPOT_HOSTS_DIR@/DMRIds.dat
+
+[p25gateway:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[p25gateway:Network]
+# path (Configuration writes the same two files)
+HostsFile1=@GOSPOT_HOSTS_DIR@/P25Hosts.txt
+HostsFile2=@GOSPOT_HOSTS_DIR@/P25HostsLocal.txt
+
+[p25gateway:Remote Commands]
+# remote
+Enable=1
+
+# -------------------------------------------------------------- NXDNGateway
+[nxdngateway:General]
+# identity
+Callsign=NOCALL
+
+[nxdngateway:Id Lookup]
+# path
+Name=@GOSPOT_HOSTS_DIR@/NXDN.csv
+
+[nxdngateway:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[nxdngateway:Network]
+# path (Configuration writes the same two files)
+HostsFile1=@GOSPOT_HOSTS_DIR@/NXDNHosts.txt
+HostsFile2=@GOSPOT_HOSTS_DIR@/NXDNHostsLocal.txt
+
+[nxdngateway:Remote Commands]
+# remote
+Enable=1
+
+# --------------------------------------------------------------- M17Gateway
+[m17gateway:General]
+# identity
+Callsign=NOCALL
+# forking
+Daemon=1
+
+[m17gateway:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[m17gateway:Network]
+# path
+HostsFile1=@GOSPOT_HOSTS_DIR@/M17Hosts.txt
+HostsFile2=@GOSPOT_HOSTS_DIR@/M17HostsLocal.txt
+
+# ------------------------------------------------------------ DAPNETGateway
+[dapnetgateway:General]
+# identity
+Callsign=NOCALL
+
+[dapnetgateway:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+# -------------------------------------------------------------- APRSGateway
+[aprsgateway:General]
+# identity
+Callsign=NOCALL
+
+[aprsgateway:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[aprsgateway:Enabled]
+# enabled
+Enabled=0
+
+# ---------------------------------------------------------------- MobileGPS
+[mobilegps:Log]
+# path; upstream names no file level, which is 0 (no file): the logs GoSpot
+# shows need their daily file (issue #26).
+FilePath=@GOSPOT_LOG_DIR@
+FileLevel=1
+
+[mobilegps:Enabled]
+# enabled
+Enabled=0
+
+# ------------------------------------------------- MMDVM_CM cross-mode bridges
+[ysf2dmr:YSF Network]
+# identity
+Callsign=NOCALL
+# forking
+Daemon=1
+
+[ysf2dmr:aprs.fi]
+# identity: empty, YSF2DMR then reports the [YSF Network] callsign that
+# Configuration sets (a NOCALL here would outlive it and keep YSF2DMR off).
+AprsCallsign=
+
+[ysf2dmr:DMR Network]
+# path (the BrandMeister talkgroup list HostFilesUpdate.sh delivers)
+TGListFile=@GOSPOT_HOSTS_DIR@/TGList_BM.txt
+
+[ysf2dmr:DMR Id Lookup]
+# path
+File=@GOSPOT_HOSTS_DIR@/DMRIds.dat
+
+[ysf2dmr:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[ysf2dmr:Enabled]
+# enabled
+Enabled=0
+
+[ysf2nxdn:YSF Network]
+# identity
+Callsign=NOCALL
+# forking
+Daemon=1
+
+[ysf2nxdn:NXDN Network]
+# path
+TGListFile=@GOSPOT_HOSTS_DIR@/TGList_NXDN.txt
+
+[ysf2nxdn:NXDN Id Lookup]
+# path
+File=@GOSPOT_HOSTS_DIR@/NXDN.csv
+
+[ysf2nxdn:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[ysf2nxdn:Enabled]
+# enabled
+Enabled=0
+
+[ysf2p25:YSF Network]
+# identity
+Callsign=NOCALL
+# forking
+Daemon=1
+
+[ysf2p25:P25 Network]
+# path
+TGListFile=@GOSPOT_HOSTS_DIR@/TGList_P25.txt
+
+[ysf2p25:DMR Id Lookup]
+# path
+File=@GOSPOT_HOSTS_DIR@/DMRIds.dat
+
+[ysf2p25:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[ysf2p25:Enabled]
+# enabled
+Enabled=0
+
+[dmr2ysf:YSF Network]
+# identity
+Callsign=NOCALL
+# forking
+Daemon=1
+# path
+FCSRooms=@GOSPOT_HOSTS_DIR@/FCSHosts.txt
+
+[dmr2ysf:DMR Network]
+# 62031/62032 are MMDVMHost and DMRGateway; Configuration points DMRGateway's
+# cross-over network (DMR Network 3) at 62033, answered from 62034.
+RptPort=62034
+LocalPort=62033
+
+[dmr2ysf:DMR Id Lookup]
+# path
+File=@GOSPOT_HOSTS_DIR@/DMRIds.dat
+
+[dmr2ysf:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[dmr2ysf:Enabled]
+# enabled
+Enabled=0
+
+[dmr2nxdn:NXDN Network]
+# forking
+Daemon=1
+
+[dmr2nxdn:DMR Network]
+# 62031/62032 are MMDVMHost and DMRGateway; Configuration points DMRGateway's
+# cross-over network (DMR Network 3) at 62035, answered from 62036.
+RptPort=62036
+LocalPort=62035
+
+[dmr2nxdn:DMR Id Lookup]
+# path
+File=@GOSPOT_HOSTS_DIR@/DMRIds.dat
+
+[dmr2nxdn:NXDN Id Lookup]
+# path
+File=@GOSPOT_HOSTS_DIR@/NXDN.csv
+
+[dmr2nxdn:Log]
+# path
+FilePath=@GOSPOT_LOG_DIR@
+
+[dmr2nxdn:Enabled]
+# enabled
+Enabled=0
+
+# ------------------------------------------------------------------- D-Star
+[ircddbgateway:]
+# Links.log and Headers.log, which the dashboard reads for the D-Star link
+# and the last heard, are written only with logEnabled=1.
+logEnabled=1
+# The D-Star Link Manager and remotecontrold talk to ircDDBGateway's remote
+# port. ircDDBGateway opens it only once Configuration has set a Remote
+# Password (upstream leaves it empty).
+remoteEnabled=1
+remotePort=10022
+
+[dstarrepeater:]
+# identity (callsign padded to 7, then the module)
+callsign=NOCALL C

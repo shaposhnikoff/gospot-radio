@@ -1,0 +1,234 @@
+#!/usr/bin/python3 -I
+"""Build gospot-defaults.zip, the default radio configurations gospot-radio ships.
+
+  gospot-defaults SETTINGS DEFAULTS_DIR OUT.zip
+
+SETTINGS is dashboard/gospot.conf, DEFAULTS_DIR is radio/defaults. Each
+member of DEFAULTS_DIR/SOURCES is the upstream default configuration of its
+daemon at the revision GoSpot builds that daemon from (upstream/), or a
+GoSpot-owned template (gospot/); DEFAULTS_DIR/overlay holds the few keys the
+GoSpot layout changes. postinst seeds the missing configurations from the
+archive (seed-configs) and Configuration > Factory Reset restores them all.
+
+The build fails when
+  * a committed copy is not the blob SOURCES names, or a member's revision
+    is not the RADIO_SRC_*_REV of SETTINGS (a moved pin needs
+    radio/defaults/refresh first), or a member has no CONF_ key;
+  * the overlay names a member SOURCES does not have, sets a key to the value
+    upstream already has, or uses an unknown @KEY@;
+  * a result has a [Log] FilePath other than GOSPOT_LOG_DIR, a FilePath
+    without FileLevel >= 1 (issue #26: the logs GoSpot shows need their
+    daily file), a callsign other than NOCALL, or a Pi-Star name.
+"""
+import hashlib
+import os
+import re
+import sys
+import zipfile
+
+# A fixed member time keeps the archive byte-identical between builds.
+STAMP = (2026, 1, 1, 0, 0, 0)
+NEUTRAL_CALLSIGN = "NOCALL"
+
+
+def fail(message):
+    print("gospot-defaults: " + message, file=sys.stderr)
+    sys.exit(1)
+
+
+def load_settings(path):
+    values = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                key, sep, value = line.partition("=")
+                if sep:
+                    values[key] = value
+    return values
+
+
+def blob_id(data):
+    """git hash-object of data."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def sources(defaults_dir):
+    """SOURCES as a list of dicts, in file order."""
+    out = []
+    with open(os.path.join(defaults_dir, "SOURCES"), encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split()
+            if len(fields) != 5:
+                fail(f"SOURCES:{n}: expected MEMBER SOURCE REV FROM BLOB")
+            member, source, rev, origin, blob = fields
+            out.append({"member": member, "source": source, "rev": rev, "from": origin, "blob": blob})
+    return out
+
+
+def overlay(defaults_dir):
+    """{member: [(section, key, value), ...]} in file order."""
+    out, current = {}, None
+    with open(os.path.join(defaults_dir, "overlay"), encoding="utf-8") as f:
+        for n, raw in enumerate(f, 1):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            m = re.fullmatch(r"\[([a-z0-9-]+):([^\]]*)\]", line)
+            if m:
+                current = (m.group(1), m.group(2))
+                out.setdefault(current[0], [])
+                continue
+            key, sep, value = line.partition("=")
+            if current is None or not sep or not key.strip():
+                fail(f"overlay:{n}: expected [MEMBER:SECTION] or KEY=VALUE")
+            out[current[0]].append((current[1], key.strip(), value.strip()))
+    return out
+
+
+def resolve(value, settings, where):
+    def sub(m):
+        if m.group(1) not in settings or not settings[m.group(1)]:
+            fail(f"{where}: gospot.conf has no {m.group(1)}")
+        return settings[m.group(1)]
+    return re.sub(r"@([A-Z][A-Z0-9_]*)@", sub, value)
+
+
+class Ini:
+    """Line-preserving INI text: keys before the first section belong to "".
+    Repeated keys (DMRGateway's TGRewrite) stay as they are; set() changes
+    the first one, as the daemons' readers and gospot-configure do."""
+
+    def __init__(self, text):
+        self.lines = text.split("\n")
+
+    def scan(self):
+        section, out = "", []
+        for i, line in enumerate(self.lines):
+            s = line.strip()
+            if s.startswith("[") and s.endswith("]"):
+                section = s[1:-1]
+                out.append((i, section, None))
+            elif s and s[0] not in "#;" and "=" in s:
+                out.append((i, section, s.partition("=")[0].strip()))
+        return out
+
+    def get(self, section, key):
+        for i, sec, k in self.scan():
+            if sec == section and k == key:
+                return self.lines[i].partition("=")[2].strip()
+        return None
+
+    def items(self):
+        """(section, key, value) of the first occurrence of each key."""
+        seen, out = set(), []
+        for i, sec, k in self.scan():
+            if k is not None and (sec, k) not in seen:
+                seen.add((sec, k))
+                out.append((sec, k, self.lines[i].partition("=")[2].strip()))
+        return out
+
+    def set(self, section, key, value):
+        scan = self.scan()
+        for i, sec, k in scan:
+            if sec == section and k == key:
+                self.lines[i] = f"{key}={value}"
+                return
+        last = None
+        for i, sec, _ in scan:
+            if sec == section:
+                last = i
+        if last is None and section == "":
+            self.lines.insert(0, f"{key}={value}")
+        elif last is None:
+            while self.lines and not self.lines[-1].strip():
+                self.lines.pop()
+            self.lines += ["", f"[{section}]", f"{key}={value}", ""]
+        else:
+            self.lines.insert(last + 1, f"{key}={value}")
+
+    def text(self):
+        return "\n".join(self.lines)
+
+
+def check(member, ini, settings):
+    log_dir = settings["GOSPOT_LOG_DIR"]
+    path = ini.get("Log", "FilePath")
+    if path is not None:
+        if path != log_dir:
+            fail(f"{member}: [Log] FilePath={path}, not {log_dir}")
+        level = ini.get("Log", "FileLevel")
+        if level is None or not level.isdigit() or int(level) < 1:
+            fail(f"{member}: [Log] FileLevel={level}: the daily log needs 1 or more")
+    for section, key, value in ini.items():
+        if key.lower().endswith("callsign") and value and value.split()[0].upper() != NEUTRAL_CALLSIGN:
+            fail(f"{member}: [{section}] {key}={value}: only {NEUTRAL_CALLSIGN} may ship")
+    if re.search(r"pi-?star", ini.text(), re.I):
+        fail(f"{member}: Pi-Star name in the default configuration")
+
+
+def build(settings, defaults_dir):
+    """[(member, text)] of the archive, in SOURCES order."""
+    changes = overlay(defaults_dir)
+    entries = sources(defaults_dir)
+    known = {e["member"] for e in entries}
+    for member in changes:
+        if member not in known:
+            fail(f"overlay names {member}, which SOURCES does not have")
+    out = []
+    for e in entries:
+        member = e["member"]
+        if not re.fullmatch(r"[a-z0-9-]+", member) or member in {m for m, _ in out}:
+            fail(f"SOURCES: bad or repeated member {member!r}")
+        if not settings.get("CONF_" + member.upper().replace("-", "_")):
+            fail(f"gospot.conf has no CONF_{member.upper().replace('-', '_')} for member {member}")
+        if e["source"] == "gospot":
+            if e["rev"] != "-":
+                fail(f"{member}: a GoSpot-owned template has no revision")
+            path = os.path.join(defaults_dir, e["from"])
+        else:
+            pinned = settings.get(f"RADIO_SRC_{e['source']}_REV")
+            if pinned != e["rev"]:
+                fail(f"{member}: SOURCES has {e['source']} at {e['rev']}, gospot.conf pins {pinned}: "
+                     "run radio/defaults/refresh")
+            path = os.path.join(defaults_dir, "upstream", member)
+        with open(path, "rb") as f:
+            data = f.read()
+        if blob_id(data) != e["blob"]:
+            fail(f"{member}: {path} is not blob {e['blob']} of SOURCES")
+        ini = Ini(data.decode("utf-8"))
+        for section, key, value in changes.get(member, []):
+            value = resolve(value, settings, f"overlay {member}")
+            if ini.get(section, key) == value:
+                fail(f"overlay {member} [{section}] {key}={value} is already the upstream value")
+            ini.set(section, key, value)
+        check(member, ini, settings)
+        out.append((member, ini.text()))
+    return out
+
+
+def main(argv):
+    if len(argv) != 4:
+        print(__doc__, file=sys.stderr)
+        return 2
+    settings_path, defaults_dir, out = argv[1:]
+    settings = load_settings(settings_path)
+    if not os.path.isabs(settings.get("GOSPOT_LOG_DIR", "")):
+        fail("gospot.conf needs an absolute GOSPOT_LOG_DIR")
+    members = build(settings, defaults_dir)
+    tmp = out + ".part"
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as dst:
+        for name, text in members:
+            info = zipfile.ZipInfo(name, STAMP)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o100644 << 16
+            dst.writestr(info, text.encode("utf-8"))
+    os.replace(tmp, out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
