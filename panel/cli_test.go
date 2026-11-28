@@ -630,7 +630,12 @@ func TestCLIDoctorRadioNotEnabled(t *testing.T) {
 		}
 	})
 	f.route("RUN timedatectl", func(w http.ResponseWriter, _ *http.Request, _ []byte) { io.WriteString(w, "yes\n") })
-	f.route("RUN journalctl", func(w http.ResponseWriter, _ *http.Request, _ []byte) {})
+	unitLog := ""
+	f.route("RUN journalctl", func(w http.ResponseWriter, _ *http.Request, args []byte) {
+		if strings.Contains(string(args), "_SYSTEMD_UNIT=mmdvmhost.service") {
+			io.WriteString(w, unitLog)
+		}
+	})
 	os.WriteFile(filepath.Join(f.dir, "DMR_Hosts.txt"), []byte("x\n"), 0o644)
 	env := func(e *cliEnv) {
 		e.now = time.Now
@@ -683,13 +688,40 @@ func TestCLIDoctorRadioNotEnabled(t *testing.T) {
 		t.Errorf("enabled: DMR master = %+v", c)
 	}
 
-	// Configured (marker) but not enabled: a fault with the command.
+	// Issue #30: the unit enabled, MMDVMHost died at start: its last error.
+	unitLog = `{"MESSAGE":"MMDVMHost: UARTController.cpp:237: Assertion ` + "`" + `!device.empty()' failed.","__REALTIME_TIMESTAMP":"1795880000000000"}` + "\n"
+	got, all, _ = doctor()
+	if c := got["modem"]; c.Status != "fail" || !strings.Contains(c.Detail,
+		"(mmdvmhost.service is enabled; last error: MMDVMHost: UARTController.cpp:237: Assertion `!device.empty()' failed.; see sudo gospot log mmdvmhost)") {
+		t.Errorf("enabled, last error: modem = %+v (%v)", c, all)
+	}
+	unitLog = ""
+
+	// Configured (marker with a modem) but not enabled: a fault with the command.
 	enabled = "disabled"
-	os.WriteFile(marker, nil, 0o644)
+	os.WriteFile(marker, []byte("[Modem]\nHardware=zumspotusb\n"), 0o644)
 	got, all, _ = doctor()
 	if c := got["modem"]; c.Status != "fail" || !strings.Contains(c.Detail, "sudo systemctl enable --now mmdvmhost.service") {
 		t.Errorf("marker: modem = %+v (%v)", c, all)
 	}
+	// The seeded marker (no modem chosen, issue #28) with modes on: the
+	// Radio/Modem Type is missing (issue #30); with every mode off it is a
+	// new board.
+	os.WriteFile(marker, []byte("[Modem]\nHardware=\n"), 0o644)
+	got, all, _ = doctor()
+	if c := got["modem"]; c.Status != "fail" || !strings.Contains(c.Detail, "modes are on but no Radio/Modem Type is chosen "+
+		"(Configuration > General Configuration: choose the modem and Apply)") {
+		t.Errorf("seeded marker, modes on: modem = %+v (%v)", c, all)
+	}
+	modes := d.Modes
+	d.Modes = nil
+	for _, m := range modes {
+		d.Modes = append(d.Modes, dashCell{Label: m.Label, State: "off"})
+	}
+	if got, all, _ := doctor(); got["modem"].Status != "skip" {
+		t.Errorf("seeded marker, modes off: modem = %+v (%v)", got["modem"], all)
+	}
+	d.Modes = modes
 	os.Remove(marker)
 
 	// MMDVMHost runs and logged a modem fault: a fault whatever the unit says.

@@ -179,6 +179,14 @@ row (3, so 30 seconds) is reported down:
 * every change is written to the management service's journal:
   `journalctl -u gospot-wizard | grep monitor:`.
 
+It also watches MMDVMHost itself (issue #30): while an MMDVMHost mode is on
+and `mmdvmhost.service` is enabled, an MMDVMHost that does not run is down as
+well, shown as `MMDVMHost not running since 12:03, restarted 1×: <its last
+error line>` — the last line its unit wrote to the journal (an assertion, the
+start condition's reason) or the last `E:`/`F:` line of today's MMDVM log,
+whichever is newer. A calibration (MMDVMCal holds the modem) and a unit that
+is not enabled are not outages.
+
 Nothing is counted for `MONITOR_START_GRACE` seconds (60) after the service
 starts, after a radio configuration file changes (Configuration, Expert,
 restore) and after a restart, so applying settings never triggers it.
@@ -468,8 +476,15 @@ package (install, upgrade, and so every image) creates
 **Radio/Modem Type** at `--`; pick the modem and the modes and apply. An
 existing marker is never changed by the package. On a board that still has no
 marker, **Control Software** shows MMDVMHost as the default and *Apply
-Changes* creates the marker, as the classic page does. Apply restarts the
-radio units but does not enable them (section 14.1).
+Changes* creates the marker, as the classic page does. Then the modem comes
+first: with a marker, an Apply that leaves an MMDVMHost mode on with no
+Radio/Modem Type is refused
+(`Radio/Modem Type: choose your modem first (General Configuration). MMDVMHost
+cannot start with DMR on and no Radio/Modem Type; nothing was changed.`),
+because MMDVMHost aborts without the `[Modem] UARTPort` the modem type writes
+(issue #30). The first Apply that leaves a mode on with a modem chosen
+restarts the radio units and enables `mmdvmhost.service` and
+`gospot-watchdog.service` (section 14.1).
 Simplex/duplex does not add or remove a section; it changes the frequency
 rows inside **General Configuration** (one `Radio Frequency` box for
 simplex, separate RX and TX boxes for duplex).
@@ -547,7 +562,7 @@ actually has), and the Nextion layout (`G4KLX`, `ON7LDS L2`, `ON7LDS L3`,
 | `Latitude:` / `Longitude:` | −90…90 and −180…180. Written to ircDDBGateway and the `[Info]` section of every gateway. |
 | `Town:` / `Country:` | Up to 30 characters from `A–Z a–z 0–9 space . , -`. |
 | `URL:` | `Auto` fills in `https://www.qrz.com/db/<CALLSIGN>`; `Manual` keeps what you typed. |
-| `Radio/Modem Type:` | 56 models; the first entry `--` means "leave unchanged". Writes `[Modem] Hardware` into the controller marker and the matching port, protocol, baud rate and duplex keys. |
+| `Radio/Modem Type:` | 56 models; the first entry `--` means "leave unchanged". Writes `[Modem] Hardware` into the controller marker and the matching port, protocol, baud rate and duplex keys (`Port`, `Protocol=uart`, `UARTPort`). While the marker names no modem, an Apply with an MMDVMHost mode on is refused. |
 | `Node Type:` | `Private` or `Public` — sets `SelfOnly` in the DMR, D-Star, YSF, P25 and NXDN sections. |
 | `DMR Access List:` | Only when DMR is enabled **and** the node is Public. Up to 50 characters of digits and commas; empty removes the list. |
 | `APRS Host Enable:` | Only with `/etc/aprsgateway` installed. The tooltip warns: enabling it makes your location public. |
@@ -732,7 +747,11 @@ ask for the new password on the next request; no radio service is touched.
    `dapnetgateway`, `aprsgateway`, `mobilegps`, `ircddbgateway`,
    `timeserver`, `gospot-remote`, `gospot-watchdog`, `mmdvmhost`,
    `dstarrepeater`. Units that are not installed are skipped. **The password
-   and Auto AP PSK forms restart no radio service at all.**
+   and Auto AP PSK forms restart no radio service at all.** When the Apply
+   leaves MMDVMHost able to run (controller MMDVMHost, a Radio/Modem Type, a
+   mode on), `mmdvmhost.service` and `gospot-watchdog.service` are then
+   enabled if they are disabled; a masked unit is left alone. If enabling
+   fails, everything is rolled back as in step 4.
 6. **The page reloads.** On success you see
    `Your configuration has been applied. Reloading...`, the page scrolls to
    the top and reloads itself after two seconds, then shows
@@ -740,7 +759,8 @@ ask for the new password on the next request; no radio service is touched.
    deliberate: every section is rebuilt from the files that were just
    written, so what you see afterwards is what is really on disk.
 7. **Errors.** A value the board rejects comes back as a plain English
-   message in a red box, and **nothing is written**. If someone else (or
+   message in a red box, and **nothing is written** — so does an Apply that
+   would start MMDVMHost with a mode on and no Radio/Modem Type. If someone else (or
    another tab) changed the configuration while your page was open you get
    `The configuration changed since this page was loaded; reload it` —
    reload and make the change again.
@@ -1757,10 +1777,15 @@ package, by contrast, enables and starts its own three units
 (`gospot-panel`, `gospot-wizard`, `gospot-stage`), so the web interface is
 up immediately.
 
-The dashboard itself has **no start/stop/enable buttons**. The only service
+The dashboard itself has **no start/stop/enable buttons**. The service
 transitions it can cause are restarts as a side effect of saving something,
-plus the Power page and the calibration hold. Enabling a service is an SSH
-job:
+the Power page, the calibration hold — and one enable: the first
+Configuration Apply that leaves an MMDVMHost mode on with a Radio/Modem Type
+chosen enables `mmdvmhost.service` and `gospot-watchdog.service` (issue #30),
+as a classic Pi-Star image starts both at boot. `mmdvmhost.service` wants
+every gateway unit, and each gateway's start condition decides whether it
+runs, so the controller is the only radio unit that needs enabling. A masked
+or already enabled unit is left alone. Anything else is an SSH job:
 
 ```sh
 sudo systemctl enable --now mmdvmhost.service
@@ -1786,6 +1811,21 @@ The full set the package installs is `mmdvmhost`, `dmrgateway`,
 Configure the mode **first**, in Configuration, and enable the service
 afterwards. Several of the service handlers refuse to start while a
 configuration still holds a default value — see the troubleshooting guide.
+
+**How the units run.** MMDVMHost runs in the foreground of its unit
+(`Type=exec`): `gospot-radio-foreground` starts it on a copy of
+`/etc/mmdvmhost` in `/run/gospot-radio/mmdvmhost/` with `[General] Daemon=0`
+(and `[Log] DisplayLevel=0`, which daemon mode forces too), so an MMDVMHost
+that dies at start is a **failed** unit and `Restart=on-failure` restarts it
+every 5 seconds. It keeps root either way (the GoSpot build with the display
+drivers never drops it). The gateways still go to the background by their
+`Daemon=1` (`Type=forking`, they drop root to `mmdvm` themselves); one second
+after the start `gospot-radio-alive` checks that the daemon still runs, so a
+gateway that dies at once fails its start too instead of systemd reporting
+"Deactivated successfully". `mmdvmhost.service` does not start while
+`[Modem] UARTPort` is empty (no Radio/Modem Type chosen): its journal says
+`mmdvmhost: not started: [Modem] UARTPort is empty: choose the Radio/Modem
+Type ...`.
 
 ### 14.2 The host-files timers
 

@@ -509,12 +509,15 @@ The network status monitor (`panel/monitor.go`, MON-01).
 
 `enabled` (`false` with `modes: []` when `MONITOR_ENABLE=0`), `action`
 (`restart` or `notify`), `interval` seconds, `checkedAt`, `paused` (present
-while checks are not counted: `settling until <time>`), and per mode of
-D-Star, DMR, M17, NXDN, P25, YSF, POCSAG: `state` (the Network Status colour:
-`on`, `warn`, `fail`, `off`), `down` (`MONITOR_FAIL_AFTER` bad checks in a
-row), `since` (first bad check of this outage), `process` (the gateway it
-restarts), `restarts` (within `MONITOR_RESTART_WINDOW`), `lastAction` and
-`lastAt`.
+while checks are not counted: `settling until <time>`), and per entry of
+MMDVMHost, D-Star, DMR, M17, NXDN, P25, YSF, POCSAG: `state` (the Network
+Status colour: `on`, `warn`, `fail`, `off`), `down` (`MONITOR_FAIL_AFTER` bad
+checks in a row), `since` (first bad check of this outage), `process` (the
+gateway it restarts), `restarts` (within `MONITOR_RESTART_WINDOW`),
+`lastAction` and `lastAt`. `MMDVMHost` is the controller itself (issue #30):
+`fail` while an MMDVMHost mode is on, its unit is enabled, no calibration runs
+and MMDVMHost does not; it then has `lastError`, MMDVMHost's last error line
+(its unit's journal or today's MMDVM log, secrets masked).
 
 ### `GET /manage/api/dashboard`
 
@@ -671,12 +674,17 @@ Otherwise the changes are validated, written atomically and the radio
 services restarted:
 
 ```json
-{"ok": true, "changed": ["dmrgateway", "mmdvmhost"], "restarted": ["dmrgateway.service", "mmdvmhost.service"]}
+{"ok": true, "changed": ["dmrgateway", "mmdvmhost"], "restarted": ["dmrgateway.service", "mmdvmhost.service"],
+ "enabled": ["mmdvmhost.service", "gospot-watchdog.service"]}
 ```
 
-`{"ok": true, "changed": []}` when nothing differs. `409` stale revision,
-`422` invalid value (the message says which), `502` the configuration could
-not be read.
+`enabled` is present when the Apply enabled units: one that leaves MMDVMHost
+able to run (controller MMDVMHost, a Radio/Modem Type, a mode on) enables
+`mmdvmhost.service` and `gospot-watchdog.service` if they are disabled (issue
+#30). `{"ok": true, "changed": []}` when nothing differs. `409` stale
+revision, `422` invalid value (the message says which; also `Radio/Modem
+Type: choose your modem first ...` for an Apply that would leave a mode on
+with no modem type), `502` the configuration could not be read.
 
 ### `POST /manage/api/configure/factory-reset`
 

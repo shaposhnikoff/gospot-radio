@@ -121,8 +121,13 @@ No credential is shared between boards flashed from one image:
   (`CN=gospot`, SAN with the host name and current addresses). An
   interrupted first boot writes no marker and runs again on the next boot.
 - SSH host keys are generated on first boot by Raspberry Pi OS.
-- Radio units stay **disabled**, as after installing `gospot-radio`; enable
-  the modes in use from the dashboard or with `systemctl enable --now`.
+- Radio units stay **disabled**, as after installing `gospot-radio`. The
+  dashboard has no enable buttons: the first **Configuration > Apply** that
+  leaves an MMDVMHost mode on with a **Radio/Modem Type** chosen enables
+  `mmdvmhost.service` (which starts the gateways of the enabled modes) and
+  `gospot-watchdog.service`; an Apply with a mode on and no modem type is
+  refused (issue #30). Otherwise `sudo systemctl enable --now
+  mmdvmhost.service`.
 
 Default logins, as on a classic Pi-Star image:
 

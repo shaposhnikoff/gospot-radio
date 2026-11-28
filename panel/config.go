@@ -81,7 +81,7 @@ func (s settings) unit(key string) (string, error) {
 
 // Paths and ports taken from settings by applySettings.
 var (
-	modemUnit, masterUnit                            string
+	modemUnit, masterUnit, watchdogUnit              string
 	markerMMDVMHost, markerDStarRepeater             string
 	hostnameFile                                     string
 	gospotLogDir, radioLogSource, gospotReleaseFile  string
@@ -133,7 +133,7 @@ func applySettings(s settings) error {
 	for f, key := range conf {
 		files[f] = path(key)
 	}
-	modem, master := unit("UNIT_MMDVMHOST"), unit("UNIT_DMRGATEWAY")
+	modem, master, watchdog := unit("UNIT_MMDVMHOST"), unit("UNIT_DMRGATEWAY"), unit("UNIT_GOSPOT_WATCHDOG")
 	mm, ds, host := path("MARKER_MMDVMHOST"), path("MARKER_DSTARREPEATER"), path("HOSTNAME_FILE")
 	lib, ui := path("DASHBOARD_LIB_DIR"), path("DASHBOARD_UI_DIR")
 	path("DASHBOARD_BM_STATE_DIR") // the wizard unit's StateDirectory (scripts/build-deb)
@@ -248,7 +248,7 @@ func applySettings(s settings) error {
 	for f, p := range files {
 		f.setPath(p)
 	}
-	modemUnit, masterUnit = modem, master
+	modemUnit, masterUnit, watchdogUnit = modem, master, watchdog
 	markerMMDVMHost, markerDStarRepeater, hostnameFile = mm, ds, host
 	adminAssets, operatorAssets = ui, ui
 	configHelper = filepath.Join(lib, "gospot-config")

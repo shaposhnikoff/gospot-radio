@@ -301,8 +301,8 @@ class Conditions(Fixture):
     """Issue #29: a unit whose ExecCondition (gospot-radio-condition) skips it
     is not "restarted" on every pass; the watchdog uses the same decide()."""
 
-    MMDVM = ("[General]\nDaemon=1\n[Log]\nFilePath={logs}\nFileRoot=MMDVM\n[DMR]\nEnable=1\n"
-             "[DMR Network]\nEnable=0\nAddress=127.0.0.1\n")
+    MMDVM = ("[General]\nDaemon=1\n[Log]\nFilePath={logs}\nFileRoot=MMDVM\n[Modem]\nProtocol=uart\nUARTPort=/dev/ttyAMA0\n"
+             "[DMR]\nEnable=1\n[DMR Network]\nEnable=0\nAddress=127.0.0.1\n")
 
     def setUp(self):
         super().setUp()
@@ -367,6 +367,15 @@ class Conditions(Fixture):
         self.assertEqual(self.one_pass(self.make_dog()), [])
         self.assertIn("MMDVMHost is not running and mmdvmhost.service is not meant to run (the controller is "
                       "DStarRepeater); leaving it alone", self.logged)
+
+    def test_controller_without_a_modem_port_is_left_alone(self):
+        # Issue #30: no Radio/Modem Type chosen, so no UARTPort: MMDVMHost would only abort again.
+        self.processes("ircddbgatewayd", "timeserverd")
+        self.mmdvm(self.MMDVM.replace("UARTPort=/dev/ttyAMA0\n", ""))
+        self.assertEqual(self.one_pass(self.make_dog()), [])
+        self.assertIn("MMDVMHost is not running and mmdvmhost.service is not meant to run ([Modem] UARTPort is empty: "
+                      "choose the Radio/Modem Type in Configuration (General Configuration) and Apply); leaving it alone",
+                      self.logged)
 
     def test_without_a_trusted_condition_every_missing_process_is_restarted(self):
         share = self.root / "share" / CONDITION.name

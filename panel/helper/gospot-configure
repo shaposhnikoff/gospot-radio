@@ -1209,7 +1209,7 @@ def systemctl(*args):
 
 def plan(request, texts):
     """Validate the request and compute new file texts."""
-    require(type(request) is dict and set(request) <= {"revision", "changes", "restart", "system"}, "invalid request")
+    require(type(request) is dict and set(request) <= {"revision", "changes", "restart", "enable", "system"}, "invalid request")
     changes = request.get("changes", {})
     require(type(changes) is dict and set(changes) <= set(FILES), "unknown configuration file")
     targets = {}
@@ -1228,6 +1228,8 @@ def plan(request, texts):
             targets[name] = ini.text()
     units = request.get("restart", [])
     require(type(units) is list and all(u in UNITS for u in units), "unknown service")
+    enable = request.get("enable", [])
+    require(type(enable) is list and all(u in UNITS for u in enable), "unknown service")
     system = request.get("system", {})
     require(type(system) is dict and set(system) <= SYSTEM_OPS, "invalid system change")
     if "modem" in system:
@@ -1262,7 +1264,7 @@ def plan(request, texts):
                 and Path("/usr/share/zoneinfo", tz).is_file(), "invalid timezone")
     if "controller" in system:
         require(system["controller"] in MARKERS, "invalid controller")
-    return targets, list(dict.fromkeys(units)), system
+    return targets, list(dict.fromkeys(units)), list(dict.fromkeys(enable)), system
 
 
 SYSTEM_OPS = {"hostname", "timezone", "controller", "modem", "modem_ini", "password", "autoap", "autoap_psk",
@@ -1390,14 +1392,27 @@ def loaded(unit):
     return out.stdout.decode().strip() == "loaded"
 
 
-def apply(request, run=systemctl, is_loaded=None):
+def enable_state(unit):
+    """systemctl is-enabled: enabled, disabled, masked, static, ..."""
+    out = subprocess.run(["/usr/bin/systemctl", "is-enabled", unit], timeout=30,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return out.stdout.decode().strip()
+
+
+def apply(request, run=systemctl, is_loaded=None, enable_state=enable_state):
     is_loaded = is_loaded or loaded
     texts, stats, revision = snapshot()
     if request.get("revision") != revision:
         raise Stale("configuration changed since it was read")
-    targets, units, system = plan(request, texts)
+    targets, units, enable, system = plan(request, texts)
     # Pi-Star restarts every radio service; skip units that are not installed.
     units = [u for u in units if is_loaded(u)]
+    # The radio starts at boot once a mode runs (issue #30): the classic image
+    # started MMDVMHost and the watchdog from enabled units; GoSpot installs
+    # them disabled, so the first Apply that turns the radio on enables them.
+    # Only a disabled unit is enabled: one the administrator masked, or that
+    # is enabled already, is left alone.
+    enable = [u for u in enable if is_loaded(u) and enable_state(u) == "disabled"]
     STATE.mkdir(mode=0o700, exist_ok=True)
     pending = STATE / "configure-pending.json"
     require(not pending.exists(), "interrupted operation; inspect private pending backup")
@@ -1411,6 +1426,8 @@ def apply(request, run=systemctl, is_loaded=None):
         system_ops(system, run)
         for unit in units:
             run("restart", unit)
+        for unit in enable:
+            run("enable", unit)
     except Exception as exc:
         # The reason goes to the caller's log; it never includes values.
         print(f"gospot-configure: apply failed: {type(exc).__name__}", file=sys.stderr)
@@ -1427,7 +1444,10 @@ def apply(request, run=systemctl, is_loaded=None):
         pending.unlink(missing_ok=True)
         raise Error("operation failed; previous settings restored") from None
     pending.unlink(missing_ok=True)
-    return {"ok": True, "changed": sorted(targets), "restarted": units}
+    out = {"ok": True, "changed": sorted(targets), "restarted": units}
+    if enable:
+        out["enabled"] = enable
+    return out
 
 
 # --- File logging of the radio programs (issue #26) ---------------------------

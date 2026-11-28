@@ -1003,20 +1003,30 @@ wxWidgets 3.0, которого нет ни в Bookworm, ни в Trixie, поэ�
 Pi-Star или чей `dstarrepeaterd` не пишет в `$GOSPOT_LOG_DIR`.
 
 **Радиоюниты (SVC-01).** systemd сам запускает каждый радиодемон.
-`radio/build-deb` генерирует по юниту на службу в `$SYSTEMD_UNIT_DIR`
-(`/lib/systemd/system`) из таблицы (служба, демон, тип, nice, аргументы):
-`ExecStart=` запускает демон из `$GOSPOT_BIN_DIR` напрямую; MMDVMHost, шлюзы
-и мосты, которые уходят в фон по своему INI (`Daemon=1`), — это
-`Type=forking`, а parrot-ы, DAPNETGateway, MobileGPS, `ircddbgatewayd`,
-`timeserverd`, `timercontrold`, `dstarrepeaterd` и два Python-демона работают
-на переднем плане (`Type=simple`). У каждого юнита `Restart=on-failure`,
+`radio/radio-units` (его запускает `radio/build-deb`) генерирует по юниту на
+службу в `$SYSTEMD_UNIT_DIR` (`/lib/systemd/system`) из таблицы (служба, демон,
+тип, nice, аргументы): `ExecStart=` запускает демон из `$GOSPOT_BIN_DIR`
+напрямую; шлюзы и мосты, которые уходят в фон по своему INI (`Daemon=1`), —
+это `Type=forking` с
+`ExecStartPost=$RADIO_SHARE_DIR/gospot-radio-alive $RADIO_START_CHECK_SECONDS`:
+он проваливает запуск, если к этому времени демона нет (потомок, умерший до
+того, как systemd его нашёл, давал «Deactivated successfully» и никакого
+перезапуска, issue #30); MMDVMHost работает на переднем плане (`Type=exec`):
+`gospot-radio-foreground` запускает его через exec на копии INI с `[General]
+Daemon=0` и `[Log] DisplayLevel=0` в
+`RuntimeDirectory=$RADIO_RUNTIME_DIR/mmdvmhost` (0700), поэтому его падение
+при запуске — это failed-юнит; от root он работает в обоих режимах (сборка с
+дисплеями root не сбрасывает). Parrot-ы, DAPNETGateway, MobileGPS,
+`ircddbgatewayd`, `timeserverd`, `timercontrold`, `dstarrepeaterd` и два
+Python-демона работают на переднем плане (`Type=simple`). У каждого юнита `Restart=on-failure`,
 `RestartSec=5` и классический `Nice=`. Parrot-ы, которым не нужны устройства
 и которые слушают порты выше 1024, работают от `RADIO_USER`; MMDVMHost, как
 и в классической схеме, остаётся root (он сбрасывает модем), а шлюзы сами
 переходят на `RADIO_USER` в режиме демона. `ExecCondition=+` выполняет
 условие от root во всех юнитах. Условия запуска каждого классического
 обработчика (маркер контроллера, включённый режим или мост, адрес 127.0.0.1,
-конфигурация не заглушка, `Daemon=1`) — это
+конфигурация не заглушка, `Daemon=1` у forking-юнитов и собственное условие
+GoSpot: непустой `[Modem] UARTPort` MMDVMHost для UART-модема) — это
 `ExecCondition=$RADIO_SHARE_DIR/gospot-radio-condition <служба>`: «нет»
 оставляет юнит неактивным без ошибки и пишет причину в его журнал.
 У `mmdvmhost.service` (и у `dstarrepeater.service` для служб D-Star) есть

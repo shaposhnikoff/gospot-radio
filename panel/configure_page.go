@@ -311,6 +311,9 @@ func planCfgRaw(c *cfgContext, revision string, form cfgForm) (configChange, err
 	}
 	dropStored(c, &p.change)
 	finishCfgPlan(&p.change)
+	if err := cfgRadioStart(c, &p.change); err != nil {
+		return configChange{}, err
+	}
 	return p.change, nil
 }
 
@@ -410,7 +413,77 @@ func planCfgApply(c *cfgContext, revision string, form cfgForm) (configChange, e
 		dropStored(c, &p.change)
 	}
 	finishCfgPlan(&p.change)
+	if err := cfgRadioStart(c, &p.change); err != nil {
+		return configChange{}, err
+	}
 	return p.change, nil
+}
+
+// cfgMMDVMModes are the [<mode>] sections whose Enable=1 makes MMDVMHost
+// open the modem.
+var cfgMMDVMModes = []string{"D-Star", "DMR", "System Fusion", "P25", "NXDN", "M17", "POCSAG", "FM", "AX.25"}
+
+// cfgRadioAfter is the radio as an Apply leaves it: the controller, the
+// Radio/Modem Type of its marker and the MMDVMHost modes that are on.
+func cfgRadioAfter(c *cfgContext, ch *configChange) (controller, hardware string, modes []string) {
+	switch {
+	case ch.System["controller"] != nil:
+		controller, _ = ch.System["controller"].(string)
+	case ctlHasMarker(c, "mmdvmhost"):
+		controller = "mmdvmhost"
+	case ctlHasMarker(c, "dstarrepeater"):
+		controller = "dstarrepeater"
+	}
+	hardware = ctlModemHardware(c)
+	if m, ok := ch.System["modem"].(map[string]string); ok {
+		if hw, ok := m["Hardware"]; ok {
+			hardware = hw
+		}
+	}
+	if !c.has(ctlMM) {
+		return controller, hardware, nil
+	}
+	for _, mode := range cfgMMDVMModes {
+		v := c.get(ctlMM, mode, "Enable")
+		if planned, ok := ch.Changes[ctlMM][mode]["Enable"]; ok {
+			v = ""
+			if planned != nil {
+				v = unquote(*planned)
+			}
+		}
+		if v == "1" {
+			modes = append(modes, mode)
+		}
+	}
+	return controller, hardware, modes
+}
+
+// cfgRadioStart checks an Apply that restarts the radio (issue #30).
+// MMDVMHost with a mode on needs a Radio/Modem Type: its handler writes
+// [Modem] Protocol and UARTPort, without which MMDVMHost aborts at start, so
+// such an Apply is refused (on a board with a controller marker, where the
+// page shows the Radio/Modem Type row). One that leaves MMDVMHost able to run also asks
+// the helper to enable its unit and the watchdog: the classic image started
+// both at boot, GoSpot installs them disabled.
+func cfgRadioStart(c *cfgContext, ch *configChange) error {
+	if ch.Restart == nil {
+		return nil
+	}
+	controller, hardware, modes := cfgRadioAfter(c, ch)
+	if controller != "mmdvmhost" || len(modes) == 0 {
+		return nil
+	}
+	// Without any controller marker the page cannot show Radio/Modem Type;
+	// that Apply creates the marker (issue #28) and the next one needs the modem.
+	noMarker := !ctlHasMarker(c, "mmdvmhost") && !ctlHasMarker(c, "dstarrepeater")
+	if hardware == "" && !noMarker {
+		return ctlErr("Radio/Modem Type: choose your modem first (General Configuration). MMDVMHost cannot start "+
+			"with %s on and no Radio/Modem Type; nothing was changed.", strings.Join(modes, ", "))
+	}
+	if hardware != "" {
+		ch.Enable = []string{modemUnit, watchdogUnit}
+	}
+	return nil
 }
 
 // dropStored removes changes that match the files already.

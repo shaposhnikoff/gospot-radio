@@ -184,6 +184,13 @@ def check_mmdvmhost(b):
         return "the controller is DStarRepeater"
     if b.running("dstarrepeaterd"):
         return "dstarrepeaterd is running"
+    # GoSpot's own (issue #30): MMDVMHost aborts on a UART modem without a
+    # port ("Assertion `!device.empty()' failed"). The Radio/Modem Type of
+    # Configuration writes it; an older clean file only had Port=.
+    m = b.mmdvm()
+    if (m.get("Modem", "Protocol") or "uart") == "uart" and not m.get("Modem", "UARTPort"):
+        return ("[Modem] UARTPort is empty: choose the Radio/Modem Type in Configuration "
+                "(General Configuration) and Apply")
     return None
 
 
@@ -393,8 +400,9 @@ def outside_unit(comm, unit, proc="/proc"):
 
 # Daemons whose unit is Type=forking: they go to the background themselves
 # when their INI says Daemon=1 (the classic handlers started them without "&",
-# so they relied on it as well).
-FORKING = {"mmdvmhost", "dmrgateway", "ysfgateway", "p25gateway", "nxdngateway", "nxdn2dmr", "m17gateway",
+# so they relied on it as well). MMDVMHost is not one: its unit runs it in the
+# foreground on a copy with Daemon=0 (gospot-radio-foreground, issue #30).
+FORKING = {"dmrgateway", "ysfgateway", "p25gateway", "nxdngateway", "nxdn2dmr", "m17gateway",
            "dgidgateway", "aprsgateway", "ysf2dmr", "ysf2nxdn", "ysf2p25", "dmr2ysf", "dmr2nxdn"}
 
 

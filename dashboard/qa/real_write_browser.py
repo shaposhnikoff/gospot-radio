@@ -3,6 +3,7 @@
 
 import argparse
 import base64
+import configparser
 from hashlib import pbkdf2_hmac, sha256
 from ipaddress import ip_address
 import json
@@ -394,6 +395,49 @@ def exercise_configure(v, stand, origin, original):
     for t in ("Control Software", "MMDVMHost Configuration", "General Configuration", "DMR Configuration"):
         assert t in fresh, (t, fresh)
     equal("Radio/Modem Type on a fresh install", v.js("return document.querySelector('select[aria-label=\"confHardware\"]').value"), "")
+    # Issue #30: with a mode on (the stand's DMR) and no Radio/Modem Type, an
+    # Apply that would restart the radio is refused and writes nothing;
+    # choosing the modem writes the port MMDVMHost needs and enables its unit.
+    print("configure step: 0b. a mode on and no Radio/Modem Type: Apply refused; choosing the modem completes [Modem] "
+          "and enables mmdvmhost.service", flush=True)
+    stand.exec("rm", "-f", "/run/gospot-qa/enabled")
+    v.js("const s=document.querySelector('select[aria-label=\"dmrColorCode\"]'); s.value='7'; s.dispatchEvent(new Event('change',{bubbles:true}))")
+    apply_first()
+    message("Radio/Modem Type: choose your modem first (General Configuration). MMDVMHost cannot start with DMR on "
+            "and no Radio/Modem Type; nothing was changed.")
+    same_pair("Apply without a modem type", stand.pair(), original)
+    equal("Apply without a modem type restarts", stand.restarts(), history)
+    equal("Apply without a modem type marker", stand.read(marker), seeded)
+    equal("Apply without a modem type enables nothing", stand.exists("/run/gospot-qa/enabled"), False)
+    status, body = post({"dmrColorCode": "7"})
+    equal("API Apply without a modem type", (status, "choose your modem first" in body), (422, True))
+    load()
+    v.js("const s=document.querySelector('select[aria-label=\"confHardware\"]'); s.value='zumspotusb'; s.dispatchEvent(new Event('change',{bubbles:true}))")
+    apply_first()
+    applied()
+    equal("modem chosen: marker", stand.read(marker), b"[Modem]\nHardware=zumspotusb\n")
+    chosen = configparser.ConfigParser(strict=False, interpolation=None)
+    chosen.optionxform = str
+    chosen.read_string(stand.read("/etc/MMDVM-Host.ini").decode())
+    equal("modem chosen: [Modem] of MMDVMHost", {k: chosen["Modem"].get(k) for k in ("Port", "Protocol", "UARTPort")},
+          {"Port": "/dev/ttyACM0", "Protocol": "uart", "UARTPort": "/dev/ttyACM0"})
+    equal("modem chosen: DMRGateway untouched", stand.pair()[1], original[1])
+    history += ["dmrgateway.service ok", "mmdvmhost.service ok"]
+    equal("modem chosen: restarts", stand.restarts(), history)
+    equal("modem chosen: units enabled", stand.read("/run/gospot-qa/enabled"), b"mmdvmhost.service\n")
+    equal("modem chosen: Radio/Modem Type reread", v.js("return document.querySelector('select[aria-label=\"confHardware\"]').value"),
+          "zumspotusb")
+    # The next Apply finds the unit enabled and leaves it so.
+    v.js("const s=document.querySelector('select[aria-label=\"dmrColorCode\"]'); s.value='7'; s.dispatchEvent(new Event('change',{bubbles:true}))")
+    apply_first()
+    applied()
+    history += ["dmrgateway.service ok", "mmdvmhost.service ok"]
+    equal("second Apply enables nothing more", stand.read("/run/gospot-qa/enabled"), b"mmdvmhost.service\n")
+    # Back to the stand's files for the steps below.
+    subprocess.run(["docker", "exec", "-i", "--user", "0", stand.name, "sh", "-c", 'cat >"$1"', "sh", "/etc/MMDVM-Host.ini"],
+                   input=host, check=True, timeout=15)
+    same_pair("radio files restored", stand.pair(), original)
+    stand.exec("rm", "-f", "/run/gospot-qa/enabled")
     # A second run (an upgrade) keeps an existing marker as it is.
     stand.exec("sh", "-c", f"printf '[Modem]\\nHardware=zumspotgpio\\n' > {marker}")
     equal("upgrade seed-configs output", stand.exec("sh", "-c", seed_cmd).stdout, b"")
@@ -474,7 +518,9 @@ def exercise_configure(v, stand, origin, original):
     stand.exec("rm", "-f", marker, "/etc/gospot/wizard/admin-password", "/usr/bin/systemd-run", "/run/gospot-qa/systemd-run")
     print("PASS Chromium Configuration: fresh install (issue #28): no marker hides MMDVMHost Configuration, "
           "seed-configs as the gospot-radio postinst runs it creates [Modem] Hardware= root:root 0644 and the page shows "
-          "MMDVMHost Configuration with Radio/Modem Type '--', a second run keeps an existing marker, Control Software "
+          "MMDVMHost Configuration with Radio/Modem Type '--'; with DMR on and no modem type Apply is refused (422, "
+          "nothing written or restarted, issue #30), choosing the modem writes Port/Protocol/UARTPort and enables "
+          "mmdvmhost.service once; a second run keeps an existing marker, Control Software "
           "Apply without a marker creates it; sections " + ", ".join(titles) + "; untouched Apply writes and restarts nothing; "
           "Colour Code 1 -> 7 changes exactly that line and restarts DMRGateway then MMDVMHost, the page reloads and shows 7; "
           "invalid value 422 and stale page 409 write nothing; Remote Access Password mismatch refused, "

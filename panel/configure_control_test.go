@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -946,6 +947,123 @@ func TestCtlFreshInstallShowsMMDVMHost(t *testing.T) {
 	created := ctlApplyState(bare, configChange{System: map[string]any{"controller": "mmdvmhost"}})
 	if ctlSection(t, &cfgContext{St: created}, "mmdvmhost") == nil {
 		t.Fatal("no MMDVMHost Configuration after Control Software created the marker")
+	}
+}
+
+// ctlModesOff is st with every MMDVMHost mode off, as in config_clean.zip.
+func ctlModesOff(st configState) configState {
+	files := map[string]map[string]map[string]string{}
+	for name, sections := range st.Files {
+		files[name] = cloneINI(sections)
+	}
+	for _, mode := range cfgMMDVMModes {
+		for _, section := range []string{mode, mode + " Network"} {
+			if _, ok := files[ctlMM][section]["Enable"]; ok {
+				files[ctlMM][section]["Enable"] = "0"
+			}
+		}
+	}
+	st.Files = files
+	return st
+}
+
+// Issue #30: an Apply that leaves an MMDVMHost mode on with no Radio/Modem
+// Type is refused (MMDVMHost aborts without [Modem] UARTPort); one that
+// leaves MMDVMHost able to run enables its unit and the watchdog.
+func TestCtlModesNeedAModem(t *testing.T) {
+	ctlEnv(t)
+	fresh := ctlModesOff(ctlState(ctlBaseFiles(), map[string]*string{"mmdvmhost": ctlMarker(""), "dstarrepeater": nil}))
+	refused := func(name string, st configState, edits map[string]string, modes string) {
+		t.Helper()
+		c := &cfgContext{St: st}
+		f := ctlForm(c)
+		for k, v := range edits {
+			f[k] = v
+		}
+		_, err := planCfgApply(c, st.Revision, f)
+		want := "Radio/Modem Type: choose your modem first (General Configuration). MMDVMHost cannot start with " +
+			modes + " on and no Radio/Modem Type; nothing was changed."
+		if !ctlIsCfgError(err) || err.Error() != want {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := planCfgRaw(c, st.Revision, f); !ctlIsCfgError(err) {
+			t.Fatalf("%s (raw): %v", name, err)
+		}
+	}
+	// Turning a mode on without a modem.
+	refused("YSF on", fresh, map[string]string{"MMDVMModeFUSION": "ON"}, "System Fusion")
+	refused("DMR and YSF on", fresh, map[string]string{"MMDVMModeDMR": "ON", "MMDVMModeFUSION": "ON"}, "DMR, System Fusion")
+	// A mode already on (the board of issue #30): any Apply that restarts the radio.
+	on := fresh
+	on.Files = map[string]map[string]map[string]string{}
+	for name, sections := range fresh.Files {
+		on.Files[name] = cloneINI(sections)
+	}
+	on.Files[ctlMM]["DMR"]["Enable"], on.Files[ctlMM]["DMR Network"]["Enable"] = "1", "1"
+	refused("hostname with DMR on", on, map[string]string{"confHostame": "gospot2"}, "DMR")
+	// An untouched page writes nothing and is not refused; a quiet operation
+	// (no radio restart) neither.
+	c := &cfgContext{St: on}
+	if ch, err := planCfgApply(c, on.Revision, ctlForm(c)); err != nil || ch.Restart != nil || ch.Enable != nil {
+		t.Fatalf("untouched page: %v %+v", err, ch)
+	}
+	if err := cfgRadioStart(c, &configChange{System: map[string]any{"password": "x"}}); err != nil {
+		t.Fatalf("quiet op: %v", err)
+	}
+	// Turning the mode off, or switching to DStarRepeater, needs no modem.
+	for name, edits := range map[string]map[string]string{
+		"DMR off":       {"MMDVMModeDMR": "OFF"},
+		"DStarRepeater": {"controllerSoft": "DSTAR"},
+	} {
+		c := &cfgContext{St: on}
+		f := ctlForm(c)
+		for k, v := range edits {
+			f[k] = v
+		}
+		ch, err := planCfgApply(c, on.Revision, f)
+		if err != nil || ch.Restart == nil || ch.Enable != nil {
+			t.Fatalf("%s: %v %+v", name, err, ch)
+		}
+	}
+	// Choosing the modem in the same Apply: the modem handler writes the
+	// port MMDVMHost needs, and the radio units are enabled.
+	c = &cfgContext{St: fresh}
+	f := ctlForm(c)
+	f["confHardware"], f["MMDVMModeFUSION"] = "zumspotusb", "ON"
+	ch, err := planCfgApply(c, fresh.Revision, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"system:modem=map[Hardware:zumspotusb]", "mmdvmhost|System Fusion|Enable=1",
+		"mmdvmhost|Modem|Port=/dev/ttyACM0", "mmdvmhost|Modem|UARTPort=/dev/ttyACM0"} {
+		if !ctlHas(ch, want) {
+			t.Fatalf("first Apply: no %s in %q", want, ctlList(ch))
+		}
+	}
+	if !reflect.DeepEqual(ch.Enable, []string{"mmdvmhost.service", "gospot-watchdog.service"}) || ch.Restart == nil {
+		t.Fatalf("enable %v restart %v", ch.Enable, ch.Restart)
+	}
+	// Without any marker the page shows no Radio/Modem Type: Control Software
+	// Apply creates the marker (issue #28), enabling nothing.
+	bare := on
+	bare.System.Markers = map[string]*string{"mmdvmhost": nil, "dstarrepeater": nil}
+	c = &cfgContext{St: bare}
+	if ch, err := planCfgApply(c, bare.Revision, ctlForm(c)); err != nil || ch.System["controller"] != "mmdvmhost" || ch.Enable != nil {
+		t.Fatalf("no marker: %v %+v", err, ch)
+	}
+	// The modem chosen earlier (stored in the marker) is enough.
+	chosen := on
+	chosen.System.Markers = map[string]*string{"mmdvmhost": ctlMarker("zumspotusb"), "dstarrepeater": nil}
+	c = &cfgContext{St: chosen}
+	f = ctlForm(c)
+	f["confHostame"] = "gospot2"
+	if ch, err := planCfgApply(c, chosen.Revision, f); err != nil || len(ch.Enable) != 2 {
+		t.Fatalf("stored modem: %v %+v", err, ch)
+	}
+	// The helper request carries the units.
+	body, _ := json.Marshal(ch)
+	if !strings.Contains(string(body), `"enable":["mmdvmhost.service","gospot-watchdog.service"]`) {
+		t.Fatalf("request: %s", body)
 	}
 }
 

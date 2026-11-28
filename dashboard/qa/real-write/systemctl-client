@@ -35,6 +35,18 @@ if len(sys.argv) > 2 and sys.argv[1] == "is-active" and not sys.argv[2].startswi
     active = [u in ("dmrgateway.service", "mmdvmhost.service") for u in sys.argv[2:]]
     print("\n".join("active" if a else "inactive" for a in active))
     sys.exit(0 if all(active) else 3)
+# gospot-configure enables a disabled controller unit after an Apply that
+# turns the radio on (issue #30): recorded in /run/gospot-qa/enabled.
+if len(sys.argv) == 3 and sys.argv[1] in ("is-enabled", "enable"):
+    enabled = qa / "enabled"
+    units = enabled.read_text().split() if enabled.exists() else []
+    if sys.argv[1] == "enable":
+        assert sys.argv[2] in ("dmrgateway.service", "mmdvmhost.service"), sys.argv
+        with enabled.open("a") as f:
+            print(sys.argv[2], file=f)
+        sys.exit(0)
+    print("enabled" if sys.argv[2] in units else "disabled")
+    sys.exit(0 if sys.argv[2] in units else 1)
 if len(sys.argv) == 3 and sys.argv[1] in ("stop", "start"):
     with (qa / "events").open("a") as events:
         print(sys.argv[2], sys.argv[1], file=events)

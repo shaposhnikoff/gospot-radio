@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# radio-units SETTINGS ROOT: write the systemd units of the radio daemons and
+# of the Python 3 ports (gospot-watchdog, gospot-remote) under ROOT, with the
+# paths of SETTINGS (gospot.conf):
+#
+#   ROOT$SYSTEMD_UNIT_DIR/<service>.service   the units
+#   ROOT$GOSPOT_SBIN_DIR/<service>.service    the classic handler names, as
+#                                             thin wrappers over systemctl
+#   ROOT$RADIO_SHARE_DIR/units                "UNIT PROCESS" per line, for
+#                                             gospot-radio-takeover
+#
+# and print the radio daemons' units, comma-separated (RADIO_UNITS of the
+# paths file). build-deb runs it; radio/test_gospot_units.py checks the units.
+set -euo pipefail
+[[ $# == 2 && -f $1 && -d $2 ]] || { echo "usage: $0 SETTINGS ROOT" >&2; exit 2; }
+# shellcheck source=../dashboard/gospot.conf
+source "$1"
+root=$2
+for key in SYSTEMD_UNIT_DIR GOSPOT_SBIN_DIR GOSPOT_BIN_DIR RADIO_SHARE_DIR RADIO_USER GOSPOT_LOG_DIR RADIO_RUNTIME_DIR \
+    RADIO_START_CHECK_SECONDS UNIT_GOSPOT_WATCHDOG UNIT_GOSPOT_REMOTE; do
+  [[ -n ${!key:-} ]] || { echo "$1 has no $key" >&2; exit 1; }
+done
+[[ $RADIO_START_CHECK_SECONDS =~ ^[1-9][0-9]?$ ]] || { echo "RADIO_START_CHECK_SECONDS must be 1-99 seconds" >&2; exit 1; }
+[[ $RADIO_RUNTIME_DIR =~ ^[a-z0-9][a-z0-9._-]*$ ]] || { echo "RADIO_RUNTIME_DIR must be a plain name under /run" >&2; exit 1; }
+install -d "$root$SYSTEMD_UNIT_DIR" "$root$GOSPOT_SBIN_DIR" "$root$RADIO_SHARE_DIR"
+# Service handlers (start|stop|restart) for the shipped daemons.
+services=(mmdvmhost dmrgateway ysfgateway ysfparrot p25gateway p25parrot nxdngateway nxdnparrot
+  nxdn2dmr dapnetgateway m17gateway dgidgateway aprsgateway ysf2dmr ysf2nxdn ysf2p25 dmr2ysf dmr2nxdn mobilegps
+  ircddbgateway timeserver timercontrol dstarrepeater)
+# The Python 3 ports (installed by build-deb) and their units.
+daemons=(gospot-watchdog:"$UNIT_GOSPOT_WATCHDOG" gospot-remote:"$UNIT_GOSPOT_REMOTE")
+
+# SVC-01: systemd runs every radio daemon itself. Each unit starts the
+# daemon directly (no Pi-Star shell handler, no pgrep/kill), with the
+# handler's start conditions as ExecCondition= (gospot-radio-condition) and
+# Restart=on-failure. Daemons that go to the background by their INI
+# (Daemon=1) are Type=forking, with a post-start check that the daemon is
+# still there (gospot-radio-alive); the others run in the foreground.
+# MMDVMHost runs in the foreground although its INI says Daemon=1
+# (type "foreground": gospot-radio-foreground starts it on a copy with
+# Daemon=0, issue #30), so systemd sees it die at start; it keeps root in
+# daemon mode too (built with the displays), so nothing else changes.
+# service:daemon:type:nice:arguments (CONF_* in arguments come from gospot.conf)
+units_table=(
+  "mmdvmhost:MMDVMHost:foreground:-10:$CONF_MMDVMHOST"
+  "dmrgateway:DMRGateway:forking:-5:$CONF_DMRGATEWAY"
+  "ysfgateway:YSFGateway:forking:-5:$CONF_YSFGATEWAY"
+  "ysfparrot:YSFParrot:simple:-5:42012"
+  "p25gateway:P25Gateway:forking:-5:$CONF_P25GATEWAY"
+  "p25parrot:P25Parrot:simple:-5:42011"
+  "nxdngateway:NXDNGateway:forking:-5:$CONF_NXDNGATEWAY"
+  "nxdnparrot:NXDNParrot:simple:-5:42021"
+  "nxdn2dmr:NXDN2DMR:forking:-5:$CONF_NXDN2DMR"
+  "dapnetgateway:DAPNETGateway:simple:-5:$CONF_DAPNETGATEWAY"
+  "m17gateway:M17Gateway:forking:-5:$CONF_M17GATEWAY"
+  "dgidgateway:DGIdGateway:forking:-5:$CONF_DGIDGATEWAY"
+  "aprsgateway:APRSGateway:forking:-5:$CONF_APRSGATEWAY"
+  "ysf2dmr:YSF2DMR:forking:-5:$CONF_YSF2DMR"
+  "ysf2nxdn:YSF2NXDN:forking:-5:$CONF_YSF2NXDN"
+  "ysf2p25:YSF2P25:forking:-5:$CONF_YSF2P25"
+  "dmr2ysf:DMR2YSF:forking:-5:$CONF_DMR2YSF"
+  "dmr2nxdn:DMR2NXDN:forking:-5:$CONF_DMR2NXDN"
+  "mobilegps:MobileGPS:simple:-5:$CONF_MOBILEGPS"
+  "ircddbgateway:ircddbgatewayd:simple:-5:"
+  "timeserver:timeserverd:simple:0:"
+  "timercontrol:timercontrold:simple:0:-logdir $GOSPOT_LOG_DIR"
+  "dstarrepeater:dstarrepeaterd:simple:-10:"
+)
+# Starting the controller starts the gateways; their conditions decide which run.
+controller_wants=(dmrgateway ysfgateway ysfparrot p25gateway p25parrot nxdngateway nxdnparrot nxdn2dmr dapnetgateway
+  m17gateway dgidgateway aprsgateway ysf2dmr ysf2nxdn ysf2p25 dmr2ysf dmr2nxdn mobilegps ircddbgateway timeserver timercontrol)
+dstar_wants=(ircddbgateway timeserver timercontrol)
+condition=$RADIO_SHARE_DIR/gospot-radio-condition
+# Foreground daemons that need no root (no device, ports above 1024) run as
+# RADIO_USER; the others keep the classic root (MMDVMHost resets the modem,
+# the gateways drop to RADIO_USER themselves in daemon mode).
+radio_user_units=" ysfparrot.service p25parrot.service nxdnparrot.service "
+radio_unit() { # radio_unit UNIT TYPE NICE CONDITION EXECSTART [WANTS...]
+  local unit=$1 type=$2 nice=$3 cond=$4 exec=$5 post=; shift 5
+  case $type in
+    foreground)
+      type=exec exec="$RADIO_SHARE_DIR/gospot-radio-foreground $exec"
+      post=$(printf 'RuntimeDirectory=%s/%s\nRuntimeDirectoryMode=0700\n' "$RADIO_RUNTIME_DIR" "${unit%.service}") ;;
+    forking) post=$(printf 'ExecStartPost=%s/gospot-radio-alive %s\n' "$RADIO_SHARE_DIR" "$RADIO_START_CHECK_SECONDS") ;;
+    simple) ;;
+    *) echo "unknown unit type $type for $unit" >&2; exit 1 ;;
+  esac
+  {
+    printf '[Unit]\nDescription=GoSpot %s\nAfter=network-online.target\nWants=network-online.target' "${unit%.service}"
+    for w in "$@"; do printf ' %s.service' "$w"; done
+    # "+": the condition runs as root even where the daemon runs as RADIO_USER
+    # (it trusts only a root-owned paths file).
+    printf '\n\n[Service]\nType=%s\nExecCondition=+%s\nExecStart=%s\n' "$type" "$cond" "$exec"
+    [[ -z $post ]] || printf '%s\n' "$post"
+    [[ $nice == 0 ]] || printf 'Nice=%s\n' "$nice"
+    [[ $radio_user_units != *" $unit "* ]] || printf 'User=%s\nGroup=%s\n' "$RADIO_USER" "$RADIO_USER"
+    printf 'Restart=on-failure\nRestartSec=5\nTimeoutStartSec=60\n\n[Install]\nWantedBy=multi-user.target\n'
+  } >"$root$SYSTEMD_UNIT_DIR/$unit"
+}
+# The Pi-Star handlers' names stay, as thin wrappers over systemctl.
+handler_wrapper() { # handler_wrapper UNIT
+  printf '#!/bin/sh\n# Classic-style handler for %s: systemd runs the daemon (SVC-01).\ncase "$1" in\n  start|stop|restart|status) exec /bin/systemctl "$1" %s ;;\n  *) echo "usage: $0 start|stop|restart|status" >&2; exit 2 ;;\nesac\n' \
+    "$1" "$1" >"$root$GOSPOT_SBIN_DIR/$1"
+  chmod 755 "$root$GOSPOT_SBIN_DIR/$1"
+}
+radio_units=()
+list=$root$RADIO_SHARE_DIR/units
+: >"$list"
+for row in "${units_table[@]}"; do
+  IFS=: read -r s daemon type nice args <<<"$row"
+  [[ " ${services[*]} " == *" $s "* ]] || { echo "units table names $s, which is not in services" >&2; exit 1; }
+  wants=()
+  [[ $s == mmdvmhost ]] && wants=("${controller_wants[@]}")
+  [[ $s == dstarrepeater ]] && wants=("${dstar_wants[@]}")
+  radio_unit "$s.service" "$type" "$nice" "$condition $s" "$GOSPOT_BIN_DIR/$daemon${args:+ $args}" "${wants[@]}"
+  handler_wrapper "$s.service"
+  radio_units+=("$s.service")
+  printf '%s %s\n' "$s.service" "$daemon" >>"$list"
+done
+for s in "${services[@]}"; do
+  [[ -e $root$SYSTEMD_UNIT_DIR/$s.service ]] || { echo "service $s has no row in the units table" >&2; exit 1; }
+done
+# The Python 3 ports run in the foreground; gospot-remote decides itself
+# whether it is enabled.
+for entry in "${daemons[@]}"; do
+  daemon=${entry%%:*} unit=${entry#*:}
+  cond=/bin/true
+  [[ $daemon == gospot-remote ]] && cond="$GOSPOT_SBIN_DIR/gospot-remote --enabled"
+  radio_unit "$unit" simple 0 "$cond" "$GOSPOT_SBIN_DIR/$daemon"
+  handler_wrapper "$unit"
+  printf '%s %s\n' "$unit" "$daemon" >>"$list"
+done
+chmod 644 "$list"
+(IFS=,; echo "${radio_units[*]}")

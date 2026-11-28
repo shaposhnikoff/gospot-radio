@@ -25,6 +25,10 @@ type monitorRig struct {
 	restarts []string
 	fail     bool
 	logs     []string
+	// The controller entry (issue #30): mmdvmhost.service enabled, its last error.
+	unitOff bool
+	lastErr string
+	errRuns int
 }
 
 func newMonitorRig(t *testing.T, cfg monitorSettings) *monitorRig {
@@ -48,7 +52,12 @@ func newMonitorRig(t *testing.T, cfg monitorSettings) *monitorRig {
 			}
 			return nil
 		},
-		logf: func(f string, a ...any) { r.logs = append(r.logs, fmt.Sprintf(f, a...)) },
+		logf:    func(f string, a ...any) { r.logs = append(r.logs, fmt.Sprintf(f, a...)) },
+		enabled: func(_ context.Context, unit string) bool { return unit == modemUnit && !r.unitOff },
+		lastError: func(context.Context, time.Time) string {
+			r.errRuns++
+			return r.lastErr
+		},
 	}
 	r.m.quietUntil, r.m.lastStamp = r.now.Add(cfg.grace), r.stamp
 	return r
@@ -169,6 +178,73 @@ func TestMonitorDMRLoginFailureRestartsTheGatewayOrHost(t *testing.T) {
 	r2.tick()
 	if !slices.Contains(r2.restarts, "MMDVMHost") {
 		t.Fatalf("direct DMR: %v", r2.restarts)
+	}
+}
+
+// Issue #30: MMDVMHost itself is watched while a mode is on and its unit is
+// enabled; the outage carries its last error line.
+func TestMonitorWatchesTheController(t *testing.T) {
+	cfg := monitorSettings{enable: true, interval: 10 * time.Second, window: time.Hour, failAfter: 3, restartLimit: 3, action: "restart"}
+	r := newMonitorRig(t, cfg)
+	if c := r.mode(r.tick(), monitorController); c.State != "on" || c.Down {
+		t.Fatalf("running: %+v", c)
+	}
+	r.procs["MMDVMHost"] = false
+	r.lastErr = "MMDVMHost: UARTController.cpp:237: Assertion `!device.empty()' failed."
+	var st monitorState
+	for i := 0; i < 3; i++ {
+		st = r.tick()
+	}
+	c := r.mode(st, monitorController)
+	if c.State != "fail" || !c.Down || c.Process != "MMDVMHost" || c.LastError != r.lastErr || c.LastAction != "restarted MMDVMHost" {
+		t.Fatalf("down: %+v", c)
+	}
+	// DMR goes through DMRGateway, which runs: only the controller restarted MMDVMHost.
+	if !slices.Equal(r.restarts, []string{"MMDVMHost"}) {
+		t.Fatalf("restarts: %v", r.restarts)
+	}
+	if !strings.Contains(strings.Join(r.logs, "\n"), "monitor: MMDVMHost down since 12:00:20: MMDVMHost is not running; last error: "+r.lastErr) {
+		t.Fatalf("log: %v", r.logs)
+	}
+	if r.errRuns != 1 {
+		t.Fatalf("last error read %d times in 30 s", r.errRuns)
+	}
+	for i := 0; i < 6; i++ {
+		r.tick()
+	}
+	if r.errRuns != 2 {
+		t.Fatalf("last error read %d times in 90 s, want once a minute", r.errRuns)
+	}
+	// Running again: up, the error is gone.
+	r.procs["MMDVMHost"] = true
+	if c := r.mode(r.tick(), monitorController); c.State != "on" || c.Down || c.LastError != "" {
+		t.Fatalf("up again: %+v", c)
+	}
+	// Not an outage: the unit not enabled, a calibration, every mode off.
+	for name, setup := range map[string]func(r *monitorRig){
+		"unit not enabled": func(r *monitorRig) { r.unitOff = true },
+		"calibration":      func(r *monitorRig) { r.procs["MMDVMCal"] = true },
+		"modes off": func(r *monitorRig) {
+			r.host = strings.NewReplacer("[DMR]\nEnable=1", "[DMR]\nEnable=0", "[System Fusion]\nEnable=1", "[System Fusion]\nEnable=0").Replace(monitorHost)
+		},
+	} {
+		r := newMonitorRig(t, cfg)
+		r.procs["MMDVMHost"] = false
+		setup(r)
+		for i := 0; i < 5; i++ {
+			st = r.tick()
+		}
+		if c := r.mode(st, monitorController); c.State != "off" || c.Down || slices.Contains(r.restarts, "MMDVMHost") {
+			t.Fatalf("%s: %+v %v", name, c, r.restarts)
+		}
+	}
+	// MMDVMHost talking to the master directly: one restart per check.
+	r = newMonitorRig(t, monitorSettings{enable: true, interval: 10 * time.Second, window: time.Hour, failAfter: 1, restartLimit: 3, action: "restart"})
+	r.host = strings.Replace(monitorHost, "Address=127.0.0.1", "Address=203.0.113.5", 1)
+	r.procs["MMDVMHost"] = false
+	st = r.tick()
+	if !slices.Equal(r.restarts, []string{"MMDVMHost"}) || r.mode(st, "DMR").LastAction != "restarted MMDVMHost" {
+		t.Fatalf("direct DMR: %v %+v", r.restarts, r.mode(st, "DMR"))
 	}
 }
 

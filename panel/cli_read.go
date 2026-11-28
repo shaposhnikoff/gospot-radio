@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/url"
 	"os"
@@ -709,15 +710,20 @@ const hostFilesHint = "sudo systemctl start gospot-hostfiles.service"
 
 // unitEnabled: whether systemd starts the unit at boot (systemctl is-enabled;
 // it exits nonzero for a disabled unit, so only its answer counts).
-func unitEnabled(c *cli, unit string) bool {
-	ctx, cancel := context.WithTimeout(c.env.ctx, 3*time.Second)
-	defer cancel()
-	out, _ := c.env.run(ctx, "systemctl", "is-enabled", unit)
-	switch strings.TrimSpace(string(out)) {
-	case "enabled", "enabled-runtime":
-		return true
+func unitEnabled(c *cli, unit string) bool { return systemdUnitEnabled(c.env.ctx, c.env.run, unit) }
+
+// markerModem is [Modem] Hardware of a controller marker; exists is false
+// when the marker does not exist. A marker that cannot be read (gospot doctor
+// without sudo on a 0600 marker) counts as naming a modem.
+func markerModem(path string) (hardware string, exists bool) {
+	b, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "", false
+	case err != nil:
+		return "unknown", true
 	}
-	return false
+	return parseINI(bytes.NewReader(b)).get("Modem", "Hardware"), true
 }
 
 func doctorChecks(c *cli) []cliCheck {
@@ -750,12 +756,27 @@ func doctorChecks(c *cli) []cliCheck {
 			add("modem", "warn", "%s", st.Modem.Detail)
 		case strings.HasPrefix(st.Modem.Source, "process:"):
 			// MMDVMHost is not running: a fault only when it should run.
+			// The seeded marker has no Radio/Modem Type (issue #28): the
+			// radio is configured once one is chosen (issue #30).
 			enabled := unitEnabled(c, modemUnit)
-			_, merr := os.Stat(markerMMDVMHost)
+			hardware, marker := markerModem(markerMMDVMHost)
+			modesOn := false
+			for _, m := range d.Modes {
+				modesOn = modesOn || m.State != "off"
+			}
+			last := ""
+			if enabled || modesOn {
+				if e := modemLastError(ctx, c.env.run, now); e != "" {
+					last = "; last error: " + e
+				}
+			}
 			switch {
+			case marker && hardware == "" && modesOn:
+				add("modem", "fail", "%s: modes are on but no Radio/Modem Type is chosen "+
+					"(Configuration > General Configuration: choose the modem and Apply)%s", st.Modem.Detail, last)
 			case enabled:
-				add("modem", "fail", "%s (%s is enabled; see sudo gospot log mmdvmhost)", st.Modem.Detail, modemUnit)
-			case merr == nil:
+				add("modem", "fail", "%s (%s is enabled%s; see sudo gospot log mmdvmhost)", st.Modem.Detail, modemUnit, last)
+			case marker && hardware != "":
 				add("modem", "fail", "%s (%s is configured but not enabled: sudo systemctl enable --now %s)",
 					st.Modem.Detail, filepath.Base(markerMMDVMHost), modemUnit)
 			default:

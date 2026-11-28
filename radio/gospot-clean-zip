@@ -15,6 +15,14 @@ Then each program's [Log] (issue #26): FileLevel 0 or missing becomes 1, so
 the programs GoSpot shows in Live Logs write their daily file (P25Gateway and
 NXDNGateway carry no level, and a missing level is 0), and every FilePath
 must be LOG_DIR. Higher levels are kept.
+
+And MMDVMHost's [Modem] (issue #30): the Pi-Star file names the modem only
+with the old Port= key, but the MMDVMHost GoSpot builds reads Protocol= and
+UARTPort= and aborts at start when UARTPort is empty. The Radio/Modem Type
+handler of Configuration writes both; until a modem type is chosen the clean
+file carries Protocol=uart and UARTPort=<Port> right after Port=, so it is
+never one MMDVMHost cannot start with (it then reports the port it cannot
+open instead of failing an assertion).
 """
 import os
 import subprocess
@@ -62,6 +70,26 @@ def log_levels(text, member, log_dir):
     return "\n".join(lines)
 
 
+def modem_port(text, member):
+    """[Modem] of MMDVMHost: Protocol=uart and UARTPort=<Port> after Port= when missing."""
+    lines = text.split("\n")
+    start = next((i for i, l in enumerate(lines) if l.strip() == "[Modem]"), None)
+    if start is None:
+        fail(f"{member}: no [Modem] section")
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].strip().startswith("[")), len(lines))
+    keys = {}
+    for i in range(start + 1, end):
+        k, sep, v = lines[i].partition("=")
+        if sep and not lines[i].lstrip().startswith(("#", ";")):
+            keys.setdefault(k.strip(), (i, v.strip()))
+    port = keys.get("Port") or keys.get("UARTPort")
+    if port is None or not port[1]:
+        fail(f"{member}: [Modem] names no Port")
+    add = [f"{k}={v}" for k, v in (("Protocol", "uart"), ("UARTPort", port[1])) if k not in keys]
+    lines[port[0] + 1:port[0] + 1] = add
+    return "\n".join(lines)
+
+
 def main(argv):
     if len(argv) != 5:
         print(__doc__, file=sys.stderr)
@@ -81,6 +109,8 @@ def main(argv):
             seen.add(name)
             text = rebrand(table, "apply", table, "config_clean.zip:" + info.filename, data=src.read(info)).decode("utf-8")
             text = log_levels(text, info.filename, log_dir)
+            if name == "mmdvmhost":
+                text = modem_port(text, info.filename)
             new = zipfile.ZipInfo(name, info.date_time)
             new.compress_type = zipfile.ZIP_DEFLATED
             new.external_attr = 0o100644 << 16
