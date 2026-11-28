@@ -55,7 +55,7 @@ backup restores into GoSpot.
 | D-Star | `/etc/dstarrepeater`, `/etc/ircddbgateway`, `/etc/timeserver`, `/etc/starnetserver` |
 | Which controller runs (MMDVMHost or DStarRepeater) | `/etc/dstar-radio.mmdvmhost`, `/etc/dstar-radio.dstarrepeater` (`MARKER_*`) |
 | Remote control by RF | `/etc/gospot-remote` (`CONF_GOSPOT_REMOTE`) |
-| Host lists and ID databases | `/usr/local/etc/` (`GOSPOT_HOSTS_DIR`), updated by `gospot-hostfiles.timer` from [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) |
+| Host lists and ID databases | `/usr/local/etc/` (`GOSPOT_HOSTS_DIR`), updated by `gospot-hostfiles.timer` (daily) and `gospot-hostfiles-missing.timer` (a minute after boot while missing) from [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) |
 
 **Hotspot Security password.** The password of your BrandMeister hotspot
 (not your BrandMeister account password) is `Password=` in the

@@ -153,7 +153,8 @@ DMRGateway или, при `Type=Direct`, самого MMDVMHost; пропуск�
 DMR выключена); подняты ли все включённые сети; нет
 ли упавших служб; есть ли у платы адрес и разрешается ли имя сервера
 хост-файлов (DNS); есть ли `DMR_Hosts.txt` и `DMRIds.dat` и не старше ли они
-7 дней; заполнена ли корневая файловая система меньше чем на 85 %
+7 дней (`FAIL`/`WARN` с командой, которая скачает их сейчас:
+`sudo systemctl start gospot-hostfiles.service`); заполнена ли корневая файловая система меньше чем на 85 %
 (предупреждение) и 95 % (ошибка); синхронизированы ли часы; ошибки в журнале
 (с sudo) и строки `E:`/`F:` за последние 24 часа в сегодняшних и вчерашних
 журналах MMDVMHost и DMRGateway; `radio logging`: пишет ли журнал каждая
@@ -164,6 +165,22 @@ DMR выключена); подняты ли все включённые сет�
 [TROUBLESHOOTING](TROUBLESHOOTING.ru.md#у-шлюза-нет-журнала)); режимы,
 которые монитор сети считает упавшими. Каждая строка — `OK`, `WARN`, `FAIL` или `SKIP`; любой `FAIL` даёт
 код `1`.
+
+Остановленный MMDVMHost — неисправность, только если он должен работать. На
+новой плате (`mmdvmhost.service` не включён и нет маркера контроллера
+`/etc/dstar-radio.mmdvmhost`) `modem` и `DMR master` показывают `SKIP radio
+not enabled yet (Configuration > Apply)`. Когда юнит включён, остановленный
+MMDVMHost — это `FAIL ... (mmdvmhost.service is enabled; see sudo
+gospot log mmdvmhost)`; если маркер есть, а юнит выключен, — `FAIL ...
+(dstar-radio.mmdvmhost is configured but not enabled: sudo systemctl enable
+--now mmdvmhost.service)`. С контроллером D-StarRepeater `modem` — `SKIP`
+(проверка читает MMDVMHost).
+
+```text
+modem         SKIP    radio not enabled yet (Configuration > Apply)
+DMR master    SKIP    radio not enabled yet (Configuration > Apply)
+host files    FAIL    DMRIds.dat missing (sudo systemctl start gospot-hostfiles.service)
+```
 
 ### Журналы (sudo)
 

@@ -338,7 +338,7 @@ upgrade would replace the locally built packages with the repository's.
 
 `boot-test.sh` checks that the installed system actually runs: it enters a
 copy of the image with `chroot` (natively or through qemu-user, as above), runs first boot, starts the
-three panel listeners as their units do and probes them on loopback (23
+three panel listeners as their units do and probes them on loopback (24
 checks: packages and units, first-boot credentials and TLS key pair, the
 status API, operator UI, kiosk, and `/manage/` refusing no or wrong
 credentials and accepting the first-boot password). It never mounts a host

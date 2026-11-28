@@ -56,7 +56,7 @@ Configuration → Remote Access Password задаёт его и тем же зн
 | D-Star | `/etc/dstarrepeater`, `/etc/ircddbgateway`, `/etc/timeserver`, `/etc/starnetserver` |
 | Какой контроллер работает (MMDVMHost или DStarRepeater) | `/etc/dstar-radio.mmdvmhost`, `/etc/dstar-radio.dstarrepeater` (`MARKER_*`) |
 | Удалённое управление по эфиру | `/etc/gospot-remote` (`CONF_GOSPOT_REMOTE`) |
-| Списки хостов и базы ID | `/usr/local/etc/` (`GOSPOT_HOSTS_DIR`), обновляет `gospot-hostfiles.timer` из [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) |
+| Списки хостов и базы ID | `/usr/local/etc/` (`GOSPOT_HOSTS_DIR`), обновляют `gospot-hostfiles.timer` (раз в сутки) и `gospot-hostfiles-missing.timer` (через минуту после загрузки, если их нет) из [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) |
 
 **Пароль Hotspot Security.** Пароль вашего хотспота в BrandMeister (не
 пароль учётной записи BrandMeister) — это `Password=` в секции

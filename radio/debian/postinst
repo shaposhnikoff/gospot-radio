@@ -26,5 +26,9 @@ fi
 ldconfig
 if [ -d /run/systemd/system ]; then
     # Data sets only; radio services are enabled by the operator or radio/migrate-board.
-    systemctl enable --now gospot-hostfiles.timer >/dev/null
+    systemctl enable --now gospot-hostfiles.timer gospot-hostfiles-missing.timer >/dev/null
+    # Missing host files (a new board, a failed first download) are fetched
+    # now rather than at the next daily run; the unit's condition makes this
+    # a no-op when they are present (issue #27).
+    systemctl start --no-block gospot-hostfiles-missing.service
 fi

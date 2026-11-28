@@ -1,0 +1,56 @@
+Issue #27 (no host files for up to ~2 h after first boot; doctor "modem FAIL" on a new board), branch fix-27-hostfiles, 2026-11-28
+Local builds and stand runs set REFERENCE_BINARIES_BIN_DIR/SBIN_DIR to ../../../pi-star-new/... (the worktree is one level deeper); gospot.conf restored and chmod 644 afterwards.
+
+## Cause (read-only, fresh board 192.168.210.196, v0.12.4 image, systemd 257)
+gospot-hostfiles.timer: OnBootSec=10min, OnCalendar=daily, RandomizedDelaySec=2h, Persistent=true.
+The random delay also delays the boot run; at 26 min uptime the next run was 38 min away (15:20:58 GMT).
+mmdvmhost.service disabled, no /etc/dstar-radio.mmdvmhost, /etc/mmdvmhost seeded -> doctor "modem FAIL MMDVMHost не запущен."
+journal: "mmdvmhost: not started: unconfigured (no controller marker)" -> "Skipped due to 'exec-condition'".
+
+## Design
+radio/hostfiles-units (called by radio/build-deb) writes:
+  gospot-hostfiles.service            HostFilesUpdate.sh, one-shot (unchanged)
+  gospot-hostfiles.timer              daily, RandomizedDelaySec=2h (unchanged)
+  gospot-hostfiles-missing.timer      OnBootSec=1min, AccuracySec=10s, no random delay
+  gospot-hostfiles-missing.service    ConditionPathExists=|!<GOSPOT_HOSTS_DIR>/DMRIds.dat, |!.../DMR_Hosts.txt;
+                                      ExecStart=/usr/bin/systemctl start gospot-hostfiles.service;
+                                      Restart=on-failure, RestartSec=HOSTFILES_MIN_INTERVAL (>= 60; 600),
+                                      StartLimitIntervalSec=1d, StartLimitBurst=37 (about 6 h of retries)
+radio/debian/postinst: enable --now both timers; start --no-block gospot-hostfiles-missing.service (no-op when the files exist).
+gospot.conf: IMAGE_ENABLE_UNITS gains gospot-hostfiles-missing.timer (image enables it; verify-artifact and boot-test check it).
+doctor: MMDVMHost not running -> FAIL when mmdvmhost.service is enabled or the controller marker exists, otherwise
+SKIP "radio not enabled yet (Configuration > Apply)" for modem and DMR master; D-StarRepeater controller -> modem SKIP;
+host files hint "sudo systemctl start gospot-hostfiles.service" (was "run gospot update", which also upgrades packages).
+
+## Unit tests (from dashboard/)
+npm test: 73 + 7 pass, 0 fail
+go -C ../panel vet ./... && go -C ../panel test ./...: ok (new TestCLIDoctorRadioNotEnabled: new board skip, host files fail hint, enabled -> fail, marker -> fail with enable command, modem fault from the log -> fail, D-StarRepeater -> skip)
+python3 -B -m unittest discover -s ../panel/helper: Ran 82 tests, OK
+python3 -B -m unittest discover -s ../radio -p 'test_gospot_*.py': Ran 96 tests, OK (skipped=4); new test_gospot_hostfiles_units.py (5 tests: unit contents, systemd-analyze verify, RestartSec floor 60, bad interval refused, build-deb uses it, postinst + IMAGE_ENABLE_UNITS)
+debian/test-gospot-conf-merge.sh, debian/test-gospot-apt-source.sh, ../radio/test_seed_configs.sh, scripts/test-install-release.sh, scripts/test-release-notes.sh: PASS
+../image/stage-local/01-firstboot/tests/test_firstboot.sh: PASS firstboot: 10 checks (not changed)
+../image/stage-local/00-packages/tests/test_apt_park.sh: PASS
+
+## Packages
+scripts/build-deb -> build/release-80PkQT/gospot_0.12.6-1_armhf.deb (4f3071c45dd81b1e1e6c52f646dabdcc3aed60fe293d85ab294f746edb7e9343)
+bash scripts/test-deb-entry <deb>: exit 0, 8 PASS
+PASS native artifact audit: 80 files; no PHP or classic runtime
+PASS exact ARM binary: /usr/bin/gospot runs the CLI mode (version 0.12.6-1, completion, usage exit 2)
+packaged /etc/gospot/gospot.conf: IMAGE_ENABLE_UNITS=...,gospot-hostfiles.timer,gospot-hostfiles-missing.timer
+radio/build-deb bookworm -> build/bookworm/gospot-radio_0.12.6-1_armhf.deb (6c0244a73c5e02bff9b0445a89f40491c0e2030d115ae4fd6b3106943906c802): exit 0;
+  ships lib/systemd/system/gospot-hostfiles{,-missing}.{service,timer} 0644; postinst sh -n OK, enables both timers, starts the trigger --no-block
+
+## Stand qa/real-write/run.sh (one at a time)
+### default: exit 0
+PASS status panel: /metrics 404 with METRICS_ENABLE=0; /api/status modem and master from the process table, ...
+PASS on-disk settings: Callsign=DEMO1 -> DEMO2; master Address=192.0.2.11 -> 192.0.2.12; all other bytes unchanged
+PASS confirmed operator rollback: both original files byte-identical, previous.json consumed
+PASS injected settings failure: both files restored, service recovery order, no pending state, UI reread
+### --cli: exit 0
+PASS CLI: 25 gospot runs inside the stand; ... (the stand does not run doctor; its states are covered by the Go tests)
+Both stands ran before the last change, the doctor hint text "see sudo gospot log mmdvmhost"; Go tests and the package were rerun after it.
+
+## Not run
+A live run of the new units on a board (read-only access only; no writes on 192.168.210.196 or gospot3) and a user-manager
+experiment of Restart=on-failure with the triggering conditions (not permitted in this session). systemd-analyze verify (255) passes;
+both boards have /usr/bin/systemctl (merged /usr) and systemd >= 244 (Restart= for Type=oneshot): gospot3 252, .196 257.

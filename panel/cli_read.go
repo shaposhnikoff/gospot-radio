@@ -703,6 +703,23 @@ func cliDoctor(c *cli, args []string) error {
 	return nil
 }
 
+// hostFilesHint: the command that runs the host-file update now (the unit of
+// gospot-radio; it skips a run within HOSTFILES_MIN_INTERVAL of the last check).
+const hostFilesHint = "sudo systemctl start gospot-hostfiles.service"
+
+// unitEnabled: whether systemd starts the unit at boot (systemctl is-enabled;
+// it exits nonzero for a disabled unit, so only its answer counts).
+func unitEnabled(c *cli, unit string) bool {
+	ctx, cancel := context.WithTimeout(c.env.ctx, 3*time.Second)
+	defer cancel()
+	out, _ := c.env.run(ctx, "systemctl", "is-enabled", unit)
+	switch strings.TrimSpace(string(out)) {
+	case "enabled", "enabled-runtime":
+		return true
+	}
+	return false
+}
+
 func doctorChecks(c *cli) []cliCheck {
 	var out []cliCheck
 	add := func(name, status, format string, a ...any) {
@@ -719,17 +736,38 @@ func doctorChecks(c *cli) []cliCheck {
 		add("status panel", "fail", "%v", errors.Join(derr, serr))
 	} else {
 		add("status panel", "ok", "gospot-panel %s answers on port %d", d.Version, cfgPanelPort)
+		// notEnabled: MMDVMHost is not running and nothing says it should
+		// (a new board): the radio checks are skipped, not failed.
+		notEnabled := ""
 		switch {
 		case d.Controller == "none":
 			add("modem", "warn", "no controller configured (Configuration > Control Software)")
+		case d.Controller == "dstarrepeater":
+			add("modem", "skip", "the controller is D-StarRepeater; this check reads MMDVMHost")
 		case st.Modem.State == "up":
 			add("modem", "ok", "%s", st.Modem.Detail)
 		case st.Modem.State == "unknown":
 			add("modem", "warn", "%s", st.Modem.Detail)
+		case strings.HasPrefix(st.Modem.Source, "process:"):
+			// MMDVMHost is not running: a fault only when it should run.
+			enabled := unitEnabled(c, modemUnit)
+			_, merr := os.Stat(markerMMDVMHost)
+			switch {
+			case enabled:
+				add("modem", "fail", "%s (%s is enabled; see sudo gospot log mmdvmhost)", st.Modem.Detail, modemUnit)
+			case merr == nil:
+				add("modem", "fail", "%s (%s is configured but not enabled: sudo systemctl enable --now %s)",
+					st.Modem.Detail, filepath.Base(markerMMDVMHost), modemUnit)
+			default:
+				notEnabled = "radio not enabled yet (Configuration > Apply)"
+				add("modem", "skip", "%s", notEnabled)
+			}
 		default:
 			add("modem", "fail", "%s", st.Modem.Detail)
 		}
-		if d.DMR == nil || !d.DMR.Network || st.Master.State == "off" {
+		if notEnabled != "" {
+			add("DMR master", "skip", "%s", notEnabled)
+		} else if d.DMR == nil || !d.DMR.Network || st.Master.State == "off" {
 			add("DMR master", "skip", "DMR network is off")
 		} else if st.Master.State == "up" {
 			add("DMR master", "ok", "logged in: %s", joinOr(d.DMR.Masters, "-"))
@@ -779,15 +817,16 @@ func doctorChecks(c *cli) []cliCheck {
 		}
 	}
 
-	// Host files.
+	// Host files: gospot-hostfiles.service runs HostFilesUpdate.sh (its timers
+	// fetch missing files a minute after boot, the rest once a day).
 	for _, name := range []string{"DMR_Hosts.txt", "DMRIds.dat"} {
 		p := filepath.Join(gospotHostsDir, name)
 		fi, err := os.Stat(p)
 		switch {
 		case err != nil:
-			add("host files", "fail", "%s missing (run gospot update)", name)
+			add("host files", "fail", "%s missing (%s)", name, hostFilesHint)
 		case now.Sub(fi.ModTime()) > 7*24*time.Hour:
-			add("host files", "warn", "%s is %d days old (run gospot update)", name, int(now.Sub(fi.ModTime()).Hours()/24))
+			add("host files", "warn", "%s is %d days old (%s)", name, int(now.Sub(fi.ModTime()).Hours()/24), hostFilesHint)
 		default:
 			add("host files", "ok", "%s updated %s", name, fi.ModTime().UTC().Format("2006-01-02 15:04 UTC"))
 		}
