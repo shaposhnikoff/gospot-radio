@@ -52,12 +52,12 @@ npm ci
 ```sh
 cd dashboard
 scripts/build-deb                       # без аргументов и без опций
-DEB_VERSION=0.11.0+local.1 scripts/build-deb
+DEB_VERSION=0.12.0+local.1 scripts/build-deb
 ```
 
 Скрипт **не принимает аргументов**; единственный вход — переменная окружения
 `DEB_VERSION`. Без неё версия берётся из строки `Version:` в
-`debian/control` (сейчас `0.11.0-1`); CI использует
+`debian/control` (сейчас `0.12.0-1`); CI использует
 `${base}+ci.${GITHUB_RUN_NUMBER}`. Версия должна подходить под
 `^[0-9][A-Za-z0-9.+~-]*$` и пройти `dpkg --validate-version`.
 
@@ -146,7 +146,7 @@ cd radio
 ./build-libs.sh  [bookworm|trixie]      # по умолчанию bookworm
 ./build-dstar.sh [bookworm|trixie]      # по умолчанию bookworm
 ./build-deb      [bookworm|trixie]      # по умолчанию bookworm; сам вызывает два предыдущих
-DEB_VERSION=0.11.0+local.1 ./build-deb trixie
+DEB_VERSION=0.12.0+local.1 ./build-deb trixie
 ```
 
 `build-libs.sh` собирает три разделяемые библиотеки, которых нет в Debian, но
