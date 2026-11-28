@@ -86,7 +86,10 @@ DEB_VERSION=0.10.0+local.1 scripts/build-deb
    прерыванием сборки при оставшемся placeholder. Для каждого юнита пишется
    drop-in `50-gospot.conf`; у `gospot-wizard` в drop-in добавляются две
    строки `LoadCredential=` и `StateDirectory=`.
-7. Установка семи root-помощников из `../panel/helper/`, файла настроек как
+7. Запись `GOSPOT_CLI` (`/usr/bin/gospot`, CLI-01): короткая обёртка
+   `exec <DASHBOARD_LIB_DIR>/panel cli "$@"`, режим `0755` (проверка пакета
+   не допускает символических ссылок, поэтому это скрипт, а не ссылка).
+8. Установка семи root-помощников из `../panel/helper/`, файла настроек как
    единственного conffile `/etc/gospot/gospot.conf`, `gospot.conf.default`,
    `gospot-conf-merge`, `gospot-migrate` и дерева интерфейса; ключа
    apt-репозитория `debian/gospot-archive-keyring.gpg` как `APT_REPO_KEYRING`
@@ -95,12 +98,12 @@ DEB_VERSION=0.10.0+local.1 scripts/build-deb
    который `postinst` запускает после слияния настроек, а `prerm` — при
    удалении (см.
    [INSTALL.ru.md](INSTALL.ru.md#источник-который-ведёт-пакет-gospot)).
-8. `node scripts/audit-native.mjs` — отвергает символические ссылки,
+9. `node scripts/audit-native.mjs` — отвергает символические ссылки,
    необычные файлы, любой путь со `classic`, `compat` или `docroot`, файлы
    `.php*`/`.phtml`/`.phar`, байты `<?php`/`<?=` где угодно, `php` в поле
    зависимостей и команды `php-fpm`/`php-cgi`/`php` в юнитах и
    maintainer-скриптах.
-9. Запись детерминированного `DEBIAN/md5sums` (conffile намеренно исключён) и
+10. Запись детерминированного `DEBIAN/md5sums` (conffile намеренно исключён) и
    сборка через `dpkg-deb --root-owner-group`.
 
 Результат и напечатанная SHA-256:
@@ -125,7 +128,9 @@ bash scripts/test-deb-entry build/release-<id>/gospot_<версия>_armhf.deb
 перенаправление `/admin/configure.php` →
 `https://…:8788/manage/#configuration` и HTTPS-слушатель управления
 (анонимно `401`, с Basic `gospot:<пароль>` — `200` с побайтово совпадающими
-HTML и ресурсами). Переменная `NATIVE_BROWSER=1` добавляет проход через
+HTML и ресурсами), а также CLI: `/usr/bin/gospot` — ожидаемая обёртка,
+`cli version` сообщает версию пакета, `cli completion bash` и ошибка
+использования (код `2`). Переменная `NATIVE_BROWSER=1` добавляет проход через
 браузер.
 
 ## 3. Пакет радиоплатформы (`gospot-radio`)
@@ -492,6 +497,7 @@ qa/real-write/run.sh --bm
 qa/real-write/run.sh --monitor
 qa/real-write/run.sh --modes
 qa/real-write/run.sh --profiles
+qa/real-write/run.sh --cli
 qa/real-write/run.sh --preview             # интерактивный стенд, без проверок
 qa/real-write/run.sh --dist build/release-<id>/ui   # взять готовый релиз вместо пересборки
 ```
@@ -520,6 +526,7 @@ qa/real-write/run.sh --dist build/release-<id>/ui   # взять готовый 
 | `--monitor` | YSF включён, вместо `YSFGateway` — заглушка, `MONITOR_INTERVAL=2`, `MONITOR_FAIL_AFTER=2`, `MONITOR_MODES=YSF`: монитор показывает YSF зелёным; заглушку убивают, и она один раз перезапускается через `sudo gospot-monitor` (тестовый `systemctl` это записывает), API и админка сообщают `YSF Net down since HH:MM, restarted 1×`; второй перезапуск её поднимает, строка исчезает; в журнале мастера есть строки о падении, перезапуске и восстановлении; радиофайлы и юниты DMR/MMDVMHost не тронуты. Остальные сценарии идут с `MONITOR_ENABLE=0`. |
 | `--modes` | CFG-01, DMR включён, установлены значения YSFGateway по умолчанию: включение YSF показывает его раздел без записи, перезагрузки и перезапуска; одно Apply пишет `Enable=1` в `[System Fusion]`/`[System Fusion Network]` и WiresX passthrough, не трогает `[General]`, `[DMR]`, `[DMR Network]`, `[Modem]`, владельца и права; после повторного открытия через меню значение на месте; выключение YSF пишет `Enable=0` и сохраняет настройки YSF; на телефоне 390 px уход без Apply ничего не пишет. |
 | `--profiles` | PROF-01: профиль A (DMR, 438.800 МГц симплекс, CC1) и профиль B (DMR выключен, YSF включён, 433.450 МГц, стартовый хост YSF00001) сохраняются со страницы Configuration (JSON 0600, владелец `gospot-wizard`, только `PROFILE_CONTROLS`); A, B, A применяются на странице Profiles через разницу и Confirm Apply: B меняет только переключатели, частоты и стартовый хост в `/etc/MMDVM-Host.ini`, DMRGateway и YSFGateway, позывной/ID/`[Modem]`/владелец и права прежние, перезапущены DMRGateway и затем MMDVMHost; A → B → A побайтово равны; повторное применение ничего не пишет; инъекция сбоя MMDVMHost — откат и сообщение об ошибке; устаревшая разница — 409; шапка админки показывает профиль и `(modified)`; экспорт, импорт (неизвестный элемент — 422), переименование, удаление; секретов нет в ответах, на странице и в экспорте; 1280 px и 390 px. |
+| `--cli` | CLI-01: командная строка `gospot` внутри контейнера (обёртка из пакета, `MANAGEMENT_PORT` направлен на слушатель стенда, пароль администратора и сертификат в `WIZARD_CONFIG_DIR`): Colour Code на странице Configuration `1 → 7` и Quick Edit `[DMR] ColorCode 1 → 5` — сначала на странице, затем через `gospot` с той же фикстуры — дают побайтово одинаковые INI и те же перезапуски (DMRGateway, затем MMDVMHost; MMDVMHost); страница показывает значение, записанное CLI; неверное значение — `422` без записи; ключ BrandMeister API, введённый на странице и прочитанный `gospot keys set` из stdin, даёт одинаковые байты, владельца и права `/etc/bmapi.key`; без sudo команды управления отказывают; `power`, `factory-reset` и `restore` без `--yes` отказывают; `service restart` сообщает об отсутствии маршрута API; всё это время снимаются командные строки и окружения всех процессов контейнера — ни ключа, ни пароля администратора нет ни там, ни в выводе CLI, ни в журналах служб |
 | `--preview` | Собирает и запускает `preview.go` как loopback-шлюз HTTP и печатает его адрес для ручного осмотра. В релиз не входит и для настоящей платы не предназначен |
 
 Как устроена изоляция — и, значит, что означает результат:

@@ -9,10 +9,20 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 )
 
 func main() {
+	// The gospot command-line interface (CLI-01): "panel cli ..." (the
+	// packaged /usr/bin/gospot wrapper) or an executable named gospot.
+	if len(os.Args) > 1 && os.Args[1] == "cli" {
+		os.Exit(cliMain(os.Args[2:]))
+	}
+	if filepath.Base(os.Args[0]) == "gospot" {
+		os.Exit(cliMain(os.Args[1:]))
+	}
 	config := flag.String("config", settingsPath, "dashboard settings file (gospot.conf)")
 	listen := flag.String("listen", "", "HTTP status listen address (default :PANEL_PORT)")
 	admin := flag.String("admin-listen", "", "serve only the HTTPS settings wizard at this address")

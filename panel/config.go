@@ -144,6 +144,8 @@ func applySettings(s settings) error {
 	jitter, jitterLimit := path("GOSPOT_JITTER_LOG"), seconds("JITTER_TIMEOUT", 1, 9999)
 	calIdle := seconds("CALIBRATION_IDLE_TIMEOUT", 5, 3600)
 	path("SHELLINABOX_DEFAULTS")
+	path("GOSPOT_CLI") // the CLI wrapper (scripts/build-deb)
+	path("WIZARD_CONFIG_DIR")
 	bmKey := path("BM_API_KEY_FILE")
 	tgifKey := path("TGIF_API_KEY_FILE")
 	baseURL := func(key string, schemes ...string) string {

@@ -104,6 +104,14 @@ Backup/Restore принимает классический архив `Pi-Star_C
 Любая запись идёт через ограниченный помощник, проверяется, сверяется с
 ревизией формы и откатывается, если служба не поднялась.
 
+**Командная строка** — `gospot` на плате ([docs/CLI.ru.md](docs/CLI.ru.md)):
+`status`, `heard -f`, `log -f`, `doctor`, `config show/set`, Expert, менеджеры
+связей, BrandMeister и TGIF, калибровка, резервная копия и восстановление,
+обновление, питание, Wi-Fi, профили и другое, у каждой команды есть `--json`.
+Это клиент того же API управления, что и страница админки, поэтому её записи —
+это записи страницы; для изменений нужен `sudo`, секреты читаются из stdin и
+никогда не передаются в командной строке.
+
 ## Поддерживаемое оборудование и ОС
 
 | | Поддержка |
@@ -128,7 +136,7 @@ OS. Оба пути, включая переход с существующей �
 | [`radio/`](radio) | Пакет `gospot-radio`: радиобинарники, пересборка D-Star, обработчики служб на Python 3, таблица переименований, перевод платы |
 | [`image/`](image) | Локальная сборка образа Trixie armhf (Docker + pi-gen), юнит первой загрузки, офлайн-проверка, запуск в QEMU |
 | `Pi-Star_DV_Dash/` (the classic Pi-Star dashboard, kept outside this repository) | Классическая панель, закреплённая как эталон поведения, только для чтения |
-| [`docs/`](docs) | Документация верхнего уровня на двух языках, в том числе справочник HTTP API с примерами `curl` и `jq`, [docs/API.ru.md](docs/API.ru.md) |
+| [`docs/`](docs) | Документация верхнего уровня на двух языках, в том числе справочник HTTP API с примерами `curl` и `jq`, [docs/API.ru.md](docs/API.ru.md), и командная строка, [docs/CLI.ru.md](docs/CLI.ru.md) |
 
 Все пути, порты, имена юнитов и служебных учётных записей лежат в **одном**
 файле — [`dashboard/gospot.conf`](dashboard/gospot.conf), на
@@ -139,11 +147,11 @@ OS. Оба пути, включая переход с существующей �
 
 - Юнит-тесты: Go (`go test ./...` в `panel/`), Python-помощники
   (`panel/helper/test_*.py`, `radio/test_*.py`) и интерфейс (`npm test`).
-- 18 сценариев в Chromium на изолированном стенде с настоящим Go-бэкендом,
+- 19 сценариев в Chromium на изолированном стенде с настоящим Go-бэкендом,
   настоящими помощниками и тестовыми юнитами systemd —
   `dashboard/qa/real-write/run.sh` (`--configure`, `--expert`,
   `--services`, `--backup`, `--css`, `--factory`, `--wifi`, `--calibration`,
-  `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`) и `qa/kiosk_screens.py`.
+  `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`, `--cli`) и `qa/kiosk_screens.py`.
   Каждый сценарий открывает страницу, пишет, читает заново, побайтово сверяет
   файлы на диске и проверяет откат.
 - 81 офлайн-проверка готового образа (`image/verify-artifact.sh`): пакеты и
@@ -178,7 +186,7 @@ DStarRepeater, MMDVMCal и межрежимные мосты. Они остаю�
 
 В бэклоге, не в поставке (см. [docs/BACKLOG.md](docs/BACKLOG.md) и
 [issues](https://github.com/shaposhnikoff/gospot-radio/issues)): подписки
-BrandMeister, профили как в openSPOT, интерфейс командной строки `gospot`,
+BrandMeister, профили как в openSPOT,
 радиобинарники из исходников g4klx, пакеты и образ arm64. Обсуждение —
 [GitHub Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions),
 руководства — [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki).

@@ -23,6 +23,7 @@ GoSpot — это совместимый с Pi-Star дашборд хотспо�
 | Экран на стену (kiosk) | `http://<host>:8789/kiosk` | `gospot-stage.service` |
 | Админка | `https://<host>:8788/manage/` | `gospot-wizard.service` |
 | API состояния (только loopback) | `http://127.0.0.1:8787/` | `gospot-panel.service` |
+| Командная строка | `gospot` на плате ([раздел 16](#16-командная-строка-gospot)) | — |
 
 Один и тот же бинарник `/usr/lib/gospot/panel` работает во всех трёх ролях;
 роль задаёт флаг в юните:
@@ -1900,3 +1901,27 @@ groups:
 радиоюниты как шкала состояний. В Grafana: **Dashboards → New → Import**,
 загрузите файл и выберите источник данных Prometheus. Переключатель
 **Board** вверху выбирает одну или несколько плат по метке `instance`.
+
+## 16. Командная строка (`gospot`)
+
+`gospot` делает из оболочки на плате то же, что и страницы. Это клиент тех же
+слушателей: он читает панель состояния на `127.0.0.1:PANEL_PORT` без входа и
+отправляет каждое изменение через HTTPS API управления на
+`127.0.0.1:MANAGEMENT_PORT`, поэтому изменение, сделанное через `gospot`,
+проверяется, записывается, сопровождается перезапуском и откатывается точно
+так же, как то же изменение на странице.
+
+```sh
+gospot status                         # любой пользователь
+gospot heard -f
+gospot doctor
+sudo gospot config set dmrColorCode=7 # изменения — через sudo (файл пароля администратора доступен только root)
+sudo gospot expert set mmdvmhost DMR ColorCode=5
+sudo gospot keys set bm key apikey < bm-key.txt   # секреты из stdin, никогда в аргументах
+sudo gospot power reboot --yes
+```
+
+У каждой команды есть `--json`; коды завершения: `0` — успех, `1` — ошибка,
+`2` — неверное использование. Полный справочник, команды, для которых пока
+нет маршрута API (`service start|stop|restart`), и то, как CLI проверяется, —
+в [CLI.ru.md](CLI.ru.md).

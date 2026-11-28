@@ -20,6 +20,7 @@ port, unit name and limit comes from the settings file — the repository copy
 | Wall screen (kiosk) | `http://<host>:8789/kiosk` | `gospot-stage.service` |
 | Admin dashboard | `https://<host>:8788/manage/` | `gospot-wizard.service` |
 | Status/data API (loopback) | `http://127.0.0.1:8787/` | `gospot-panel.service` |
+| Command line | `gospot` on the board ([section 16](#16-the-command-line-gospot)) | — |
 
 One binary, `/usr/lib/gospot/panel`, runs in all three roles; the role is a
 command-line flag set in each unit:
@@ -1869,3 +1870,26 @@ loss; monitor and systemd restarts; the radio units as a state timeline. In
 Grafana: **Dashboards → New → Import**, upload the file and choose your
 Prometheus data source. The **Board** selector at the top picks one or more
 boards by their `instance` label.
+
+## 16. The command line (`gospot`)
+
+`gospot` does from a shell on the board what the pages do. It is a client of
+the same listeners: it reads the status panel on `127.0.0.1:PANEL_PORT`
+without a login and sends every change through the HTTPS management API on
+`127.0.0.1:MANAGEMENT_PORT`, so a change made with `gospot` is checked,
+written, restarted and rolled back exactly as the same change on the page.
+
+```sh
+gospot status                         # any user
+gospot heard -f
+gospot doctor
+sudo gospot config set dmrColorCode=7 # changes need sudo (the admin password file is root-only)
+sudo gospot expert set mmdvmhost DMR ColorCode=5
+sudo gospot keys set bm key apikey < bm-key.txt   # secrets from stdin, never as arguments
+sudo gospot power reboot --yes
+```
+
+Every command takes `--json`; exit codes are `0` ok, `1` failure, `2` usage.
+The full reference, the commands without an API route yet (`service
+start|stop|restart`) and how the CLI is tested are in
+[CLI.md](CLI.md).

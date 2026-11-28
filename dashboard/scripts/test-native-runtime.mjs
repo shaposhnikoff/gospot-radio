@@ -112,6 +112,18 @@ try {
     assert.deepEqual(result.body, readFileSync(join(ui, resource)));
   }
   console.log('PASS exact ARM binary: authenticated HTTPS management HTML/assets match package; anonymous request rejected; no PHP process or radio command used');
+
+  // CLI-01: GOSPOT_CLI runs the packaged binary in its CLI mode.
+  const wrapper = readFileSync(join(root, settings.GOSPOT_CLI), 'utf8');
+  assert.equal(wrapper, `#!/bin/sh\n# GoSpot command-line interface (docs/CLI.md).\nexec ${settings.DASHBOARD_LIB_DIR}/panel cli "$@"\n`);
+  const version = JSON.parse(execFileSync(runner, [...prefix, 'cli', '--config', testSettings, '--json', 'version'], { encoding: 'utf8' }));
+  const control = readFileSync(join(root, 'DEBIAN/control'), 'utf8').match(/^Version: (.+)$/m)[1];
+  assert.equal(version.cli, control);
+  assert.match(execFileSync(runner, [...prefix, 'cli', 'completion', 'bash'], { encoding: 'utf8' }), /complete -F _gospot gospot/);
+  let usage = 0;
+  try { execFileSync(runner, [...prefix, 'cli', '--config', testSettings, 'frobnicate'], { stdio: 'ignore' }); } catch (e) { usage = e.status; }
+  assert.equal(usage, 2);
+  console.log(`PASS exact ARM binary: ${settings.GOSPOT_CLI} runs the CLI mode (version ${version.cli}, completion, usage exit 2)`);
   if (process.env.NATIVE_BROWSER === '1') {
     const { checkOperator } = await import('../qa/native_package_browser.mjs');
     await checkOperator(origin, work);
