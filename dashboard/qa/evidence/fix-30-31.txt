@@ -1,0 +1,82 @@
+Issues #30 (P1, fresh board: MMDVMHost dies at start, systemd says success) and #31 (yellow highlight while no modem is chosen), branch fix-30-31 from main 5580f65, 2026-11-28
+Local builds and stand runs set REFERENCE_BINARIES_BIN_DIR/SBIN_DIR to ../../../pi-star-new/... (the worktree is one level deeper); gospot.conf restored and chmod 644 afterwards.
+radio/build/bookworm/{radio,dstar} copied from the repo-01 worktree (same build-radio.sh/build-dstar.sh stamps 8fda5335.../e691a072...).
+
+## Cause (read-only, 192.168.210.196 and the issue)
+/etc/mmdvmhost from config_clean.zip: [Modem] Port=/dev/ttyACM0 only (no Protocol, no UARTPort); MMDVMHost 218a017 reads UARTPort
+and aborts in CUARTController (Assertion `!device.empty()'). mmdvmhost.service was Type=forking: the parent exits 0 at once, a child
+that dies before systemd looks for it leaves nothing -> "Started" + "Deactivated successfully", no Restart=on-failure.
+At the time of this check .196 (gospot 0.12.5) has marker Hardware=mmdvmhsdualhatgpio but /etc/mmdvmhost still without UARTPort
+(an Apply from a page loaded before the modem was chosen posts confHardware="" and skips the modem handler); mmdvmhost.service and
+gospot-watchdog.service disabled and inactive. gospot3: mmdvmhost.service enabled/active (Type=forking), gospot-watchdog disabled.
+MMDVMHost source at RADIO_SRC_MMDVMHOST_REV: built with -DOLED -DHD44780 (build-radio.sh), daemon mode prints "Dropping root
+permissions in daemon mode is disabled." and keeps root; daemon mode forces DisplayLevel 0 and dup2()s stderr into the log file;
+no SIGHUP reload, SIGUSR1 re-reads the INI (not used by GoSpot).
+
+## Design
+#30.1 panel/configure_page.go cfgRadioStart (planCfgApply, planCfgRaw): an Apply that restarts the radio and leaves an MMDVMHost mode
+  (D-Star, DMR, System Fusion, P25, NXDN, M17, POCSAG, FM, AX.25) on, with the controller MMDVMHost and no [Modem] Hardware in the
+  marker and none posted -> cfgError "Radio/Modem Type: choose your modem first (General Configuration). MMDVMHost cannot start with
+  <modes> on and no Radio/Modem Type; nothing was changed." A board without any marker is exempt (the row is not shown; Apply creates
+  the marker, #28). Profiles use the same planner. config_clean.zip (radio/gospot-clean-zip) gets Protocol=uart and UARTPort=<Port>
+  after Port= (seed and Factory Reset); the hardware handler already wrote Port/Protocol/UARTPort. gospot-radio-condition refuses
+  mmdvmhost with "[Modem] UARTPort is empty: choose the Radio/Modem Type in Configuration (General Configuration) and Apply"
+  (Protocol uart or missing); the watchdog therefore leaves it alone.
+#30.2 MMDVMHost runs in the foreground: Type=exec, ExecStart=gospot-radio-foreground BINARY INI, which writes a copy of the INI with
+  [General] Daemon=0 and [Log] DisplayLevel=0 (what daemon mode forces) to RuntimeDirectory=$RADIO_RUNTIME_DIR/mmdvmhost (0700, file
+  0600) and execs MMDVMHost (same PID). Privileges unchanged (root both ways), systemd provides setsid/chdir. Chosen over a liveness
+  check for MMDVMHost: systemd then sees every exit of the daemon, not only one in the first seconds, with its status and stderr.
+  The forking gateways keep Daemon=1 (they drop root to mmdvm in daemon mode; running them in the foreground would change their
+  user) and get ExecStartPost=gospot-radio-alive $RADIO_START_CHECK_SECONDS (1): fails the start unless $MAINPID (or, without one,
+  another process in the unit's cgroup) still runs. Unit generation moved from build-deb to radio/radio-units (testable); its output
+  differs from the old one only in those lines (diffed). The monitor watches "MMDVMHost" (mode on, unit enabled, no MMDVMCal) with
+  lastError = newest of the unit's last journal line and the MMDVM log's last E:/F:/assertion line; one restart per process and
+  check. gospot doctor: modes on + marker without modem -> FAIL naming Configuration; enabled/configured -> FAIL with the last error.
+#30.3 the helper request gains "enable": after the restarts gospot-configure enables each listed unit that is installed and
+  "disabled" (masked/enabled left alone; a failure rolls everything back). planCfgApply asks for mmdvmhost.service and
+  gospot-watchdog.service when the Apply leaves controller MMDVMHost + a modem type + a mode on. image/README.md no longer says the
+  dashboard enables the units.
+#31 Configure.svelte: while the Radio/Modem Type select is "--": a yellow banner at the top (icon + text, link scrolls to the row and
+  focuses the select), the row highlighted with "⚠ Choose your modem first" (aria-describedby); gone as soon as a modem is selected,
+  and after Apply. /api/dashboard NoModem (marker without [Modem] Hardware) -> yellow banner above Gateway Hardware Information on the
+  admin page, linking to Configuration.
+
+## systemd behaviour (user manager, systemd 255, fake daemons; radio/test_gospot_units.py Systemd class)
+fake gateway, child exits 1 before the parent exits 0:
+  Type=forking                                  -> ActiveState=inactive Result=success ("Started", deactivated): the bug
+  Type=forking + ExecStartPost gospot-radio-alive -> failed, Result=exit-code, "gospot-radio-alive: the daemon exited within 1 s of its start ..."
+  same + Restart=on-failure RestartSec=1        -> NRestarts=3 after 6 s
+fake MMDVMHost, empty UARTPort, through gospot-radio-foreground (Type=exec, RuntimeDirectory): failed, journal shows the assertion.
+
+## Unit tests (from dashboard/)
+npm run check: 0 errors, 0 warnings; npm test: 73 + 7 pass, 0 fail (monitorAlerts: "MMDVMHost not running since 12:01, restarted 1×: <error>")
+go -C ../panel vet ./... && go -C ../panel test ./...: ok (TestCtlModesNeedAModem, TestMonitorWatchesTheController,
+  TestCLIDoctorRadioNotEnabled extended, TestDashboardNoModem; DMR/modes fixtures now carry a chosen modem)
+python3 -B -m unittest discover -s ../panel/helper: Ran 88 tests, OK (enable after restarts, only disabled units, rollback on enable failure)
+python3 -m unittest discover (radio/): Ran 118 tests, OK (new test_gospot_units.py 14 tests incl. 3 real systemd runs; clean zip
+  [Modem]; condition UARTPort and foreground; watchdog leaves a modem-less controller alone); radio/test_seed_configs.sh PASS x2
+debian/test-gospot-conf-merge.sh: PASS
+
+## Packages
+radio/build-deb bookworm -> gospot-radio_0.12.6-1_armhf.deb 01a0e748246b070a29a0a2b8685851e93c75a85e059bd456f4db31ed7c916bc5: exit 0
+  (first attempt exit 1: gospot-rebrand refused the word Pi-Star in the gospot-radio-foreground docstring; reworded)
+  mmdvmhost.service: Type=exec, ExecStart=/usr/share/gospot-radio/gospot-radio-foreground /usr/local/bin/MMDVMHost /etc/mmdvmhost,
+  RuntimeDirectory=gospot-radio/mmdvmhost, RuntimeDirectoryMode=0700; 13 units with ExecStartPost=/usr/share/gospot-radio/gospot-radio-alive 1;
+  config_clean.zip mmdvmhost [Modem]: Port=/dev/ttyACM0, Protocol=uart, UARTPort=/dev/ttyACM0; systemd-analyze verify: syntax clean
+scripts/build-deb -> gospot_0.12.6-1_armhf.deb 46a754a2a1dc2748f43ebcc93068797b34302902c8458728dad59ffaed0b8288: exit 0
+bash scripts/test-deb-entry <deb>: exit 0, 8 PASS
+
+## Stand (qa/real-write, one at a time)
+--configure attempt 1 (before #31 UI): step 0b refusal passed (422 page + API), then Chromium "Failed to fetch ... ERR_NETWORK_CHANGED"
+  on the modem Apply (other Docker networks changing on the host), FAIL page reloaded; rerun unchanged: exit 0.
+--configure (final, CONFIGURE_SCREENSHOTS=docs/screenshots): exit 0. Step 0a: seeded marker -> banner "⚠ No modem selected. Choose your
+  Radio/Modem Type in General Configuration first: ...", row highlighted rgb(255, 243, 160) with "⚠ Choose your modem first",
+  aria-describedby=modem-hint, link scrolls to and focuses the select, banner inside 390 px; selecting zumspotusb removes both, writes
+  nothing; "--" brings them back; admin page banner (link /manage/#configuration). Step 0b: DMR on, Colour Code change -> refused
+  (page and API 422), files/marker/restarts unchanged, nothing enabled; choosing zumspotusb -> marker Hardware=zumspotusb, MMDVM-Host.ini
+  [Modem] Port=/dev/ttyACM0 Protocol=uart UARTPort=/dev/ttyACM0, DMRGateway untouched, restarts dmrgateway+mmdvmhost, systemctl
+  enable mmdvmhost.service once (gospot-watchdog not installed on the stand), no banner after Apply, admin banner gone; the next Apply
+  enables nothing more. Steps 1-5 unchanged and PASS.
+default: exit 0 (4 PASS); --services: exit 0; --monitor: exit 0 (YSF only, MMDVMHost entry not watched there, /metrics equal)
+Screenshots: docs/screenshots/configuration-no-modem.png, configuration-no-modem-mobile.png, configuration-modem-selected.png,
+  admin-no-modem.png, admin-no-modem-mobile.png (read back and checked).

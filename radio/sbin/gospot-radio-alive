@@ -1,0 +1,25 @@
+#!/bin/sh
+# gospot-radio-alive SECONDS: ExecStartPost= of the Type=forking radio units
+# (issue #30).
+#
+# A gateway with Daemon=1 forks, its parent exits 0 and systemd takes the
+# child as the main process. A child that dies before systemd looks for it
+# leaves nothing to watch, and systemd reports "Started" and then
+# "Deactivated successfully": no failed unit, no Restart=on-failure. This
+# waits SECONDS and fails the start (so the unit fails and is restarted by its
+# policy) unless the daemon still runs: the main PID systemd found ($MAINPID),
+# or, when it found none, another process in the unit's cgroup.
+set -u
+sleep "${1:-1}"
+if [ -n "${MAINPID:-}" ]; then
+	[ -d "/proc/$MAINPID" ] && exit 0
+else
+	cgroup=$(sed -n 's/^0:://p' /proc/self/cgroup)
+	if [ -n "$cgroup" ] && [ -r "/sys/fs/cgroup$cgroup/cgroup.procs" ]; then
+		while read -r pid; do
+			[ "$pid" = "$$" ] || exit 0
+		done <"/sys/fs/cgroup$cgroup/cgroup.procs"
+	fi
+fi
+echo "gospot-radio-alive: the daemon exited within ${1:-1} s of its start; see its log in Live Logs" >&2
+exit 1

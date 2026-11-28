@@ -67,7 +67,8 @@ class CleanZip(unittest.TestCase):
         r, out = self.build({
             "ysfgateway": "[Info]\nDescription=M1ABC_Pi-Star\n\n[Log]\nDisplayLevel=1\nFileLevel=0\nFilePath=/var/log/pi-star\nFileRoot=YSFGateway\n",
             "p25gateway": "[General]\nCallsign=M1ABC\n\n[Log]\nFilePath=/var/log/pi-star\nFileRoot=P25Gateway\n\n[Network]\nStatic=10\n",
-            "mmdvmhost": "[Log]\nDisplayLevel=0\nFileLevel=2\nFilePath=/var/log/pi-star\nFileRoot=MMDVM\n",
+            "mmdvmhost": "[Log]\nDisplayLevel=0\nFileLevel=2\nFilePath=/var/log/pi-star\nFileRoot=MMDVM\n\n"
+                         "[Modem]\nPort=/dev/ttyACM0\nTXInvert=1\n",
             "pistar-remote": "# Pi-Star Remote config file\n[enable]\nenabled=false\n",
             "ircddbgateway": "gatewayCallsign=M1ABC\nlogEnabled=0\n",
         })
@@ -81,9 +82,26 @@ class CleanZip(unittest.TestCase):
         self.assertEqual(got["ysfgateway"], "[Info]\nDescription=M1ABC_GoSpot\n\n[Log]\nDisplayLevel=1\nFileLevel=1\n"
                          f"FilePath={LOG}\nFileRoot=YSFGateway\n")
         self.assertEqual(got["p25gateway"], f"[General]\nCallsign=M1ABC\n\n[Log]\nFileLevel=1\nFilePath={LOG}\nFileRoot=P25Gateway\n\n[Network]\nStatic=10\n")
-        self.assertEqual(got["mmdvmhost"], f"[Log]\nDisplayLevel=0\nFileLevel=2\nFilePath={LOG}\nFileRoot=MMDVM\n")
+        self.assertEqual(got["mmdvmhost"], f"[Log]\nDisplayLevel=0\nFileLevel=2\nFilePath={LOG}\nFileRoot=MMDVM\n\n"
+                         "[Modem]\nPort=/dev/ttyACM0\nProtocol=uart\nUARTPort=/dev/ttyACM0\nTXInvert=1\n")
         self.assertEqual(got["gospot-remote"], "# GoSpot Remote config file\n[enable]\nenabled=false\n")
         self.assertEqual(got["ircddbgateway"], "gatewayCallsign=M1ABC\nlogEnabled=0\n")
+
+    def test_modem_port_of_mmdvmhost(self):
+        # Issue #30: MMDVMHost aborts with an empty UARTPort; keys already there are kept.
+        r, out = self.build({"mmdvmhost": "[Modem]\nPort=/dev/ttyAMA0\nProtocol=i2c\nTXInvert=1\n"}, "proto.zip")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with zipfile.ZipFile(out) as z:
+            self.assertEqual(z.read("mmdvmhost").decode(), "[Modem]\nPort=/dev/ttyAMA0\nUARTPort=/dev/ttyAMA0\nProtocol=i2c\nTXInvert=1\n")
+        r, out = self.build({"mmdvmhost": "[Modem]\nUARTPort=/dev/ttyUSB0\nProtocol=uart\n"}, "new.zip")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with zipfile.ZipFile(out) as z:
+            self.assertEqual(z.read("mmdvmhost").decode(), "[Modem]\nUARTPort=/dev/ttyUSB0\nProtocol=uart\n")
+        for text in ("[General]\nDaemon=1\n", "[Modem]\nTXInvert=1\n", "[Modem]\nPort=\n"):
+            r, out = self.build({"mmdvmhost": text}, "noport.zip")
+            self.assertEqual(r.returncode, 1, text)
+            self.assertIn(b"mmdvmhost: ", r.stderr)
+            self.assertFalse(out.exists())
 
     def test_refuses_what_the_table_cannot_rewrite(self):
         r, out = self.build({"mmdvmhost": "[General]\nPath=/opt/pistar-unknown\n"}, "bad.zip")
@@ -127,6 +145,12 @@ class CleanZip(unittest.TestCase):
                 self.assertIn(name, ids)
                 self.assertIn(name, names)
             self.assertEqual(logs, 11)
+            p = configparser.ConfigParser(strict=False, interpolation=None)
+            p.optionxform = str
+            p.read_string(z.read("mmdvmhost").decode())
+            self.assertEqual(p["Modem"]["Protocol"], "uart")
+            self.assertEqual(p["Modem"]["UARTPort"], p["Modem"]["Port"])
+            self.assertTrue(p["Modem"]["UARTPort"])
         # Seeding the clean zip again is a no-op rewrite (seed-configs applies the table once more).
         with zipfile.ZipFile(out) as z:
             for name in z.namelist():

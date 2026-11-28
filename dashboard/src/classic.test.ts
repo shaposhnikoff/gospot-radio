@@ -74,5 +74,10 @@ test('monitor alerts name the modes reported down', () => {
     { mode: 'P25', state: 'on', down: false, restarts: 0 },
   ]), clock), ['YSF Net down since 12:03, restarted 2×', 'DMR Net down since 12:05, restarted 3×, operator needed']);
   assert.deepEqual(monitorAlerts(d([{ mode: 'NXDN', state: 'fail', down: true, restarts: 0 }]), clock), ['NXDN Net down']);
+  // Issue #30: the controller itself, with its last error.
+  assert.deepEqual(monitorAlerts(d([{ mode: 'MMDVMHost', state: 'fail', down: true, since: '2026-11-27T12:01:00Z', process: 'MMDVMHost',
+    restarts: 1, lastAction: 'restarted MMDVMHost', lastError: "MMDVMHost: UARTController.cpp:237: Assertion `!device.empty()' failed." }]), clock),
+  ["MMDVMHost not running since 12:01, restarted 1×: MMDVMHost: UARTController.cpp:237: Assertion `!device.empty()' failed."]);
+  assert.deepEqual(monitorAlerts(d([{ mode: 'MMDVMHost', state: 'fail', down: true, restarts: 0 }]), clock), ['MMDVMHost not running']);
   assert.deepEqual(monitorAlerts(d('nonsense'), clock), []);
 });

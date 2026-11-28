@@ -147,7 +147,10 @@ DMR master  up: DMRGateway подтвердил вход на мастер-се�
 ```
 
 `doctor` checks, in one run: the status panel answers; the modem answered
-MMDVMHost; DMR is logged in to its master (DMRGateway's login, or MMDVMHost's
+MMDVMHost (when MMDVMHost does not run: `FAIL` while modes are on and no
+Radio/Modem Type is chosen, or the unit is enabled or configured, with
+MMDVMHost's last error line from its journal or today's MMDVM log; `SKIP` on a
+board where nothing asks for the radio yet); DMR is logged in to its master (DMRGateway's login, or MMDVMHost's
 own with `Type=Direct`; skipped when the DMR network is off); every enabled
 network is up; no
 service has failed; the board has an address and resolves the host-files

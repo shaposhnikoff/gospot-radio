@@ -52,8 +52,9 @@ func modesState(files map[string]string, marker bool) configState {
 	}{}
 	s.System.Markers = map[string]*string{"mmdvmhost": nil, "dstarrepeater": nil}
 	if marker {
-		empty := ""
-		s.System.Markers["mmdvmhost"] = &empty
+		// A modem is chosen: with a mode on, Apply needs one (issue #30).
+		chosen := "[Modem]\nHardware=zum\n"
+		s.System.Markers["mmdvmhost"] = &chosen
 	}
 	for name, text := range files {
 		data := map[string]map[string]string{}

@@ -106,6 +106,44 @@ class ConfigureTest(unittest.TestCase):
         self.assertEqual(helper.FILES["mmdvmhost"].read_text(), HOST)
         self.assertEqual(self.calls, [("restart", "mmdvmhost.service"), ("restart", "mmdvmhost.service")])
 
+    def test_apply_enables_the_radio_units(self):
+        # Issue #30: the first Apply that turns the radio on makes it start at
+        # boot; only disabled units are enabled, after the restarts.
+        state = helper.read()
+        states = {"mmdvmhost.service": "disabled", "gospot-watchdog.service": "masked", "dmrgateway.service": "enabled"}
+        out = helper.apply({"revision": state["revision"], "changes": {"mmdvmhost": {"DMR": {"ColorCode": "3"}}},
+                            "restart": ["dmrgateway.service", "mmdvmhost.service"],
+                            "enable": ["mmdvmhost.service", "gospot-watchdog.service", "dmrgateway.service"]},
+                           run=lambda *a: self.calls.append(a), is_loaded=lambda u: True, enable_state=states.get)
+        self.assertEqual(self.calls, [("restart", "dmrgateway.service"), ("restart", "mmdvmhost.service"),
+                                      ("enable", "mmdvmhost.service")])
+        self.assertEqual(out["enabled"], ["mmdvmhost.service"])
+        self.calls.clear()
+        state = helper.read()
+        out = helper.apply({"revision": state["revision"], "changes": {"mmdvmhost": {"DMR": {"ColorCode": "4"}}},
+                            "restart": ["mmdvmhost.service"], "enable": ["mmdvmhost.service"]},
+                           run=lambda *a: self.calls.append(a), is_loaded=lambda u: u != "mmdvmhost.service",
+                           enable_state=lambda u: "disabled")
+        self.assertEqual(self.calls, [])  # not installed: neither restarted nor enabled
+        self.assertNotIn("enabled", out)
+        with self.assertRaises(helper.Error):
+            helper.apply({"revision": helper.read()["revision"], "enable": ["sshd.service"]},
+                         run=lambda *a: self.calls.append(a), is_loaded=lambda u: True, enable_state=lambda u: "disabled")
+
+    def test_rollback_on_enable_failure(self):
+        def fail(*a):
+            self.calls.append(a)
+            if a[0] == "enable":
+                raise RuntimeError("enable failed")
+        state = helper.read()
+        with self.assertRaises(helper.Error):
+            helper.apply({"revision": state["revision"], "changes": {"mmdvmhost": {"DMR": {"ColorCode": "9"}}},
+                          "restart": ["mmdvmhost.service"], "enable": ["mmdvmhost.service"]},
+                         run=fail, is_loaded=lambda u: True, enable_state=lambda u: "disabled")
+        self.assertEqual(helper.FILES["mmdvmhost"].read_text(), HOST)
+        self.assertEqual(self.calls, [("restart", "mmdvmhost.service"), ("enable", "mmdvmhost.service"),
+                                      ("restart", "mmdvmhost.service")])
+
     def test_controller_switch_keeps_marker(self):
         helper.MARKERS["mmdvmhost"].write_text("[Modem]\nHardware=zumspotusb\n")
         state = helper.read()

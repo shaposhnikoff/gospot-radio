@@ -962,11 +962,19 @@ contains a Pi-Star path or whose `dstarrepeaterd` does not log to
 `$GOSPOT_LOG_DIR`.
 
 **Radio units (SVC-01).** systemd runs every radio daemon itself.
-`radio/build-deb` generates one unit per service in `$SYSTEMD_UNIT_DIR`
-(`/lib/systemd/system`) from a table (service, daemon, type, nice, arguments):
-`ExecStart=` runs the daemon from `$GOSPOT_BIN_DIR` directly; MMDVMHost, the
-gateways and the bridges, which go to the background by their INI
-(`Daemon=1`), are `Type=forking`, while the parrots, DAPNETGateway, MobileGPS,
+`radio/radio-units` (run by `radio/build-deb`) generates one unit per service
+in `$SYSTEMD_UNIT_DIR` (`/lib/systemd/system`) from a table (service, daemon,
+type, nice, arguments): `ExecStart=` runs the daemon from `$GOSPOT_BIN_DIR`
+directly; the gateways and the bridges, which go to the background by their
+INI (`Daemon=1`), are `Type=forking` with
+`ExecStartPost=$RADIO_SHARE_DIR/gospot-radio-alive $RADIO_START_CHECK_SECONDS`,
+which fails the start when the daemon is gone by then (a child that died
+before systemd found it left "Deactivated successfully" and no restart,
+issue #30); MMDVMHost runs in the foreground (`Type=exec`):
+`gospot-radio-foreground` execs it on a copy of its INI with `[General]
+Daemon=0` and `[Log] DisplayLevel=0` in `RuntimeDirectory=$RADIO_RUNTIME_DIR/mmdvmhost`
+(0700), so its death at start is a failed unit; it runs as root in both modes
+(the display build never drops it). The parrots, DAPNETGateway, MobileGPS,
 `ircddbgatewayd`, `timeserverd`, `timercontrold`, `dstarrepeaterd` and the
 two Python daemons run in the foreground (`Type=simple`). Every unit has
 `Restart=on-failure`, `RestartSec=5` and the classic `Nice=`. The parrots, which need no device and
@@ -975,7 +983,9 @@ classic setup (it resets the modem), and the gateways drop to `RADIO_USER`
 themselves in daemon mode. `ExecCondition=+` runs the condition as root in
 every unit. The start
 conditions of each classic handler (controller marker, the mode or bridge
-enabled, pointed at 127.0.0.1, not a placeholder configuration, `Daemon=1`)
+enabled, pointed at 127.0.0.1, not a placeholder configuration, `Daemon=1`
+for the forking units, and GoSpot's own: a non-empty MMDVMHost `[Modem]
+UARTPort` for a UART modem)
 are `ExecCondition=$RADIO_SHARE_DIR/gospot-radio-condition <service>`: a "no"
 leaves the unit inactive without failing and writes the reason to its
 journal. `mmdvmhost.service` (and `dstarrepeater.service` for the D-Star

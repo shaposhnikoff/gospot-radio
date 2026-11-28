@@ -261,6 +261,7 @@ adminpass
 | `Monitor` | Только если монитор сетей работает (`MONITOR_ENABLE=1`) и его состояние свежее: `Action` (`restart`/`notify`), `Paused` (пауза после изменения), `Down` (режимы, признанные упавшими, те же объекты, что в [`/manage/api/monitor`](#get-manageapimonitor)) |
 | `Profile` | Только после применения профиля конфигурации (PROF-01): `Name`, `AppliedAt` (UTC) и `Modified` (`true`, как только файл радиоконфигурации изменился после применения); см. [Профили](#профили-get-post-manageapiprofiles-get-manageapiprofilesexport) |
 | `PinnedProfiles` | Только когда есть закреплённые профили: их имена в порядке закрепления (показываются на `/kiosk`) |
+| `NoModem` | Только `true`, пока в маркере активного контроллера нет `[Modem] Hardware` (Radio/Modem Type не выбран; админка показывает баннер, issue #31) |
 
 Поля строки (`Heard`, `Local`): `time` — начало вызова (UTC), `clock`, `mode`
 (`DMR Slot 2`, `D-Star`, `YSF`, `P25`, `NXDN`, `M17`, `POCSAG`), `callsign`,
@@ -517,11 +518,15 @@ watchdog и балансировщиков.
 `enabled` (`false` и `modes: []` при `MONITOR_ENABLE=0`), `action`
 (`restart` или `notify`), `interval` в секундах, `checkedAt`, `paused` (есть,
 пока проверки не засчитываются: `settling until <время>`), и для каждого из
-D-Star, DMR, M17, NXDN, P25, YSF, POCSAG: `state` (цвет Network Status: `on`,
-`warn`, `fail`, `off`), `down` (`MONITOR_FAIL_AFTER` плохих проверок подряд),
-`since` (первая плохая проверка этого сбоя), `process` (шлюз, который
-перезапускается), `restarts` (за `MONITOR_RESTART_WINDOW`), `lastAction` и
-`lastAt`.
+MMDVMHost, D-Star, DMR, M17, NXDN, P25, YSF, POCSAG: `state` (цвет Network
+Status: `on`, `warn`, `fail`, `off`), `down` (`MONITOR_FAIL_AFTER` плохих
+проверок подряд), `since` (первая плохая проверка этого сбоя), `process`
+(шлюз, который перезапускается), `restarts` (за `MONITOR_RESTART_WINDOW`),
+`lastAction` и `lastAt`. `MMDVMHost` — сам контроллер (issue #30): `fail`,
+пока включён режим MMDVMHost, включён его юнит, не идёт калибровка, а
+MMDVMHost не работает; тогда есть `lastError` — последняя строка ошибки
+MMDVMHost (из журнала его юнита или сегодняшнего журнала MMDVM, секреты
+замаскированы).
 
 ### `GET /manage/api/dashboard`
 
@@ -680,11 +685,17 @@ D-Star, DMR, M17, NXDN, P25, YSF, POCSAG: `state` (цвет Network Status: `on`
 проверяются, атомарно записываются, и радиослужбы перезапускаются:
 
 ```json
-{"ok": true, "changed": ["dmrgateway", "mmdvmhost"], "restarted": ["dmrgateway.service", "mmdvmhost.service"]}
+{"ok": true, "changed": ["dmrgateway", "mmdvmhost"], "restarted": ["dmrgateway.service", "mmdvmhost.service"],
+ "enabled": ["mmdvmhost.service", "gospot-watchdog.service"]}
 ```
 
-`{"ok": true, "changed": []}`, если ничего не отличается. `409` устаревшая
-ревизия, `422` неверное значение (в сообщении сказано, какое), `502`
+`enabled` есть, если Apply включил юниты: Apply, после которого MMDVMHost
+может работать (контроллер MMDVMHost, выбран Radio/Modem Type, включён
+режим), включает `mmdvmhost.service` и `gospot-watchdog.service`, если они
+выключены (issue #30). `{"ok": true, "changed": []}`, если ничего не
+отличается. `409` устаревшая ревизия, `422` неверное значение (в сообщении
+сказано, какое; также `Radio/Modem Type: choose your modem first ...` для
+Apply, после которого режим остался бы включён без типа модема), `502`
 конфигурацию не удалось прочитать.
 
 ### `POST /manage/api/configure/factory-reset`

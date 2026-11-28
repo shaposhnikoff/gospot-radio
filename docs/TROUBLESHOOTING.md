@@ -31,11 +31,13 @@ Three facts explain most "nothing works" reports:
 
 1. **The radio services ship disabled.** The `gospot-radio` package enables
    only the host-file timers (`gospot-hostfiles.timer`,
-   `gospot-hostfiles-missing.timer`). Nothing transmits until you enable the
-   services yourself.
+   `gospot-hostfiles-missing.timer`). Nothing transmits until the first
+   Configuration Apply with a Radio/Modem Type and a mode on enables
+   `mmdvmhost.service` and `gospot-watchdog.service`, or you enable them
+   yourself.
 2. **The dashboard cannot start or stop services.** It only restarts them as
-   a side effect of saving a setting. A service that is not enabled stays
-   down no matter what you press in the web interface.
+   a side effect of saving a setting (and enables the controller once, as
+   above). A service that is not enabled does not come back after a reboot.
 3. **A service handler can "succeed" without starting anything** — see the
    next section. `systemctl start` returning 0 is not proof that the daemon
    is running.
@@ -72,6 +74,50 @@ password.
   exists).
 
 Then reload Configuration, pick **Radio/Modem Type** and the modes, and apply.
+
+### MMDVMHost does not start
+
+**What you see.** Modes are on, but the Modes Enabled cells stay red, Live
+Logs show nothing new, and `systemctl status mmdvmhost` says `failed`
+(`Main process exited, code=dumped, status=6/ABRT` or `status=1/FAILURE`),
+`activating (auto-restart)`, or `inactive` with `mmdvmhost: not started:
+...`. The dashboard and `/kiosk` show `MMDVMHost not running since ...:
+<last error>` once the network status monitor has seen it three times;
+`sudo gospot doctor` fails the `modem` check with the same last error.
+
+Before the fix of issue #30 (GoSpot 0.12.6 and older) the unit was
+`Type=forking`: MMDVMHost's parent exited 0 before the daemon died, so
+systemd logged `Started` and `Deactivated successfully`, nothing was
+restarted and nothing showed the reason.
+
+**Why.** The usual one on a fresh board: no **Radio/Modem Type** was chosen,
+so `/etc/mmdvmhost` `[Modem]` has `Port=` but no `UARTPort=`. MMDVMHost then
+aborts: `UARTController.cpp:237: CUARTController::CUARTController(...):
+Assertion `!device.empty()' failed.` Since #30 Configuration refuses such an
+Apply, the clean configuration carries `UARTPort=`, and the unit's start
+condition refuses to start MMDVMHost with an empty `UARTPort`. Other causes:
+a modem that does not answer on its port (section 2), a configuration
+MMDVMHost cannot read.
+
+**The check.**
+
+```sh
+systemctl status mmdvmhost.service --no-pager          # failed? its last lines
+journalctl -u mmdvmhost.service -b -n 20 --no-pager    # the assertion, the condition's reason
+sudo grep -A4 '^\[Modem\]' /etc/mmdvmhost             # Port, Protocol, UARTPort
+grep '^Hardware=' /etc/dstar-radio.mmdvmhost           # the chosen modem type (do not cat the file: passwords)
+sudo tail -n 20 /var/log/gospot/MMDVM-$(date -u +%F).log
+systemctl is-enabled mmdvmhost.service gospot-watchdog.service
+```
+
+**The fix.** In Configuration, **General Configuration**, choose the
+**Radio/Modem Type** and press *Apply Changes*: that writes `Protocol=uart`,
+`UARTPort=` and the port of the modem into `/etc/mmdvmhost`, restarts
+MMDVMHost and enables `mmdvmhost.service` and `gospot-watchdog.service`.
+If the modem type was chosen on an older version but `UARTPort` is still
+missing, choose it again (any Apply with the row showing the modem rewrites
+the keys). A failed unit restarts by itself every 5 seconds; after fixing the
+cause by hand, `sudo systemctl restart mmdvmhost.service`.
 
 ---
 

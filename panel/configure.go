@@ -41,7 +41,10 @@ type configChange struct {
 	Revision string                                   `json:"revision"`
 	Changes  map[string]map[string]map[string]*string `json:"changes,omitempty"`
 	Restart  []string                                 `json:"restart,omitempty"`
-	System   map[string]any                           `json:"system,omitempty"`
+	// Enable: units the helper enables (start at boot) after the restarts,
+	// when they are disabled (issue #30).
+	Enable []string       `json:"enable,omitempty"`
+	System map[string]any `json:"system,omitempty"`
 }
 
 type configHelperFunc func(ctx context.Context, verb string, input []byte) ([]byte, error)

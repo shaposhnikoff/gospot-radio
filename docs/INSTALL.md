@@ -106,7 +106,8 @@ boot, before the management service starts:
   network they are in `/usr/local/etc` within a few minutes of the first boot.
   Without a network it retries every 10 minutes (`HOSTFILES_MIN_INTERVAL`) for
   about six hours; after that the daily `gospot-hostfiles.timer` fetches them.
-  The **radio units stay disabled.**
+  The **radio units stay disabled** until the first Configuration Apply with
+  a Radio/Modem Type and a mode (below).
 
 Give it a minute or two, then:
 
@@ -149,16 +150,21 @@ switch on the modes you use, set the callsign, DMR ID and frequency, and press
 *Apply Changes*. The modem choice is stored in the marker (the BrandMeister
 hotspot password too, once you set it).
 
-Apply restarts the radio units, which starts MMDVMHost for now, but it does
-not enable them: they will not come back after a reboot until you enable them
-as below.
+Choose the **Radio/Modem Type** first: an Apply that leaves a mode on with
+no modem type is refused (`Radio/Modem Type: choose your modem first ...`,
+nothing is written), because MMDVMHost cannot start without the modem port
+that the modem type writes (issue #30). Until a modem type is chosen the page
+shows a yellow `No modem selected` banner and highlights the row (issue #31).
 
 ### Enable the radio services
 
 Radio units are installed disabled on purpose — an unconfigured hotspot should
-not transmit. After setting the callsign and frequency, enable the
-controller; it starts the gateways of the modes you switched on (each unit
-checks its own start conditions, as the classic service handlers did):
+not transmit. The first Apply that leaves an MMDVMHost mode on with a modem
+type chosen restarts the radio units and **enables** `mmdvmhost.service` and
+`gospot-watchdog.service`, as a classic Pi-Star image starts them at boot;
+`mmdvmhost.service` starts the gateways of the modes you switched on (each
+unit checks its own start conditions, as the classic service handlers did).
+A unit you masked, or that is enabled already, is left alone. By hand:
 
 ```sh
 sudo systemctl enable --now mmdvmhost.service     # the controller and the gateways it needs
@@ -166,7 +172,11 @@ systemctl status mmdvmhost.service ysfgateway.service
 journalctl -u dmrgateway -n 3 --no-pager          # why a gateway did not start
 ```
 
-systemd runs every daemon itself and restarts one that dies. The
+systemd runs every daemon itself and restarts one that dies. MMDVMHost runs in
+the foreground of its unit, so one that dies at start (a missing modem port, a
+modem that does not answer) is a **failed** unit with the reason in
+`journalctl -u mmdvmhost`, restarted every 5 seconds; `sudo gospot doctor`
+and the dashboard's network status monitor show its last error line. The
 Configuration page restarts the units after an Apply.
 
 **Upgrading a board from GoSpot 0.5 or older** (daemons still started by the
@@ -381,7 +391,9 @@ sudo cat /etc/gospot/wizard/admin-password
   package on a board without host files starts that download at once.
 - `/etc/gospot-release` if it does not exist yet. Missing radio
   configurations are seeded from the Pi-Star defaults rewritten for the GoSpot
-  layout; **existing configuration files are never touched.**
+  layout (MMDVMHost's `[Modem]` also gets `Protocol=uart` and
+  `UARTPort=` the default port, which the MMDVMHost GoSpot builds needs);
+  **existing configuration files are never touched.**
 - The controller marker `/etc/dstar-radio.mmdvmhost` (`root:root`, mode 0644,
   `[Modem]` with an empty `Hardware=`: MMDVMHost, no modem selected) when the
   board has neither controller marker, on install and on every upgrade. An

@@ -31,6 +31,8 @@ export type Dashboard = {
   Profile?: { Name: string; AppliedAt: string; Modified: boolean } | null;
   // The names of the pinned profiles, pinned order (PROF-01).
   PinnedProfiles?: string[] | null;
+  // The controller marker names no Radio/Modem Type yet (issue #31).
+  NoModem?: boolean;
 };
 
 /** "Profile: <name>" of the configuration profile applied last, "(modified)" after a manual change. */
@@ -50,6 +52,8 @@ export function pinnedProfiles(d: Dashboard | null | undefined): string[] {
 export type MonitorMode = {
   mode: string; state: string; down: boolean; since?: string; process?: string;
   restarts: number; lastAction?: string; lastAt?: string;
+  // The controller entry ("MMDVMHost", issue #30): its last error line.
+  lastError?: string;
 };
 
 const hhmm = (iso: string) => {
@@ -58,15 +62,18 @@ const hhmm = (iso: string) => {
 };
 
 // One line per mode the monitor reports down, e.g. "YSF Net down since 12:03,
-// restarted 2×" or "... operator needed" once the restart budget is spent.
+// restarted 2×" or "... operator needed" once the restart budget is spent;
+// the controller as "MMDVMHost not running since 12:03, ...: <last error>".
 export function monitorAlerts(d: Dashboard | null | undefined, clock: (iso: string) => string = hhmm): string[] {
   const down = d?.Monitor?.Down;
   if (!Array.isArray(down)) return [];
   return down.filter(m => m && typeof m.mode === 'string' && m.down).map(m => {
-    let line = `${m.mode} Net down`;
+    const controller = m.mode === 'MMDVMHost';
+    let line = controller ? 'MMDVMHost not running' : `${m.mode} Net down`;
     if (m.since && clock(m.since)) line += ` since ${clock(m.since)}`;
     if (m.restarts > 0) line += `, restarted ${m.restarts}×`;
     if (m.lastAction?.includes('operator needed')) line += ', operator needed';
+    if (controller && typeof m.lastError === 'string' && m.lastError) line += `: ${m.lastError}`;
     return line;
   });
 }

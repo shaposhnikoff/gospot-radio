@@ -17,6 +17,10 @@ SETTINGS = HERE.parent / "dashboard" / "gospot.conf"
 MMDVM = """[General]
 Callsign=UT3UDX
 Daemon=1
+[Modem]
+Port=/dev/ttyAMA0
+Protocol=uart
+UARTPort=/dev/ttyAMA0
 [DMR]
 Enable=1
 [DMR Network]
@@ -112,6 +116,24 @@ class Conditions(unittest.TestCase):
         self.runs("mmdvmhost")
         self.b.process("dstarrepeaterd")
         self.skips("mmdvmhost", "dstarrepeaterd is running")
+
+    def test_mmdvmhost_needs_a_modem_port(self):
+        # Issue #30: an empty UARTPort aborts MMDVMHost at start.
+        self.b.edit("CONF_MMDVMHOST", "UARTPort=/dev/ttyAMA0\n", "UARTPort=\n")
+        self.skips("mmdvmhost", "[Modem] UARTPort is empty: choose the Radio/Modem Type")
+        self.b.edit("CONF_MMDVMHOST", "UARTPort=\n", "")
+        self.skips("mmdvmhost", "UARTPort is empty")
+        self.b.edit("CONF_MMDVMHOST", "Protocol=uart\n", "")  # uart is MMDVMHost's default
+        self.skips("mmdvmhost", "UARTPort is empty")
+        self.b.edit("CONF_MMDVMHOST", "Port=/dev/ttyAMA0\n", "Port=/dev/ttyAMA0\nProtocol=udp\n")
+        self.runs("mmdvmhost")  # a UDP modem needs no UART
+
+    def test_mmdvmhost_runs_in_the_foreground(self):
+        # Its unit forces Daemon=0 on a copy (gospot-radio-foreground), so
+        # either value of the INI is fine.
+        self.assertNotIn("mmdvmhost", c.FORKING)
+        self.b.edit("CONF_MMDVMHOST", "Daemon=1", "Daemon=0")
+        self.runs("mmdvmhost")
 
     def test_mmdvmhost_markers(self):
         Path(self.b.paths["MARKER_MMDVMHOST"]).unlink()

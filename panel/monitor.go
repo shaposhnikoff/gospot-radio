@@ -21,6 +21,12 @@ import (
 // DMR runs but the master login failed. After MONITOR_FAIL_AFTER bad checks
 // in a row the mode is down; with MONITOR_ACTION=restart its gateway is
 // restarted through the gospot-monitor helper, within a restart budget.
+//
+// The controller is watched as well (issue #30): "MMDVMHost" is down when an
+// MMDVMHost mode is on, mmdvmhost.service is enabled and MMDVMHost does not
+// run (it died at start, or systemd gave up restarting it); the state then
+// carries its last error line (modemLastError). A calibration (MMDVMCal owns
+// the modem) and a unit the operator has not enabled are not outages.
 
 type monitorSettings struct {
 	enable                  bool
@@ -36,6 +42,7 @@ var monitorCfg monitorSettings
 // monitorNetworks: the Network Status cells the monitor watches, with the
 // label it reports and the gateway process behind each (DMR: see gateway()).
 var monitorNetworks = []struct{ label, cell, process string }{
+	{monitorController, "", "MMDVMHost"},
 	{"D-Star", "D-Star Network", "ircddbgatewayd"},
 	{"DMR", "DMR Network", ""},
 	{"M17", "M17 Network", "M17Gateway"},
@@ -43,6 +50,17 @@ var monitorNetworks = []struct{ label, cell, process string }{
 	{"P25", "P25 Network", "P25Gateway"},
 	{"YSF", "System Fusion Network", "YSFGateway"},
 	{"POCSAG", "POCSAG Network", "DAPNETGateway"},
+}
+
+// monitorController is the label of the controller entry (no Network Status cell).
+const monitorController = "MMDVMHost"
+
+// monitorName is how the log names a watched entry: "YSF Net", "MMDVMHost".
+func monitorName(label string) string {
+	if label == monitorController {
+		return label
+	}
+	return label + " Net"
 }
 
 func monitorModeNames() []string {
@@ -63,8 +81,11 @@ type monitorMode struct {
 	Restarts   int        `json:"restarts"` // within MONITOR_RESTART_WINDOW
 	LastAction string     `json:"lastAction,omitempty"`
 	LastAt     *time.Time `json:"lastAt,omitempty"`
+	// LastError: the controller's last error line while it is down.
+	LastError string `json:"lastError,omitempty"`
 
 	bad          int
+	errorAt      time.Time
 	restartTimes []time.Time
 	quietUntil   time.Time
 }
@@ -85,6 +106,10 @@ type monitor struct {
 	stamp   func() string // changes when a radio configuration file changes
 	restart func(ctx context.Context, process string) error
 	logf    func(format string, args ...any)
+	// enabled reports whether systemd starts a unit at boot; lastError is
+	// the controller's last error line.
+	enabled   func(ctx context.Context, unit string) bool
+	lastError func(ctx context.Context, now time.Time) string
 
 	mu         sync.Mutex
 	modes      map[string]*monitorMode
@@ -95,7 +120,9 @@ type monitor struct {
 
 func newMonitor(cfg monitorSettings) *monitor {
 	m := &monitor{cfg: cfg, now: time.Now, inputs: monitorInputs, stamp: radioConfigStamp,
-		restart: runMonitorHelper, logf: log.Printf, modes: map[string]*monitorMode{}}
+		restart: runMonitorHelper, logf: log.Printf, modes: map[string]*monitorMode{},
+		enabled:   func(ctx context.Context, unit string) bool { return systemdUnitEnabled(ctx, runDiagnostic, unit) },
+		lastError: func(ctx context.Context, now time.Time) string { return modemLastError(ctx, runDiagnostic, now) }}
 	m.quietUntil = m.now().Add(cfg.grace)
 	m.lastStamp = m.stamp()
 	return m
@@ -134,6 +161,7 @@ func (m *monitor) step(ctx context.Context) monitorState {
 		paused = "settling until " + m.quietUntil.UTC().Format(time.RFC3339)
 	}
 	st := monitorState{Enabled: true, Action: m.cfg.action, Interval: int(m.cfg.interval / time.Second), CheckedAt: now.UTC(), Paused: paused}
+	restarted := map[string]bool{} // one restart per process and check (MMDVMHost: controller and direct DMR)
 	for _, n := range monitorNetworks {
 		mm := m.modes[n.label]
 		if mm == nil {
@@ -142,7 +170,11 @@ func (m *monitor) step(ctx context.Context) monitorState {
 		}
 		state := "off"
 		if in.controller == "mmdvmhost" && m.watched(n.label) {
-			state = in.cell(n.cell).State
+			if n.cell == "" {
+				state = m.controllerState(ctx, in)
+			} else {
+				state = in.cell(n.cell).State
+			}
 		}
 		mm.State, mm.Process = state, ""
 		window := now.Add(-m.cfg.window)
@@ -151,14 +183,18 @@ func (m *monitor) step(ctx context.Context) monitorState {
 		switch state {
 		case "off", "on":
 			if mm.Down {
-				m.logf("monitor: %s Net is up again (down since %s)", n.label, mm.Since.Format("15:04:05"))
+				m.logf("monitor: %s is up again (down since %s)", monitorName(n.label), mm.Since.Format("15:04:05"))
 			}
 			mm.bad, mm.Down, mm.Since = 0, false, nil
 			if state == "off" {
 				mm.LastAction, mm.LastAt = "", nil
 			}
+			mm.LastError, mm.errorAt = "", time.Time{}
 		default: // fail or warn
 			mm.Process = gateway(in, n.label, n.process)
+			if n.cell == "" && now.Sub(mm.errorAt) >= time.Minute {
+				mm.LastError, mm.errorAt = m.lastError(ctx, now), now
+			}
 			if paused != "" || now.Before(mm.quietUntil) {
 				break
 			}
@@ -175,9 +211,12 @@ func (m *monitor) step(ctx context.Context) monitorState {
 				if state == "warn" {
 					reason = "the DMR master login failed"
 				}
-				m.logf("monitor: %s Net down since %s: %s", n.label, mm.Since.Format("15:04:05"), reason)
+				if mm.LastError != "" {
+					reason += "; last error: " + mm.LastError
+				}
+				m.logf("monitor: %s down since %s: %s", monitorName(n.label), mm.Since.Format("15:04:05"), reason)
 			}
-			m.act(ctx, n.label, mm, now)
+			m.act(ctx, n.label, mm, now, restarted)
 		}
 		st.Modes = append(st.Modes, *mm)
 	}
@@ -186,7 +225,7 @@ func (m *monitor) step(ctx context.Context) monitorState {
 }
 
 // act restarts the gateway of a mode that is down, within the budget.
-func (m *monitor) act(ctx context.Context, label string, mm *monitorMode, now time.Time) {
+func (m *monitor) act(ctx context.Context, label string, mm *monitorMode, now time.Time, restarted map[string]bool) {
 	if m.cfg.action != "restart" {
 		if mm.LastAction == "" {
 			mm.LastAction, mm.LastAt = "reported (MONITOR_ACTION=notify)", stamp(now.UTC())
@@ -197,21 +236,60 @@ func (m *monitor) act(ctx context.Context, label string, mm *monitorMode, now ti
 		if !strings.HasPrefix(mm.LastAction, "restart limit") {
 			mm.LastAction, mm.LastAt = fmt.Sprintf("restart limit reached (%d per %s): operator needed",
 				m.cfg.restartLimit, m.cfg.window), stamp(now.UTC())
-			m.logf("monitor: %s Net still down after %d restarts; operator needed", label, len(mm.restartTimes))
+			m.logf("monitor: %s still down after %d restarts; operator needed", monitorName(label), len(mm.restartTimes))
 		}
 		return
 	}
+	if restarted[mm.Process] {
+		// Another mode of this check restarted the same process just now.
+		mm.bad, mm.quietUntil = 0, now.Add(m.cfg.grace)
+		mm.LastAction, mm.LastAt = "restarted "+mm.Process, stamp(now.UTC())
+		return
+	}
+	restarted[mm.Process] = true
 	mm.restartTimes = append(mm.restartTimes, now)
 	mm.Restarts = len(mm.restartTimes)
 	mm.bad, mm.quietUntil = 0, now.Add(m.cfg.grace)
 	if err := m.restart(ctx, mm.Process); err != nil {
 		mm.LastAction = "restart of " + mm.Process + " failed"
-		m.logf("monitor: %s Net: restart of %s failed: %v", label, mm.Process, err)
+		m.logf("monitor: %s: restart of %s failed: %v", monitorName(label), mm.Process, err)
 	} else {
 		mm.LastAction = "restarted " + mm.Process
-		m.logf("monitor: %s Net: restarted %s (%d in the last %s)", label, mm.Process, mm.Restarts, m.cfg.window)
+		m.logf("monitor: %s: restarted %s (%d in the last %s)", monitorName(label), mm.Process, mm.Restarts, m.cfg.window)
 	}
 	mm.LastAt = stamp(now.UTC())
+}
+
+// controllerState is the controller entry's state: "fail" when an MMDVMHost
+// mode is on, MMDVMHost does not run, no calibration holds the modem and its
+// unit is enabled; "on" when it runs; else "off".
+func (m *monitor) controllerState(ctx context.Context, in dashInputs) string {
+	on := false
+	for _, mode := range cfgMMDVMModes {
+		on = on || in.enabled(mode)
+	}
+	switch {
+	case !on || in.running("MMDVMCal"):
+		return "off"
+	case in.running("MMDVMHost"):
+		return "on"
+	case !m.enabled(ctx, modemUnit):
+		return "off"
+	}
+	return "fail"
+}
+
+// systemdUnitEnabled: systemctl is-enabled says enabled (it exits nonzero for
+// a disabled unit, so only its answer counts).
+func systemdUnitEnabled(ctx context.Context, run diagRun, unit string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	out, _ := run(ctx, "systemctl", "is-enabled", unit)
+	switch strings.TrimSpace(string(out)) {
+	case "enabled", "enabled-runtime":
+		return true
+	}
+	return false
 }
 
 func (m *monitor) snapshot() monitorState {

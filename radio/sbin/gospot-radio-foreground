@@ -1,0 +1,78 @@
+#!/usr/bin/python3 -IS
+"""Run a radio daemon in the foreground under systemd (issue #30).
+
+  gospot-radio-foreground BINARY INI
+
+MMDVMHost goes to the background by itself when its INI says [General]
+Daemon=1, as the classic configuration has it. Under a Type=forking unit the parent then
+exits 0 before the child has opened the modem, so a child that dies at once
+(an empty [Modem] UARTPort fails an assertion) left systemd reporting
+"Started" / "Deactivated successfully": no failed unit, no restart.
+
+This runs BINARY in the foreground instead, as the unit's main process
+(Type=exec), on a copy of INI written to the unit's RuntimeDirectory= with
+
+  * [General] Daemon=0, so the daemon does not fork;
+  * [Log] DisplayLevel=0, which daemon mode forces as well, so the journal
+    does not get a second copy of every log line.
+
+Nothing else changes: the GoSpot MMDVMHost is built with the display drivers
+(HD44780/OLED), where daemon mode keeps root ("Dropping root permissions in
+daemon mode is disabled."), so it runs as root either way; systemd already
+gives it a session of its own and "/" as working directory, which daemon mode
+set up with setsid() and chdir("/"). MMDVMHost reads its INI only at start,
+and the unit writes a fresh copy on every start. Its stderr (an assertion,
+"cannot read the .ini file") now goes to the unit's journal.
+"""
+import os
+from pathlib import Path
+import re
+import sys
+
+SECTION = re.compile(r"^\s*\[([^\]]*)\]\s*$")
+FORCED = {"General": ("Daemon", "0"), "Log": ("DisplayLevel", "0")}
+
+
+def foreground(text):
+    """The INI text with Daemon=0 in [General] and DisplayLevel=0 in [Log]
+    (only keys that are there: both default to 0 in MMDVMHost)."""
+    out, section = [], None
+    for line in text.splitlines(keepends=True):
+        m = SECTION.match(line)
+        if m:
+            section = m.group(1)
+        elif section in FORCED and not line.lstrip().startswith(("#", ";")):
+            key, sep, _ = line.partition("=")
+            want, value = FORCED[section]
+            if sep and key.strip() == want:
+                line = f"{want}={value}\n"
+        out.append(line)
+    return "".join(out)
+
+
+def main(argv):
+    if len(argv) != 3:
+        print("usage: gospot-radio-foreground BINARY INI", file=sys.stderr)
+        return 2
+    binary, ini = argv[1], argv[2]
+    runtime = os.environ.get("RUNTIME_DIRECTORY", "").split(":")[0]
+    if not runtime or not os.path.isdir(runtime):
+        print("gospot-radio-foreground: no RuntimeDirectory= (run it from its systemd unit)", file=sys.stderr)
+        return 1
+    try:
+        text = Path(ini).read_text(errors="surrogateescape")
+    except OSError as e:
+        print(f"gospot-radio-foreground: cannot read {ini}: {e.strerror}", file=sys.stderr)
+        return 1
+    copy = os.path.join(runtime, os.path.basename(ini))
+    tmp = copy + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", errors="surrogateescape") as f:
+        f.write(foreground(text))
+    os.replace(tmp, copy)
+    sys.stdout.flush()
+    os.execv(binary, [binary, copy])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
