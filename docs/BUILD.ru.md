@@ -88,7 +88,13 @@ DEB_VERSION=0.9.0+local.1 scripts/build-deb
    строки `LoadCredential=` и `StateDirectory=`.
 7. Установка семи root-помощников из `../panel/helper/`, файла настроек как
    единственного conffile `/etc/gospot/gospot.conf`, `gospot.conf.default`,
-   `gospot-conf-merge`, `gospot-migrate` и дерева интерфейса.
+   `gospot-conf-merge`, `gospot-migrate` и дерева интерфейса; ключа
+   apt-репозитория `debian/gospot-archive-keyring.gpg` как `APT_REPO_KEYRING`
+   (после того как `debian/check-apt-keyring` подтвердил
+   `APT_REPO_KEY_FINGERPRINT`) и помощника источника `gospot-apt-source`,
+   который `postinst` запускает после слияния настроек, а `prerm` — при
+   удалении (см.
+   [INSTALL.ru.md](INSTALL.ru.md#источник-который-ведёт-пакет-gospot)).
 8. `node scripts/audit-native.mjs` — отвергает символические ссылки,
    необычные файлы, любой путь со `classic`, `compat` или `docroot`, файлы
    `.php*`/`.phtml`/`.phar`, байты `<?php`/`<?=` где угодно, `php` в поле
@@ -110,7 +116,8 @@ bash scripts/test-deb-entry build/release-<id>/gospot_<версия>_armhf.deb
 ```
 
 Этот скрипт распаковывает пакет через `dpkg-deb -R`, снова запускает
-`audit-native.mjs`, а затем `scripts/test-native-runtime.mjs`, который
+`audit-native.mjs`, запускает `debian/test-apt-package.sh` (ключ apt,
+помощник и maintainer-скрипты), а затем `scripts/test-native-runtime.mjs`, который
 проверяет, что упакованный `/etc/gospot/gospot.conf` побайтово совпадает с
 репозиторной копией, и **запускает настоящий ARM-бинарник под
 `qemu-arm-static`**, сверяя побайтово HTML и ресурсы панели оператора,
@@ -262,8 +269,18 @@ Pi-Star, а упоминания Pi-Star встречаются только т�
 обусловлен своим маркером; имя узла и первый пользователь на месте; все
 каталоги из настроек существуют, а у `$GOSPOT_LOG_DIR` режим `775`;
 конфигурации радиослужб засеяны; все программы в `$GOSPOT_BIN_DIR`
-исполняемы и разрешают свои библиотеки; и `enable_uart=1` без консоли на
+исполняемы и разрешают свои библиотеки; apt-источник `APT_SOURCE_FILE` для
+`IMAGE_SUITE` с адресом `APT_REPO_URL` совпадает с хранимой копией пакета и
+больше не «припаркован», а его ключ в `APT_REPO_KEYRING` имеет отпечаток
+`APT_REPO_KEY_FINGERPRINT`; и `enable_uart=1` без консоли на
 последовательном порту.
+
+Этот источник образ получает от `postinst` пакета `gospot` в `stage-local`.
+`stage-local/00-packages` переносит его в `IMAGE_APT_SOURCE_PARKED`, а
+`image/build.sh` добавляет `export-image/02-set-sources/03-run.sh`, который
+возвращает его сразу после финального `apt-get dist-upgrade` pi-gen: иначе
+это обновление заменило бы локально собранные пакеты пакетами из
+репозитория.
 
 `boot-test.sh` проверяет, что установленная система действительно работает:
 он входит в копию образа через `chroot` и qemu-user, выполняет первую
@@ -277,10 +294,12 @@ Pi-Star, а упоминания Pi-Star встречаются только т�
 `raspi2b`, где эмулируемый USB-Ethernet так и не поднимается) не является
 приёмочной проверкой.
 
-У логики первого запуска есть собственный непривилегированный юнит-тест:
+У логики первого запуска и у «парковки» apt-источника есть собственные
+непривилегированные юнит-тесты:
 
 ```sh
 image/stage-local/01-firstboot/tests/test_firstboot.sh
+image/stage-local/00-packages/tests/test_apt_park.sh
 ```
 
 ## 5. Наборы тестов
@@ -294,6 +313,8 @@ go -C ../panel test ./...
 python3 -B -m unittest discover -s ../panel/helper
 debian/test-gospot-conf-merge.sh
 debian/test-gospot-migrate.sh
+debian/test-gospot-apt-source.sh
+scripts/test-install-release.sh
 ../radio/test_seed_configs.sh
 python3 -B -m unittest discover -s ../radio -p 'test_gospot_*.py'
 ```
@@ -355,6 +376,9 @@ root не нужен. Два теста `gospot-rebrand` пропускаютс�
 cd dashboard
 debian/test-gospot-conf-merge.sh
 debian/test-gospot-migrate.sh
+debian/test-gospot-apt-source.sh
+scripts/test-install-release.sh
+debian/test-apt-source-container.sh build/release-*/gospot_*_armhf.deb   # по желанию: Docker + armv7 + сеть
 ```
 
 `test-gospot-conf-merge.sh` доказывает правило слияния conffile: ключи,
@@ -363,6 +387,41 @@ debian/test-gospot-migrate.sh
 по умолчанию не добавляется, закомментированный ключ игнорируется, повторный
 запуск ничего не печатает и не меняет байты, а слияние файла с самим собой —
 пустая операция.
+
+`test-gospot-apt-source.sh` проверяет части apt-репозитория без root.
+Поставляемый ключ `debian/gospot-archive-keyring.gpg` должен содержать ровно
+один открытый ключ с отпечатком `APT_REPO_KEY_FINGERPRINT`
+(`BAE2BDB85D5AA85ACC6C174F94D8D3BA03C70201`, опубликованный ключ
+gospot-repo; `debian/check-apt-keyring` отвергает неверный отпечаток и
+armored-файл, а `scripts/build-deb` запускает его перед упаковкой). Затем
+`debian/gospot-apt-source` работает в фиктивном корне: первая установка
+пишет источник deb822 для `VERSION_CODENAME` из фиктивного `/etc/os-release`,
+вторая ничего не меняет, неизменённый источник следует за новым выпуском и
+новым `APT_REPO_URL`, изменённый (выпуск-снимок), удалённый и добавленный
+вручную до пакета источники никогда не переписываются и не возвращаются,
+`remove` удаляет только собственную копию пакета, а на bullseye, forky,
+неизвестном выпуске, без `os-release` или с пустым `APT_REPO_URL` ничего не
+добавляется. `scripts/test-deb-entry` также запускает
+`debian/test-apt-package.sh` на собранном пакете: ключ в `APT_REPO_KEYRING` и
+в `md5sums`, помощник, отсутствие в пакете самого источника и conffile для
+него, вызовы помощника из maintainer-скриптов (postinst после слияния
+настроек, prerm при удалении, postrm при purge).
+
+`test-install-release.sh` — пробный прогон `scripts/install-release` на
+плате-заглушке: `ssh` выполняет скрипт платы локально через `sh`, а `sudo`,
+`apt-get`, `apt-cache`, `dpkg`, `systemctl`, `curl` и остальные команды
+платы — журналирующие заглушки; релиз GitHub собран из фикстурных пакетов.
+Он проверяет ошибки использования, режим `--apt` (`apt-get update`, затем
+один `apt-get install gospot gospot-radio` с сохранением `gospot.conf`,
+установлены кандидаты), отказ при перезапущенном радиоюните, при кандидате,
+который apt не поставил, без источника и при чужом имени узла, а также выбор
+сборки `gospot-radio` под выпуск платы в режиме релиза.
+
+`test-apt-source-container.sh DEB [ВЫПУСК...]` в CI не входит: он ставит пакет
+в чистые armv7-контейнеры `debian:bookworm` и `debian:trixie` и проверяет
+источник на живом репозитории (`apt-get update` проверяет его поставляемым
+ключом, `apt-cache policy` предлагает оттуда `gospot`), затем переустановку,
+удаление файла, правку, remove и purge.
 
 `test-gospot-migrate.sh` прогоняет одноразовый перевод установки
 `pistar-dashboard` на четырёх фикстурных корнях с подменённым `systemctl`:
@@ -519,24 +578,47 @@ HTTPS-ответа и результатами systemd по каждому пе�
 запускает на нём `scripts/test-deb-entry` и выгружает `.deb` вместе с
 `SHA256SUMS` как артефакт `bookworm-armhf`.
 
-Параллельно идёт задание `radio`. Оно клонирует два репозитория бинарников
-Pi-Star на коммитах, закреплённых в `gospot.conf`
-(`REFERENCE_BINARIES_*_REPO`/`_REV`), в пути `REFERENCE_BINARIES_*_DIR`,
-прогоняет на них тесты радиочасти, регистрирует QEMU для armv7 и берёт
-D-Star-демоны и общие библиотеки из кеша (ключ — `radio/build-libs.sh` и
-`radio/build-dstar.sh`; первый запуск собирает их в armv7-контейнере, это
-долго). Затем оно собирает `gospot-radio` с той же версией `+ci.<запуск>`.
-`radio/build-deb` отказывается работать с деревьями бинарников не на
-закреплённых коммитах и берёт `HostFilesUpdate.sh` из `client/` репозитория
-`gospot-hostfiles` на коммите `HOSTFILES_CLIENT_REV`. Задание проверяет поля
-пакета и наличие в нём `HostFilesUpdate.sh` и выгружает его как артефакт
-`bookworm-armhf-radio`.
+Задание `plan` читает `CI_RADIO_SUITES` из `gospot.conf` (через запятую,
+`bookworm` и/или `trixie`; сейчас `bookworm`) и передаёт его дальше как
+матрицу.
 
-Задание `release` ждёт оба. Оно повторно проверяет сумму пакета дашборда,
-пишет `SHA256SUMS` из двух строк для `gospot` и `gospot-radio` и публикует
-оба пакета в GitHub Releases под тегом этого запуска
+Задание `radio` запускается для каждого выпуска из этого списка,
+параллельно с `build`. Оно клонирует два репозитория бинарников Pi-Star на
+коммитах, закреплённых в `gospot.conf` (`REFERENCE_BINARIES_*_REPO`/`_REV`),
+в пути `REFERENCE_BINARIES_*_DIR`, прогоняет на них тесты радиочасти (только
+для первого выпуска), регистрирует QEMU для armv7 и берёт D-Star-демоны и
+общие библиотеки этого выпуска из кеша (ключ `radio-<выпуск>-` плюс хеш
+`radio/build-libs.sh` и `radio/build-dstar.sh`; первый запуск для выпуска
+собирает их в armv7-контейнере `debian:<выпуск>-slim`, это долго). Затем
+выполняется `radio/build-deb <выпуск>`: первый выпуск списка получает ту же
+версию `+ci.<запуск>`, что и `gospot`, каждый следующий — `+ci.<запуск>+<выпуск>`
+(`0.7.0-1+ci.42+trixie`), чтобы обе сборки поместились в один релиз и в один
+пул apt-репозитория. `radio/build-deb` отказывается работать с деревьями
+бинарников не на закреплённых коммитах и берёт `HostFilesUpdate.sh` из
+`client/` репозитория `gospot-hostfiles` на коммите `HOSTFILES_CLIENT_REV`.
+Задание проверяет поля пакета и наличие в нём `HostFilesUpdate.sh` и
+выгружает его как артефакт `radio-<выпуск>`.
+
+**Сборки для Trixie включаются этим флагом.** Добавляйте `trixie` в
+`CI_RADIO_SUITES` только после того, как gospot-repo начнёт относить сборки
+`+trixie` к своему выпуску `trixie` (ветка `apt-trixie` там): опубликованный
+сейчас gospot-repo кладёт каждый `.deb` релиза в `bookworm`, где сборка для
+Trixie заменила бы сборку для Bookworm. Плечо матрицы для Trixie в CI ещё не
+запускалось; сам `radio/build-deb trixie` — тот, что использует локальная
+сборка образа.
+
+Задание `release` ждёт их все. Оно повторно проверяет сумму пакета дашборда,
+пишет `SHA256SUMS` с одной строкой для `gospot` и по строке на каждую сборку
+`gospot-radio` и публикует пакеты в GitHub Releases под тегом этого запуска
 `deb-<номер запуска>-<первые 12 символов коммита>` — создавая релиз или
 перезаписывая файлы с `--clobber`, если тот же тег используется повторно.
+На ветке по умолчанию оно затем отправляет `repository_dispatch`
+(`gospot-release`) apt-репозиторию из ключа `APT_REPO_GITHUB` в
+`gospot.conf` ([gospot-repo](https://github.com/shaposhnikoff/gospot-repo)),
+чтобы тот опубликовал релиз сразу, а не на ежечасном прогоне. Шагу нужен
+секрет `GOSPOT_REPO_DISPATCH_TOKEN` (fine-grained токен с правом
+*Contents: Read and write* только на gospot-repo); без него или при ошибке
+вызова шаг только оставляет заметку, и задание релиза всё равно успешно.
 
 Таким образом у каждого коммита есть релиз с **обоими пакетами** и их
 `SHA256SUMS`. **Образ ОС в CI не собирается никогда**: он собирается
@@ -545,40 +627,53 @@ D-Star-демоны и общие библиотеки из кеша (ключ �
 
 ## 7. Деплой релиза на плату
 
-Поддерживаемый путь устанавливает **опубликованный проверенный пакет** — без
+Поддерживаемые пути устанавливают **опубликованные проверенные пакеты** — без
 синхронизации исходников и без пересборки на плате:
 
 ```sh
 cd dashboard
-scripts/install-release deb-<номер запуска>-<12 символов коммита>
+scripts/install-release deb-<номер запуска>-<12 символов коммита>   # один релиз GitHub (любая ветка: кандидаты CI)
+scripts/install-release --apt                                       # новейшие версии из apt-источника платы
 ```
 
-Тег должен соответствовать `^deb-[0-9]+-[0-9a-f]{12}$`. Скрипт скачивает
-`SHA256SUMS` и оба `.deb` из релиза GitHub, требует, чтобы список состоял ровно
-из двух строк (`gospot` и `gospot-radio`), проверяет дайджесты, сверяет поля
-`Package` и `Architecture` каждого пакета, печатает тег релиза и контрольные
-суммы и передаёт оба пакета по SSH на `DEPLOY_HOST` из настроек (`gospot3`) с
-`BatchMode=yes` и `StrictHostKeyChecking=yes`.
+**Режим релиза.** Тег должен соответствовать `^deb-[0-9]+-[0-9a-f]{12}$`.
+Скрипт скачивает `SHA256SUMS` и все перечисленные в нём `.deb` из релиза
+GitHub: ровно один `gospot` и по одному `gospot-radio` на выпуск (сборка без
+суффикса — для первого выпуска из `CI_RADIO_SUITES`, `…+trixie` — для
+Trixie). Он проверяет дайджесты, сверяет поля `Package` и `Architecture`
+каждого пакета, печатает тег релиза, контрольные суммы и то, какой
+`gospot-radio` для какого выпуска, и передаёт пакеты по SSH на `DEPLOY_HOST`
+из настроек (`gospot3`) с `BatchMode=yes` и `StrictHostKeyChecking=yes`.
+Плата ставит `gospot` и `gospot-radio` своего `VERSION_CODENAME` и
+отказывается от релиза, где такого нет (сборка для Bookworm никогда не
+попадает на Trixie).
 
-На плате он проверяет имя узла и архитектуру, делает снимок **до** (SHA-256,
-владелец, группа и режим обоих радио-INI плюс `ActiveState` и
-`InvocationID` у `mmdvmhost.service` и `dmrgateway.service`), повторно сверяет
-хеши переданных файлов, ставит оба пакета одним `sudo -n apt-get install` (а
-не `dpkg -i`, чтобы недостающая на плате зависимость пришла из архива; с
-`--force-confold`, чтобы `gospot.conf` платы остался, а `postinst` дописал в
-него новые ключи),
+**Режим `--apt`** — то, как плата получает предлагаемое apt-репозиторием,
+ровно как страница Update или `apt upgrade`. Ему нужен источник
+`APT_SOURCE_FILE`, который добавляет пакет `gospot`; без него скрипт
+отказывается ещё до запуска apt. Он выполняет `apt-get update`, печатает
+`apt-cache policy gospot gospot-radio`, ставит оба пакета одним
+`apt-get install gospot gospot-radio` и требует, чтобы установленные версии
+совпали с увиденными кандидатами (apt не понижает версии, поэтому плата с
+более новой сборкой ветки падает здесь, а не остаётся на ней молча).
+
+В обоих режимах плата сначала проверяет имя узла и архитектуру, делает
+снимок **до** (SHA-256, владелец, группа и режим обоих радио-INI плюс
+`ActiveState` и `InvocationID` у `mmdvmhost.service` и `dmrgateway.service`),
+ставит пакеты через `sudo -n apt-get install` (а не `dpkg -i`, чтобы
+недостающая на плате зависимость пришла из архива; с `--force-confold`, чтобы
+`gospot.conf` платы остался, а `postinst` дописал в него новые ключи),
 выполняет `dpkg -V gospot gospot-radio`, допуская только строку conffile,
 проверяет активность `gospot-stage`, `gospot-wizard`, `gospot-panel` и
-`gospot-hostfiles.timer` (радиослужбы
-остаются в том состоянии, в каком были), проверяет, что
-слушатель управления отвечает `401` без учётных данных с собственным
-сертификатом платы, проверяет, что страница оператора побайтово совпадает с
-установленным `index.html`, и делает снимок заново, требуя, чтобы он не
-изменился:
+`gospot-hostfiles.timer` (радиослужбы остаются в том состоянии, в каком
+были), проверяет, что слушатель управления отвечает `401` без учётных данных
+с собственным сертификатом платы, проверяет, что страница оператора
+побайтово совпадает с установленным `index.html`, и делает снимок заново,
+требуя, чтобы он не изменился:
 
 ```
-PASS both packages installed: operator bytes match; both radio INIs, ownership,
-     modes, unit states and InvocationIDs unchanged
+PASS both packages installed (release): operator bytes match; both radio INIs,
+     ownership, modes, unit states and InvocationIDs unchanged
 ```
 
 Остальные скрипты в дереве — вспомогательные для разработки, а не пути

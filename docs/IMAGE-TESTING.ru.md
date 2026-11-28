@@ -7,7 +7,7 @@
 | Проверка | Что доказывает | Что нужно |
 |---|---|---|
 | `image/stage-local/01-firstboot/tests/test_firstboot.sh` | скрипт первой загрузки сам по себе | ничего (без привилегий) |
-| `image/verify-artifact.sh ОБРАЗ RADIO_DEB DASHBOARD_DEB` | файлы в образе правильные (81 офлайн-проверка, см. [BUILD.ru.md](BUILD.ru.md)) | `sudo`, qemu-user |
+| `image/verify-artifact.sh ОБРАЗ RADIO_DEB DASHBOARD_DEB` | файлы в образе правильные (85 офлайн-проверок, см. [BUILD.ru.md](BUILD.ru.md)) | `sudo`, qemu-user |
 | `image/boot-test.sh ОБРАЗ` | установленная система действительно работает: первая загрузка, три службы, все слушатели (23 проверки) | `sudo`, qemu-user |
 
 После них последнее слово за прошитой живой платой. Радио, модем, Wi-Fi и
