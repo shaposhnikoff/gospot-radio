@@ -30,7 +30,8 @@ sudo tail -n 50 /var/log/gospot/MMDVM-$(date -u +%F).log
 Три факта объясняют большинство жалоб «ничего не работает»:
 
 1. **Радиослужбы поставляются выключенными.** Пакет `gospot-radio` включает
-   только `gospot-hostfiles.timer`. Ничего не выйдет в эфир, пока вы сами
+   только таймеры справочников (`gospot-hostfiles.timer`,
+   `gospot-hostfiles-missing.timer`). Ничего не выйдет в эфир, пока вы сами
    не включите службы.
 2. **Дашборд не умеет запускать и останавливать службы.** Он только
    перезапускает их как побочный эффект сохранения настройки. Невключённая
@@ -798,7 +799,9 @@ curl -fsS 'http://127.0.0.1:8789/api/last_heard.php?num_transmissions=5'
 ## 8. Справочники устарели
 
 Симптомы: вашего мастера или рефлектора нет в списке; на kiosk пустые имена
-групп и операторов; запрос соединения отклонён с `unknown target`.
+групп и операторов; запрос соединения отклонён с `unknown target`;
+`gospot doctor` пишет `host files FAIL DMRIds.dat missing (sudo systemctl
+start gospot-hostfiles.service)`.
 
 ### Что должно быть на месте
 
@@ -817,16 +820,31 @@ nextionGroups.txt nextionUsers.csv
 ```sh
 ls -l --time-style=long-iso /usr/local/etc/*.txt /usr/local/etc/DMRIds.dat /usr/local/etc/*.csv
 
-# Когда таймер срабатывал последний раз и когда сработает снова?
-systemctl list-timers gospot-hostfiles.timer --all --no-pager
-systemctl status gospot-hostfiles.timer --no-pager
-sudo journalctl -u gospot-hostfiles -n 50 --no-pager
+# Когда таймеры срабатывали последний раз и когда сработают снова?
+systemctl list-timers 'gospot-hostfiles*' --all --no-pager
+systemctl status gospot-hostfiles.timer gospot-hostfiles-missing.service --no-pager
+sudo journalctl -u gospot-hostfiles -u gospot-hostfiles-missing -n 50 --no-pager
 ```
 
-Таймер — `gospot-hostfiles.timer`: через десять минут после загрузки, затем
-раз в сутки со случайной задержкой до двух часов, с догоном прогона,
-пропущенного пока плата была выключена. Он запускает
-`/usr/local/sbin/HostFilesUpdate.sh` однократной службой.
+Оба таймера запускают `/usr/local/sbin/HostFilesUpdate.sh` однократной
+службой `gospot-hostfiles.service`. `gospot-hostfiles.timer` — суточный
+прогон со случайной задержкой до двух часов (в том числе после загрузки), с
+догоном прогона, пропущенного пока плата была выключена.
+
+### Нет сразу после первой загрузки
+
+`gospot-hostfiles-missing.timer` скачивает отсутствующие справочники через
+минуту после каждой загрузки: на новом образе с сетью они появляются через
+несколько минут. Пока нет `DMRIds.dat` или `DMR_Hosts.txt`, а загрузка не
+удаётся (ещё нет сети или DNS, сайт недоступен),
+`gospot-hostfiles-missing.service` повторяет попытку каждые
+`HOSTFILES_MIN_INTERVAL` секунд (10 минут) около шести часов; между
+попытками `systemctl status gospot-hostfiles-missing.service` показывает
+`activating (auto-restart)`. Если файлов всё ещё нет, проверьте сеть
+(`gospot doctor`: `network`, `DNS`) и запустите обновление сами (ниже);
+после шести часов неудач попробуют снова суточный таймер и следующая
+загрузка. На плате, установленной из пакетов, ту же загрузку запускает
+установка или обновление `gospot-radio`.
 
 ### Принудительный прогон
 

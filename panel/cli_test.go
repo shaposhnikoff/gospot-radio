@@ -92,6 +92,8 @@ func newCLIFixture(t *testing.T) *cliFixture {
 	set("OPERATOR_PORT", portOf(t, f.operator.URL))
 	set("GOSPOT_HOSTS_DIR", f.dir)
 	set("GOSPOT_LOG_DIR", f.dir)
+	set("MARKER_MMDVMHOST", filepath.Join(f.dir, "dstar-radio.mmdvmhost"))
+	set("MARKER_DSTARREPEATER", filepath.Join(f.dir, "dstar-radio.dstarrepeater"))
 	f.conf = filepath.Join(f.dir, "gospot.conf")
 	if err := os.WriteFile(f.conf, conf, 0o644); err != nil {
 		t.Fatal(err)
@@ -224,7 +226,7 @@ func (f *cliFixture) runEnv(stdin string, tweak func(*cliEnv), args ...string) c
 			f.mu.Unlock()
 			if h, ok := f.routes["RUN "+name]; ok {
 				rec := httptest.NewRecorder()
-				h(rec, nil, nil)
+				h(rec, nil, []byte(strings.Join(a, " "))) // the arguments as the body
 				return rec.Body.Bytes(), nil
 			}
 			return nil, fmt.Errorf("%s not available", name)
@@ -604,6 +606,103 @@ func TestCLIDoctor(t *testing.T) {
 				t.Errorf("Master %s: doctor DMR master = %s, want %s", state, c.Status, want)
 			}
 		}
+	}
+}
+
+// Issue #27: on a new board MMDVMHost is neither enabled nor configured (no
+// controller marker, only the seeded INI), so the modem and DMR checks are
+// skipped; once the unit is enabled or the marker exists, a stopped MMDVMHost
+// fails. Missing host files fail with the command that fetches them.
+func TestCLIDoctorRadioNotEnabled(t *testing.T) {
+	f := newCLIFixture(t)
+	d := fixtureDashboard()
+	d.DMR.Network = true
+	modem := Signal{State: "down", Detail: "MMDVMHost не запущен.", Source: "process: MMDVMHost"}
+	master := Signal{State: "down", Detail: "MMDVMHost не запущен.", Source: "process: MMDVMHost"}
+	f.route("PANEL /api/dashboard", func(w http.ResponseWriter, r *http.Request, _ []byte) { writeJSON(w, 200, d) })
+	f.route("PANEL /api/status", func(w http.ResponseWriter, r *http.Request, _ []byte) {
+		writeJSON(w, 200, Status{Node: "gospot", Modem: modem, Master: master})
+	})
+	enabled := "disabled"
+	f.route("RUN systemctl", func(w http.ResponseWriter, _ *http.Request, args []byte) {
+		if string(args) == "is-enabled mmdvmhost.service" {
+			io.WriteString(w, enabled+"\n")
+		}
+	})
+	f.route("RUN timedatectl", func(w http.ResponseWriter, _ *http.Request, _ []byte) { io.WriteString(w, "yes\n") })
+	f.route("RUN journalctl", func(w http.ResponseWriter, _ *http.Request, _ []byte) {})
+	os.WriteFile(filepath.Join(f.dir, "DMR_Hosts.txt"), []byte("x\n"), 0o644)
+	env := func(e *cliEnv) {
+		e.now = time.Now
+		e.statfs = func(_ string, s *syscall.Statfs_t) error {
+			s.Blocks, s.Bfree, s.Bavail, s.Bsize = 1000, 500, 500, 4096
+			return nil
+		}
+	}
+	doctor := func() (map[string]cliCheck, []cliCheck, int) {
+		t.Helper()
+		r := f.runEnv("", env, "--json", "doctor")
+		var out struct{ Checks []cliCheck }
+		if err := json.Unmarshal([]byte(r.out), &out); err != nil {
+			t.Fatalf("doctor --json: %v\n%s", err, r.out)
+		}
+		got := map[string]cliCheck{}
+		for _, c := range out.Checks {
+			if _, seen := got[c.Name]; !seen || c.Status == "fail" {
+				got[c.Name] = c
+			}
+		}
+		return got, out.Checks, r.code
+	}
+	marker := filepath.Join(f.dir, "dstar-radio.mmdvmhost")
+
+	// A new board: skipped, and the hint names Configuration > Apply.
+	got, all, _ := doctor()
+	for _, name := range []string{"modem", "DMR master"} {
+		if c := got[name]; c.Status != "skip" || !strings.Contains(c.Detail, "radio not enabled yet (Configuration > Apply)") {
+			t.Errorf("new board: %s = %+v (%v)", name, c, all)
+		}
+	}
+	if c := got["host files"]; c.Status != "fail" || c.Detail != "DMRIds.dat missing (sudo systemctl start gospot-hostfiles.service)" {
+		t.Errorf("host files = %+v", c)
+	}
+
+	// Host files present: the only failure left was the missing file.
+	os.WriteFile(filepath.Join(f.dir, "DMRIds.dat"), []byte("x\n"), 0o644)
+	if got, all, code := doctor(); code != 0 || got["modem"].Status != "skip" {
+		t.Errorf("new board with host files exits %d: %v", code, all)
+	}
+
+	// The unit enabled but MMDVMHost stopped: a fault.
+	enabled = "enabled"
+	got, all, code := doctor()
+	if c := got["modem"]; c.Status != "fail" || !strings.Contains(c.Detail, "mmdvmhost.service is enabled") || code != 1 {
+		t.Errorf("enabled: modem = %+v, exit %d (%v)", c, code, all)
+	}
+	if c := got["DMR master"]; c.Status != "fail" {
+		t.Errorf("enabled: DMR master = %+v", c)
+	}
+
+	// Configured (marker) but not enabled: a fault with the command.
+	enabled = "disabled"
+	os.WriteFile(marker, nil, 0o644)
+	got, all, _ = doctor()
+	if c := got["modem"]; c.Status != "fail" || !strings.Contains(c.Detail, "sudo systemctl enable --now mmdvmhost.service") {
+		t.Errorf("marker: modem = %+v (%v)", c, all)
+	}
+	os.Remove(marker)
+
+	// MMDVMHost runs and logged a modem fault: a fault whatever the unit says.
+	modem = Signal{State: "down", Detail: "modem not answering", Source: "log: /var/log/gospot/MMDVM-*.log"}
+	if got, _, _ := doctor(); got["modem"].Status != "fail" {
+		t.Errorf("modem fault: %+v", got["modem"])
+	}
+
+	// D-StarRepeater runs the radio: MMDVMHost's state does not matter.
+	modem = Signal{State: "down", Detail: "MMDVMHost не запущен.", Source: "process: MMDVMHost"}
+	d.Controller = "dstarrepeater"
+	if got, _, _ := doctor(); got["modem"].Status != "skip" {
+		t.Errorf("D-StarRepeater: modem = %+v", got["modem"])
 	}
 }
 

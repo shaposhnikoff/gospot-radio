@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# hostfiles-units SETTINGS DIR: write the systemd units of the host-file
+# update (HostFilesUpdate.sh) into DIR, with the paths of SETTINGS (gospot.conf).
+#
+#   gospot-hostfiles.service          one update run (logs, the Update page)
+#   gospot-hostfiles.timer            the daily run, spread over two hours so
+#                                     the boards do not all hit the host-file
+#                                     site at once
+#   gospot-hostfiles-missing.timer    a minute after every boot, without a
+#                                     random delay, it starts
+#   gospot-hostfiles-missing.service  which runs gospot-hostfiles.service only
+#                                     while DMRIds.dat or DMR_Hosts.txt is
+#                                     missing (a new image, a failed first
+#                                     download; issue #27), and retries every
+#                                     HOSTFILES_MIN_INTERVAL seconds (at least a
+#                                     minute) for about six hours while the
+#                                     update fails (no network yet)
+#
+# Each run still skips a check within HOSTFILES_MIN_INTERVAL of the last full
+# one, so the trigger never adds downloads to a recent successful update.
+set -euo pipefail
+[[ $# == 2 && -f $1 && -d $2 ]] || { echo "usage: $0 SETTINGS DIR" >&2; exit 2; }
+# shellcheck source=../dashboard/gospot.conf
+source "$1"
+dir=$2
+for key in GOSPOT_SBIN_DIR GOSPOT_HOSTS_DIR HOSTFILES_MIN_INTERVAL; do
+  [[ -n ${!key:-} ]] || { echo "$1 has no $key" >&2; exit 1; }
+done
+[[ $HOSTFILES_MIN_INTERVAL =~ ^[0-9]+$ ]] || { echo "HOSTFILES_MIN_INTERVAL must be a whole number of seconds" >&2; exit 1; }
+retry=$((HOSTFILES_MIN_INTERVAL < 60 ? 60 : HOSTFILES_MIN_INTERVAL))
+# Starts allowed in a day: about six hours of retries.
+burst=$((6 * 3600 / retry + 1))
+
+cat >"$dir/gospot-hostfiles.service" <<EOF
+[Unit]
+Description=GoSpot host files and ID database update
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$GOSPOT_SBIN_DIR/HostFilesUpdate.sh
+EOF
+cat >"$dir/gospot-hostfiles.timer" <<EOF
+[Unit]
+Description=Daily GoSpot host files update
+
+[Timer]
+OnBootSec=10min
+OnCalendar=daily
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+cat >"$dir/gospot-hostfiles-missing.service" <<EOF
+[Unit]
+Description=GoSpot host files download while they are missing
+ConditionPathExists=|!$GOSPOT_HOSTS_DIR/DMRIds.dat
+ConditionPathExists=|!$GOSPOT_HOSTS_DIR/DMR_Hosts.txt
+After=time-sync.target
+StartLimitIntervalSec=1d
+StartLimitBurst=$burst
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl start gospot-hostfiles.service
+Restart=on-failure
+RestartSec=$retry
+EOF
+cat >"$dir/gospot-hostfiles-missing.timer" <<EOF
+[Unit]
+Description=GoSpot host files soon after boot when they are missing
+
+[Timer]
+OnBootSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+EOF
+chmod 644 "$dir"/gospot-hostfiles{,-missing}.{service,timer}

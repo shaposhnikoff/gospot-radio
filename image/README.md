@@ -83,7 +83,7 @@ Stages: `stage0 → stage1 → stage2` (Lite, not exported) `→ stage-local`:
 
 | Sub-stage | Does |
 | --- | --- |
-| `00-packages` | `apt-get install` of both local packages; parks the GoSpot apt source the `gospot` postinst added (`APT_SOURCE_FILE` → `IMAGE_APT_SOURCE_PARKED`); enables `IMAGE_ENABLE_UNITS` (panel, management, operator panel, host-file timer); removes the management credentials the postinst created in the build container |
+| `00-packages` | `apt-get install` of both local packages; parks the GoSpot apt source the `gospot` postinst added (`APT_SOURCE_FILE` → `IMAGE_APT_SOURCE_PARKED`); enables `IMAGE_ENABLE_UNITS` (panel, management, operator panel, the two host-file timers); removes the management credentials the postinst created in the build container |
 | `01-firstboot` | installs `IMAGE_FIRSTBOOT_SCRIPT` and its unit, ordered before `gospot-wizard.service` |
 | `02-uart` | `enable_uart=1`, no serial console on the modem UART, serial gettys masked |
 
@@ -160,7 +160,7 @@ openssl x509 -in /etc/gospot/wizard/tls-cert.pem -noout -fingerprint -sha256
   on an arm64 CPU with AArch32, otherwise through qemu-user), runs first boot, starts the three panel listeners as their units
   do and probes the status API, the operator UI, `/kiosk` and `/manage/`
   (401 without or with wrong credentials, 200 with the first-boot password);
-  23 checks. `image/test-boot-test.sh` keeps its safety rules (no host
+  24 checks. `image/test-boot-test.sh` keeps its safety rules (no host
   directory mounted into the image, no recursive delete). Details in
   [../docs/IMAGE-TESTING.md](../docs/IMAGE-TESTING.md).
 - `image/qemu-boot.sh` (QEMU `raspi2b`) is kept but is not an acceptance

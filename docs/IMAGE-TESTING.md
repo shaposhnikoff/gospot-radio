@@ -8,8 +8,8 @@ complete:
 | Check | What it proves | Needs |
 |---|---|---|
 | `image/stage-local/01-firstboot/tests/test_firstboot.sh` | the first-boot script in isolation | nothing (unprivileged) |
-| `image/verify-artifact.sh IMAGE RADIO_DEB DASHBOARD_DEB` | the files in the image are right (84 offline checks, see [BUILD.md](BUILD.md#verifying-an-image)) | `sudo`, qemu-user (none on an arm64 CPU with AArch32) |
-| `image/boot-test.sh IMAGE` | the installed system actually runs: first boot, the three services, every listener (23 checks) | `sudo`, qemu-user (none on an arm64 CPU with AArch32) |
+| `image/verify-artifact.sh IMAGE RADIO_DEB DASHBOARD_DEB` | the files in the image are right (85 offline checks, see [BUILD.md](BUILD.md#verifying-an-image)) | `sudo`, qemu-user (none on an arm64 CPU with AArch32) |
+| `image/boot-test.sh IMAGE` | the installed system actually runs: first boot, the three services, every listener (24 checks) | `sudo`, qemu-user (none on an arm64 CPU with AArch32) |
 
 After these, a flashed live board is the final word: radio, modem, Wi-Fi and
 the real systemd start-up can only be seen there (see
@@ -98,7 +98,7 @@ sudo apt install qemu-user-static
 image/boot-test.sh /var/tmp/gospot-*-build.*/pi-gen/deploy/*.img.xz
 ```
 
-The script ends with `N/23 checks passed` and exits `0` only when all of
+The script ends with `N/24 checks passed` and exits `0` only when all of
 them pass. It takes a few minutes, most of it decompressing the image and
 the 30 seconds the services get to start. Keep the output with a release as
 `dashboard/qa/evidence/image-boot-<image>.txt`; the image workflow attaches

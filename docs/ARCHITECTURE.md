@@ -988,8 +988,13 @@ stops such processes and starts the controller unit, and the package's
 `postinst` says when it is needed. `$RADIO_SHARE_DIR/units` lists unit and
 daemon for these tools. Plus `gospot-hostfiles.service`/`.timer` (daily
 `HostFilesUpdate.sh`, 10 minutes after boot, up to 2 hours of randomised
-delay, `Persistent=true`).
-**Only the host-file timer is enabled on install**; every radio unit stays
+delay, `Persistent=true`) and `gospot-hostfiles-missing.timer`/`.service`
+(a minute after boot, no random delay: starts `gospot-hostfiles.service`
+only while `DMRIds.dat` or `DMR_Hosts.txt` is missing, retrying every
+`HOSTFILES_MIN_INTERVAL` for about six hours), all written by
+`radio/hostfiles-units`; `postinst` also starts the trigger, so an install or
+upgrade fetches missing host files at once.
+**Only the two host-file timers are enabled on install**; every radio unit stays
 disabled, for the operator or `radio/migrate-board` to enable. `RADIO_USER`
 (`mmdvm`) is created as a system account in `dialout` and `tty` and owns
 `$GOSPOT_LOG_DIR` as its group (mode `0775`).
@@ -1097,7 +1102,7 @@ rename rebuilds by editing settings only.
 
 | Sub-stage | What it does |
 | --- | --- |
-| `00-packages` | installs both local packages, enables `IMAGE_ENABLE_UNITS` (the two panels, the management service, the host-file timer), and **removes the management credentials the postinst created inside the build container** |
+| `00-packages` | installs both local packages, enables `IMAGE_ENABLE_UNITS` (the two panels, the management service, the two host-file timers), and **removes the management credentials the postinst created inside the build container** |
 | `01-firstboot` | installs the first-boot script and its unit, ordered before `gospot-wizard.service` |
 | `02-uart` | `enable_uart=1` in `BOOT_CONFIG_TXT`, no serial console in `BOOT_CMDLINE_TXT`, `IMAGE_MASK_UNITS` serial gettys masked |
 

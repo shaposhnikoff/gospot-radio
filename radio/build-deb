@@ -6,7 +6,8 @@
 # gospot-rebrand with gospot-rename.table), the modem firmware, the Python 3
 # ports gospot-watchdog and gospot-remote (radio/sbin), systemd units for the
 # daemons, and the host-file updater HostFilesUpdate.sh (client/ of
-# gospot-hostfiles at HOSTFILES_CLIENT_REV) with its daily timer.
+# gospot-hostfiles at HOSTFILES_CLIENT_REV) with its timers
+# (hostfiles-units).
 # All paths and source revisions come from dashboard/gospot.conf.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -240,29 +241,9 @@ for item in ${WATCHDOG_DSTARREPEATER_PROCESSES//,/ } ${WATCHDOG_MMDVMHOST_PROCES
   fi
 done
 
-cat >"$p$SYSTEMD_UNIT_DIR/gospot-hostfiles.service" <<EOF
-[Unit]
-Description=GoSpot host files and ID database update
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=oneshot
-ExecStart=$GOSPOT_SBIN_DIR/HostFilesUpdate.sh
-EOF
-cat >"$p$SYSTEMD_UNIT_DIR/gospot-hostfiles.timer" <<EOF
-[Unit]
-Description=Daily GoSpot host files update
-
-[Timer]
-OnBootSec=10min
-OnCalendar=daily
-RandomizedDelaySec=2h
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-EOF
+# The host-file update, its daily timer and the trigger that fetches missing
+# host files a minute after boot (issue #27).
+./hostfiles-units "$settings_dir/gospot.conf" "$p$SYSTEMD_UNIT_DIR"
 
 # Paths and units the maintainer scripts, gospot-watchdog and gospot-remote
 # need, resolved at build time; every radio configuration (CONF_*) for the

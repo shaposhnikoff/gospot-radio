@@ -152,7 +152,8 @@ own with `Type=Direct`; skipped when the DMR network is off); every enabled
 network is up; no
 service has failed; the board has an address and resolves the host-files
 server (DNS); `DMR_Hosts.txt` and `DMRIds.dat` exist and are at most 7 days
-old; the root file system is below 85 % (warning) and 95 % (failure); the
+old (`FAIL`/`WARN` with the command that fetches them now,
+`sudo systemctl start gospot-hostfiles.service`); the root file system is below 85 % (warning) and 95 % (failure); the
 clock is synchronised; errors in the journal (with sudo) and `E:`/`F:` lines in
 today's and yesterday's MMDVMHost and DMRGateway logs of the last 24 hours;
 `radio logging`: every radio program in use (its service enabled or running)
@@ -162,6 +163,21 @@ program and the problem, for example `YSFGateway: file logging is off ([Log]
 FileLevel=0)`; see [TROUBLESHOOTING](TROUBLESHOOTING.md#a-gateway-has-no-log));
 modes the network monitor reports down. Each line is `OK`, `WARN`, `FAIL` or
 `SKIP`; any `FAIL` makes the exit code `1`.
+
+A stopped MMDVMHost is a fault only when it is meant to run. On a new board
+(`mmdvmhost.service` not enabled and no controller marker
+`/etc/dstar-radio.mmdvmhost`) `modem` and `DMR master` say `SKIP radio not
+enabled yet (Configuration > Apply)`. Once the unit is enabled, a stopped
+MMDVMHost is `FAIL ... (mmdvmhost.service is enabled; see sudo gospot log mmdvmhost)`;
+with the marker but the unit disabled it is `FAIL ... (dstar-radio.mmdvmhost is
+configured but not enabled: sudo systemctl enable --now mmdvmhost.service)`.
+With the D-StarRepeater controller `modem` is `SKIP` (it reads MMDVMHost).
+
+```text
+modem         SKIP    radio not enabled yet (Configuration > Apply)
+DMR master    SKIP    radio not enabled yet (Configuration > Apply)
+host files    FAIL    DMRIds.dat missing (sudo systemctl start gospot-hostfiles.service)
+```
 
 ### Logs (sudo)
 

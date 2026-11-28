@@ -1706,7 +1706,7 @@ state the whole list dims.
 ### 13.2 Where the names come from
 
 Two data sets in `/usr/local/etc`, both kept up to date by the host-files
-timer (§14.2):
+timers (§14.2):
 
 * **`DMRIds.dat`** — the operator names. It is read exactly the way
   MMDVMHost's own user database reads it, including an optional header line
@@ -1751,7 +1751,7 @@ from **Expert → CSS Tool**; the rest of the palette is a fixed dark theme.
 ### 14.1 They ship switched off
 
 The `gospot-radio` package installs every radio unit but **enables none of
-them** — only the host-files timer is enabled. This is deliberate: a fresh
+them** — only the host-files timers are enabled. This is deliberate: a fresh
 board must not start transmitting on a default configuration. The dashboard
 package, by contrast, enables and starts its own three units
 (`gospot-panel`, `gospot-wizard`, `gospot-stage`), so the web interface is
@@ -1787,11 +1787,12 @@ Configure the mode **first**, in Configuration, and enable the service
 afterwards. Several of the service handlers refuse to start while a
 configuration still holds a default value — see the troubleshooting guide.
 
-### 14.2 The host-files timer
+### 14.2 The host-files timers
 
-`gospot-hostfiles.timer` is the one unit the radio package enables on
-install. It runs `gospot-hostfiles.service`, which is a one-shot
-`/usr/local/sbin/HostFilesUpdate.sh`:
+The two host-file timers are the only units the radio package enables on
+install. Both run `gospot-hostfiles.service`, which is a one-shot
+`/usr/local/sbin/HostFilesUpdate.sh`. The daily one,
+`gospot-hostfiles.timer`:
 
 ```ini
 OnBootSec=10min
@@ -1800,11 +1801,28 @@ RandomizedDelaySec=2h
 Persistent=true
 ```
 
-So: ten minutes after every boot, then once a day with up to two hours of
-random delay (to spread the load on the servers), catching up a run missed
-while the board was off.
+So: once a day with up to two hours of random delay (to spread the load on
+the host-file site), catching up a run missed while the board was off; the
+random delay applies to the boot run too, so it comes 10 minutes to about
+2 hours after boot.
 
-It downloads into `/usr/local/etc`, keeping one previous copy of each file
+Missing host files do not wait for it. `gospot-hostfiles-missing.timer`
+fires a minute after every boot, without a random delay, and starts
+`gospot-hostfiles-missing.service`. That unit does something only while
+`DMRIds.dat` or `DMR_Hosts.txt` is missing in `/usr/local/etc` (a freshly
+flashed image, a failed first download): it starts
+`gospot-hostfiles.service` and, while that fails (no network yet, the site
+unreachable), retries every `HOSTFILES_MIN_INTERVAL` seconds (10 minutes by
+default, never less than one) for about six hours. Installing or upgrading `gospot-radio` starts
+it too. With the files present it is skipped, and no run checks the site
+within `HOSTFILES_MIN_INTERVAL` of the last full check, so it never adds
+downloads.
+
+```sh
+systemctl list-timers 'gospot-hostfiles*' --all --no-pager
+```
+
+`HostFilesUpdate.sh` downloads into `/usr/local/etc`, keeping one previous copy of each file
 as `<file>.1`:
 
 * server lists — `DMR_Hosts.txt`, `YSFHosts.txt`, `FCSHosts.txt`,

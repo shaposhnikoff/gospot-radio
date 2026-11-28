@@ -100,8 +100,13 @@ boot, before the management service starts:
   It writes `/var/lib/gospot-firstboot/done` last, so an interrupted first boot
   simply runs again next time.
 - The dashboard services (`gospot-panel`, `gospot-wizard`, `gospot-stage`) and
-  the daily host-file timer (`gospot-hostfiles.timer`) start. The **radio units
-  stay disabled.**
+  the host-file timers start. A minute after boot
+  `gospot-hostfiles-missing.timer` sees that the image has no host files yet
+  and downloads them (host lists, talkgroup lists, `DMRIds.dat`): with a
+  network they are in `/usr/local/etc` within a few minutes of the first boot.
+  Without a network it retries every 10 minutes (`HOSTFILES_MIN_INTERVAL`) for
+  about six hours; after that the daily `gospot-hostfiles.timer` fetches them.
+  The **radio units stay disabled.**
 
 Give it a minute or two, then:
 
@@ -368,9 +373,12 @@ sudo cat /etc/gospot/wizard/admin-password
   `/var/log/gospot` (`root:mmdvm`, mode 0775) and `/usr/local/etc` for the host
   lists and ID databases.
 - A systemd unit per service in `/lib/systemd/system`, **all disabled**, and
-  `gospot-hostfiles.timer`, enabled: ten minutes after boot and then daily
-  (with a random delay of up to two hours) it refreshes the host lists, the
-  talkgroup lists and `DMRIds.dat`.
+  two enabled host-file timers: `gospot-hostfiles.timer` refreshes the host
+  lists, the talkgroup lists and `DMRIds.dat` ten minutes after boot and then
+  daily (with a random delay of up to two hours);
+  `gospot-hostfiles-missing.timer` fetches them a minute after boot while
+  `DMRIds.dat` or `DMR_Hosts.txt` is missing. Installing or upgrading the
+  package on a board without host files starts that download at once.
 - `/etc/gospot-release` if it does not exist yet. Missing radio
   configurations are seeded from the Pi-Star defaults rewritten for the GoSpot
   layout; **existing configuration files are never touched.**

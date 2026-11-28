@@ -30,7 +30,8 @@ sudo tail -n 50 /var/log/gospot/MMDVM-$(date -u +%F).log
 Three facts explain most "nothing works" reports:
 
 1. **The radio services ship disabled.** The `gospot-radio` package enables
-   only `gospot-hostfiles.timer`. Nothing transmits until you enable the
+   only the host-file timers (`gospot-hostfiles.timer`,
+   `gospot-hostfiles-missing.timer`). Nothing transmits until you enable the
    services yourself.
 2. **The dashboard cannot start or stop services.** It only restarts them as
    a side effect of saving a setting. A service that is not enabled stays
@@ -786,7 +787,8 @@ dashboard's **Network Status** cells and the log instead.
 
 Symptoms: your master or reflector is missing from a drop-down; talkgroup
 and operator names are blank on the kiosk; a link request is refused with
-`unknown target`.
+`unknown target`; `gospot doctor` says `host files FAIL DMRIds.dat missing
+(sudo systemctl start gospot-hostfiles.service)`.
 
 ### What should be there
 
@@ -805,16 +807,30 @@ nextionGroups.txt nextionUsers.csv
 ```sh
 ls -l --time-style=long-iso /usr/local/etc/*.txt /usr/local/etc/DMRIds.dat /usr/local/etc/*.csv
 
-# When did the timer last run, and when will it run next?
-systemctl list-timers gospot-hostfiles.timer --all --no-pager
-systemctl status gospot-hostfiles.timer --no-pager
-sudo journalctl -u gospot-hostfiles -n 50 --no-pager
+# When did the timers last run, and when will they run next?
+systemctl list-timers 'gospot-hostfiles*' --all --no-pager
+systemctl status gospot-hostfiles.timer gospot-hostfiles-missing.service --no-pager
+sudo journalctl -u gospot-hostfiles -u gospot-hostfiles-missing -n 50 --no-pager
 ```
 
-The timer is `gospot-hostfiles.timer`: ten minutes after boot, then daily
-with up to two hours of random delay, catching up a run missed while the
-board was off. It runs `/usr/local/sbin/HostFilesUpdate.sh` as a one-shot
-service.
+Both timers run `/usr/local/sbin/HostFilesUpdate.sh` as the one-shot
+`gospot-hostfiles.service`. `gospot-hostfiles.timer` is the daily run, with
+up to two hours of random delay (also after boot), catching up a run missed
+while the board was off.
+
+### Missing right after the first boot
+
+`gospot-hostfiles-missing.timer` fetches missing host files a minute after
+every boot: on a new image with a network they arrive within a few minutes.
+While `DMRIds.dat` or `DMR_Hosts.txt` is missing and the download fails (no
+network or DNS yet, the site unreachable), `gospot-hostfiles-missing.service`
+retries every `HOSTFILES_MIN_INTERVAL` seconds (10 minutes) for about six
+hours; `systemctl status gospot-hostfiles-missing.service` shows `activating
+(auto-restart)` in between. If the files are still missing, check the network
+(`gospot doctor`: `network`, `DNS`) and start the update yourself (below);
+after six hours of failures the daily timer and the next boot try again. On a
+board installed from packages, installing or upgrading `gospot-radio` starts
+the same download.
 
 ### Force a run
 
