@@ -1,68 +1,68 @@
-$ qa/real-write/run.sh --profiles   # 2026-11-28T11:09:02Z gospot-radio regression 14 (19/19 on the first try, 0.12.1)
+$ qa/real-write/run.sh --profiles   # 2026-11-28T14:10:31Z gospot-radio regression 18 (19/19, 0.12.5; modes passed on the retry)
 Version=255.4-1ubuntu8.18
 sha256:165f3e79b3b3acdd9343cab6a959a00ac3c2590af613ddda93500c0b59b6dec4
 
 > gospot@0.1.0 build
-> vite build --outDir /tmp/opencode/write.C5QeNkAO/dist
+> vite build --outDir /tmp/opencode/write.8A1BF7PL/dist
 
 vite v6.4.6 building for production...
 
-(!) outDir /tmp/opencode/write.C5QeNkAO/dist is not inside project root and will not be emptied.
+(!) outDir /tmp/opencode/write.8A1BF7PL/dist is not inside project root and will not be emptied.
 Use --emptyOutDir to override.
 
 transforming...
 ✓ 180 modules transformed.
 rendering chunks...
 computing gzip size...
-../../../../tmp/opencode/write.C5QeNkAO/dist/index.html                             0.47 kB │ gzip:  0.30 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/20red-B-_qfCMi.png              1.21 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/20green-ceMno_fs.png            1.25 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/hoseline-worklet-DOwi2MbX.js    1.55 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/download-tLl-Qzvv.png          12.38 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/restore-D3zqf6F6.png           13.80 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/shutdown-CR2YgvIK.png          22.50 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/reboot-DpJgoipL.png            34.31 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Calibration-DNRPrF-2.css        0.04 kB │ gzip:  0.06 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/LiveLogs-WTGlQNCZ.css           0.31 kB │ gzip:  0.17 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Profiles-BvHkHkyX.css           0.44 kB │ gzip:  0.27 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Wifi-CiyWBFML.css               1.83 kB │ gzip:  0.55 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Configure-BmX2Y4eN.css          1.84 kB │ gzip:  0.63 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/GoSpotFrame-TCfMmwOX.css        2.18 kB │ gzip:  0.74 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/ClassicDashboard-BEgoZynZ.css   3.51 kB │ gzip:  1.01 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/AdminWorkspace-CoEW8zy0.css     8.88 kB │ gzip:  2.39 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Kiosk-evkf8UHf.css              8.97 kB │ gzip:  2.16 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/App-Dua_lmBq.css               14.37 kB │ gzip:  4.31 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/20red-DVEDofAN.js               0.07 kB │ gzip:  0.09 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/download-9rs-mlON.js            0.08 kB │ gzip:  0.10 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/style-C1qrSDoZ.js               0.27 kB │ gzip:  0.22 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/class-Dlrg43vX.js               0.37 kB │ gzip:  0.29 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/attributes-B08B5jt4.js          0.43 kB │ gzip:  0.30 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/this-DHvHdgOZ.js                0.45 kB │ gzip:  0.30 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/select-Dr_zmzVI.js              1.53 kB │ gzip:  0.83 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/hoseline-BNEpBG9c.js            1.68 kB │ gzip:  0.88 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/input-x6fFsbB1.js               1.75 kB │ gzip:  0.89 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Update-DLN5XOJ3.js              2.73 kB │ gzip:  1.53 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Power-DuCL7CEt.js               2.75 kB │ gzip:  1.42 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/runtime-2e9m9K-p.js             2.79 kB │ gzip:  1.51 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/GoSpotFrame-ChaRhVWU.js         3.10 kB │ gzip:  1.54 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/BackupRestore-B1uNSte6.js       3.14 kB │ gzip:  1.66 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/classic-7q4aDqPY.js             3.17 kB │ gzip:  1.54 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/index-D69Fc7Y2.js               5.83 kB │ gzip:  2.31 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/LiveLogs-CpHlIWp1.js            6.60 kB │ gzip:  3.09 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Configure-sYvSQMDq.js           8.60 kB │ gzip:  3.60 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/disclose-version-DijPu1Rq.js    8.61 kB │ gzip:  3.83 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Calibration-DAobcm2G.js        11.19 kB │ gzip:  4.73 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/BrandMeister-DMz7D9zQ.js       11.34 kB │ gzip:  4.55 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Kiosk-BAetB9Qy.js              12.36 kB │ gzip:  4.73 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Profiles-BBFJBTUW.js           12.86 kB │ gzip:  4.87 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Wifi-DVyB6Ob2.js               13.86 kB │ gzip:  5.08 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/Expert-BG4Kkj81.js             18.54 kB │ gzip:  6.98 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/AdminWorkspace-CfoDDvCQ.js     36.12 kB │ gzip: 13.35 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/App-CqLw5inf.js                41.34 kB │ gzip: 16.01 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/render-Ct9g-rWE.js             42.39 kB │ gzip: 16.22 kB
-../../../../tmp/opencode/write.C5QeNkAO/dist/assets/ClassicDashboard-B5vn4qao.js   52.38 kB │ gzip: 16.77 kB
-✓ built in 1.79s
-Admin UI source: /tmp/opencode/write.C5QeNkAO/dist; verifying container files against source hashes
+../../../../tmp/opencode/write.8A1BF7PL/dist/index.html                             0.47 kB │ gzip:  0.30 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/20red-B-_qfCMi.png              1.21 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/20green-ceMno_fs.png            1.25 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/hoseline-worklet-DOwi2MbX.js    1.55 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/download-tLl-Qzvv.png          12.38 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/restore-D3zqf6F6.png           13.80 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/shutdown-CR2YgvIK.png          22.50 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/reboot-DpJgoipL.png            34.31 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Calibration-DNRPrF-2.css        0.04 kB │ gzip:  0.06 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/LiveLogs-WTGlQNCZ.css           0.31 kB │ gzip:  0.17 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Profiles-uu9ChXh1.css           0.84 kB │ gzip:  0.39 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Wifi-CiyWBFML.css               1.83 kB │ gzip:  0.55 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Configure-BmX2Y4eN.css          1.84 kB │ gzip:  0.63 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/GoSpotFrame-TCfMmwOX.css        2.18 kB │ gzip:  0.74 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/ClassicDashboard-BEgoZynZ.css   3.51 kB │ gzip:  1.01 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/AdminWorkspace-CoEW8zy0.css     8.88 kB │ gzip:  2.39 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Kiosk-evkf8UHf.css              8.97 kB │ gzip:  2.16 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/App-Dua_lmBq.css               14.37 kB │ gzip:  4.31 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/20red-DVEDofAN.js               0.07 kB │ gzip:  0.09 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/download-9rs-mlON.js            0.08 kB │ gzip:  0.10 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/style-C1qrSDoZ.js               0.27 kB │ gzip:  0.22 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/class-Dlrg43vX.js               0.37 kB │ gzip:  0.29 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/attributes-B08B5jt4.js          0.43 kB │ gzip:  0.30 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/this-DHvHdgOZ.js                0.45 kB │ gzip:  0.30 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/select-Dr_zmzVI.js              1.53 kB │ gzip:  0.83 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/hoseline-BNEpBG9c.js            1.68 kB │ gzip:  0.88 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/input-x6fFsbB1.js               1.75 kB │ gzip:  0.89 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Update-DLN5XOJ3.js              2.73 kB │ gzip:  1.53 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Power-DuCL7CEt.js               2.75 kB │ gzip:  1.42 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/runtime-2e9m9K-p.js             2.79 kB │ gzip:  1.51 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/GoSpotFrame-ChaRhVWU.js         3.10 kB │ gzip:  1.54 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/BackupRestore-B1uNSte6.js       3.14 kB │ gzip:  1.66 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/classic-7q4aDqPY.js             3.17 kB │ gzip:  1.54 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/index-DCY-Nnd9.js               5.83 kB │ gzip:  2.31 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/LiveLogs-Hn8L4nKd.js            7.05 kB │ gzip:  3.27 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Configure-sYvSQMDq.js           8.60 kB │ gzip:  3.60 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/disclose-version-DijPu1Rq.js    8.61 kB │ gzip:  3.83 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Calibration-DAobcm2G.js        11.19 kB │ gzip:  4.73 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/BrandMeister-DMz7D9zQ.js       11.34 kB │ gzip:  4.55 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Kiosk-BAetB9Qy.js              12.36 kB │ gzip:  4.73 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Profiles-3ZWkWs0j.js           13.42 kB │ gzip:  5.04 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Wifi-DVyB6Ob2.js               13.86 kB │ gzip:  5.08 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/Expert-BG4Kkj81.js             18.54 kB │ gzip:  6.98 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/AdminWorkspace-CfoDDvCQ.js     36.12 kB │ gzip: 13.35 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/App-CqLw5inf.js                41.34 kB │ gzip: 16.01 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/render-Ct9g-rWE.js             42.39 kB │ gzip: 16.22 kB
+../../../../tmp/opencode/write.8A1BF7PL/dist/assets/ClassicDashboard-B5vn4qao.js   52.38 kB │ gzip: 16.77 kB
+✓ built in 3.37s
+Admin UI source: /tmp/opencode/write.8A1BF7PL/dist; verifying container files against source hashes
 index.html: OK
 assets/20green-ceMno_fs.png: OK
 assets/20red-B-_qfCMi.png: OK
@@ -90,15 +90,15 @@ assets/GoSpotFrame-ChaRhVWU.js: OK
 assets/GoSpotFrame-TCfMmwOX.css: OK
 assets/hoseline-BNEpBG9c.js: OK
 assets/hoseline-worklet-DOwi2MbX.js: OK
-assets/index-D69Fc7Y2.js: OK
+assets/index-DCY-Nnd9.js: OK
 assets/input-x6fFsbB1.js: OK
 assets/Kiosk-BAetB9Qy.js: OK
 assets/Kiosk-evkf8UHf.css: OK
-assets/LiveLogs-CpHlIWp1.js: OK
+assets/LiveLogs-Hn8L4nKd.js: OK
 assets/LiveLogs-WTGlQNCZ.css: OK
 assets/Power-DuCL7CEt.js: OK
-assets/Profiles-BBFJBTUW.js: OK
-assets/Profiles-BvHkHkyX.css: OK
+assets/Profiles-3ZWkWs0j.js: OK
+assets/Profiles-uu9ChXh1.css: OK
 assets/reboot-DpJgoipL.png: OK
 assets/render-Ct9g-rWE.js: OK
 assets/restore-D3zqf6F6.png: OK
@@ -114,24 +114,24 @@ assets/Wifi-DVyB6Ob2.js: OK
 /etc/sudoers.d/README: parsed OK
 /etc/sudoers.d/gospot-wizard: parsed OK
 HTTPS /manage/ without credentials: 401
-2026/11/28 13:08:17.662950 cmd_run.go:1607: WARNING: cannot start document portal: Can't mount path /run/user/1000/doc
-PASS Chromium profiles (PROF-01): profile A (DMR, 438.800 MHz, CC1) and B (YSF on, DMR off, 433.450 MHz, startup YSF00001) saved from the Configuration page as gospot-wizard 0600 JSON with only PROFILE_CONTROLS; apply A, B, A through difference -> Confirm Apply: B changed only ['dmrgateway [Info] RXFrequency', 'dmrgateway [Info] TXFrequency', 'mmdvmhost [DMR Network] Enable', 'mmdvmhost [DMR] Enable', 'mmdvmhost [Info] RXFrequency', 'mmdvmhost [Info] TXFrequency', 'mmdvmhost [System Fusion Network] Enable', 'mmdvmhost [System Fusion] Enable', 'ysfgateway [Info] RXFrequency', 'ysfgateway [Info] TXFrequency'], equal to the state Configuration made; callsign, IDs, [Modem], DMRGateway network and owners/modes unchanged; each apply restarted DMRGateway then MMDVMHost; A -> B -> A byte-identical (MMDVM-Host.ini d0dc6e2bcebdceb0, DMRGateway.ini d5c6a03b64bf54ae, ysfgateway fef4adeb65d82403); first A vs the original A state differs only in ['mmdvmhost [System Fusion Network] Enable', 'mmdvmhost [System Fusion] Enable', 'ysfgateway [General] Callsign', 'ysfgateway [General] Id', 'ysfgateway [Info] Name', 'ysfgateway [Network] Startup', 'ysfgateway [aprs.fi] Description', 'ysfgateway [aprs.fi] Enable', 'ysfgateway [aprs.fi] Password', 'ysfgateway [aprs.fi] Port', 'ysfgateway [aprs.fi] Server']; identical apply writes and restarts nothing; injected MMDVMHost failure rolled back with the error shown and the active profile kept; stale difference 409; dashboard and admin header show the profile and '(modified)'; export/import (unknown control 422)/rename/delete; no secret in responses, page or export; 1280 px and 390 px without horizontal scroll
-pstar-write-qa-b14712e945-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-b14712e945-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-b14712e945-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-b14712e945-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-b14712e945-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-b14712e945-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-b14712e945-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-b14712e945-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-b14712e945-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-b14712e945-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-b14712e945-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
-Job for pstar-write-qa-b14712e945-mmdvmhost.service failed because the control process exited with error code.
-See "systemctl --user status pstar-write-qa-b14712e945-mmdvmhost.service" and "journalctl --user -xeu pstar-write-qa-b14712e945-mmdvmhost.service" for details.
-pstar-write-qa-b14712e945-mmdvmhost.service Result=exit-code ExecMainStatus=42 ActiveState=failed
-pstar-write-qa-b14712e945-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-b14712e945-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
+2026/11/28 16:10:04.024644 cmd_run.go:1607: WARNING: cannot start document portal: Message recipient disconnected from message bus without replying
+PASS Chromium profiles (PROF-01): profile A (DMR, 438.800 MHz, CC1) and B (YSF on, DMR off, 433.450 MHz, startup YSF00001) saved from the Configuration page as gospot-wizard 0600 JSON with only PROFILE_CONTROLS; apply A, B, A through difference -> Confirm Activate: B changed only ['dmrgateway [Info] RXFrequency', 'dmrgateway [Info] TXFrequency', 'mmdvmhost [DMR Network] Enable', 'mmdvmhost [DMR] Enable', 'mmdvmhost [Info] RXFrequency', 'mmdvmhost [Info] TXFrequency', 'mmdvmhost [System Fusion Network] Enable', 'mmdvmhost [System Fusion] Enable', 'ysfgateway [Info] RXFrequency', 'ysfgateway [Info] TXFrequency'], equal to the state Configuration made; callsign, IDs, [Modem], DMRGateway network and owners/modes unchanged; each apply restarted DMRGateway then MMDVMHost; A -> B -> A byte-identical (MMDVM-Host.ini d0dc6e2bcebdceb0, DMRGateway.ini d5c6a03b64bf54ae, ysfgateway 75ae58be42cad829); first A vs the original A state differs only in ['mmdvmhost [System Fusion Network] Enable', 'mmdvmhost [System Fusion] Enable', 'ysfgateway [APRS] Address', 'ysfgateway [APRS] Description', 'ysfgateway [APRS] Enable', 'ysfgateway [APRS] Port', 'ysfgateway [APRS] Suffix', 'ysfgateway [GPSD] Address', 'ysfgateway [GPSD] Enable', 'ysfgateway [GPSD] Port', 'ysfgateway [General] Callsign', 'ysfgateway [General] Debug', 'ysfgateway [General] Id', 'ysfgateway [General] WiresXMakeUpper', 'ysfgateway [Info] Name', 'ysfgateway [Network] Port', 'ysfgateway [Network] Startup', 'ysfgateway [Remote Commands] Enable', 'ysfgateway [Remote Commands] Port', 'ysfgateway [aprs.fi] Description', 'ysfgateway [aprs.fi] Enable', 'ysfgateway [aprs.fi] Password', 'ysfgateway [aprs.fi] Port', 'ysfgateway [aprs.fi] Server']; identical apply writes and restarts nothing; injected MMDVMHost failure rolled back with the error shown and the active profile kept; stale difference 409; dashboard and admin header show the profile and '(modified)'; export/import (unknown control 422)/rename/delete; no secret in responses, page or export; 1280 px and 390 px without horizontal scroll
+pstar-write-qa-ab615c6dc2-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-ab615c6dc2-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-ab615c6dc2-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-ab615c6dc2-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-ab615c6dc2-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-ab615c6dc2-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-ab615c6dc2-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-ab615c6dc2-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-ab615c6dc2-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-ab615c6dc2-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-ab615c6dc2-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
+Job for pstar-write-qa-ab615c6dc2-mmdvmhost.service failed because the control process exited with error code.
+See "systemctl --user status pstar-write-qa-ab615c6dc2-mmdvmhost.service" and "journalctl --user -xeu pstar-write-qa-ab615c6dc2-mmdvmhost.service" for details.
+pstar-write-qa-ab615c6dc2-mmdvmhost.service Result=exit-code ExecMainStatus=42 ActiveState=failed
+pstar-write-qa-ab615c6dc2-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-ab615c6dc2-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
 active
 active
 exit code: 0
