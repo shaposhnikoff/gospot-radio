@@ -484,7 +484,11 @@ green/amber/red thresholds. No inputs, no Apply button.
   `/etc/mmdvmhost [General] Duplex` and `[DMR Network] Slot1`; `Slot2` is
   always set to 1. Switching to duplex on a node whose RX equals TX sets
   RX one hertz below TX so that both rows can be shown; switching back to
-  simplex sets RX = TX.
+  simplex sets RX = TX. On a duplex-capable modem (a duplex hat, a repeater
+  board) this choice decides `Duplex`: `Simplex Node` writes `Duplex=0` and
+  `Slot1=0`. The classic page let the modem type override it, so a duplex
+  hat in simplex kept `Duplex=1`. On a simplex modem `Duplex` stays 0 and
+  `Duplex Repeater` means a half-duplex split (RX ≠ TX).
 
 ### 4.4 MMDVMHost Configuration
 

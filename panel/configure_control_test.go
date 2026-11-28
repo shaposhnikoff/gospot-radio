@@ -654,6 +654,24 @@ func TestCtlControlSoftwareApply(t *testing.T) {
 	ctlCheck(t, "duplex modem", ch, err, []string{
 		"mmdvmhost|Info|RXFrequency=438799999", "mmdvmhost|General|Duplex=1", "mmdvmhost|DMR Network|Slot1=1",
 		"system:modem=map[Hardware:mmdvmhsdualhatgpio]"})
+	// Simplex on a duplex hat: the Controller Mode wins over the modem default
+	// (the bug of the reference, which left Duplex=1 with RX = TX).
+	dup := ctlBase()
+	dup.Files["mmdvmhost"]["General"]["Duplex"] = "1"
+	dup.Files["mmdvmhost"]["DMR Network"]["Slot1"] = "1"
+	dup.Files["mmdvmhost"]["Info"]["RXFrequency"] = "438799999"
+	dup.System.Markers["mmdvmhost"] = ctlMarker("mmdvmhsdualhatgpio")
+	ch, err = ctlRun(dup, map[string]string{"trxMode": "SIMPLEX", "confHardware": "mmdvmhsdualhatgpio"})
+	for _, want := range []string{"mmdvmhost|Info|RXFrequency=438800000", "mmdvmhost|General|Duplex=0", "mmdvmhost|DMR Network|Slot1=0"} {
+		if err != nil || !ctlHas(ch, want) {
+			t.Fatalf("simplex on a duplex hat: %v lacks %s: %v", err, want, ctlList(ch))
+		}
+	}
+	// Without a Controller Mode in the form the duplex hat still sets Duplex=1.
+	ch, err = ctlRun(ctlBase(), map[string]string{"trxMode": ctlDrop, "confHardware": "mmdvmhsdualhatgpio"})
+	if err != nil || !ctlHas(ch, "mmdvmhost|General|Duplex=1") {
+		t.Fatalf("duplex hat without trxMode: %v %v", err, ctlList(ch))
+	}
 	if _, err := ctlRun(ctlBase(), map[string]string{"trxMode": "HALF"}); !ctlIsCfgError(err) {
 		t.Fatalf("bad trxMode: %v", err)
 	}
@@ -1115,7 +1133,11 @@ func TestCtlGeneralApply(t *testing.T) {
 		{"hardware ID-RP2C", map[string]string{"confHardware": "idrp2c"}, []string{
 			"ircddbgateway||repeaterType1=1", "ircddbgateway||repeaterAddress1=172.16.0.1", "ircddbgateway||repeaterPort1=20000",
 			"system:modem=map[Hardware:idrp2c]"}},
+		// The form posts Controller Mode = Simplex (RX = TX), which decides
+		// Duplex on a duplex-capable modem (deviation from the reference).
 		{"hardware Repeater Builder v1/v2 duplex", map[string]string{"confHardware": "rptrbldrv1v2dup"}, []string{
+			"mmdvmhost|Modem|UARTSpeed=115200", "system:modem=map[Hardware:rptrbldrv1v2dup]"}},
+		{"hardware Repeater Builder v1/v2 duplex without trxMode", map[string]string{"confHardware": "rptrbldrv1v2dup", "trxMode": ctlDrop}, []string{
 			"mmdvmhost|General|Duplex=1", "mmdvmhost|Modem|UARTSpeed=115200", "system:modem=map[Hardware:rptrbldrv1v2dup]"}},
 		{"hardware none selected", map[string]string{"confHardware": ""}, []string{}},
 		{"hostname", map[string]string{"confHostame": "Pi-Star2"}, []string{"system:hostname=pi-star2"}},
@@ -1164,9 +1186,11 @@ func TestCtlGeneralApply(t *testing.T) {
 		"dstarrepeater||mode=0", "mmdvmhost|General|Duplex=1", "mmdvmhost|DMR Network|Slot1=1"})
 	// Duplex -> simplex with both rows posted: RX follows TX.
 	ch, err = ctlRun(st, map[string]string{"trxMode": "SIMPLEX"})
-	// The duplex hat (mmdvmrpthat) forces Duplex=1 after trxMode, as in the reference.
+	// Deviation from the reference: on a duplex hat (mmdvmrpthat) the
+	// Controller Mode decides, so Simplex gives Duplex=0 and Slot1=0 (both
+	// already 0 in this state, hence no change listed), not Duplex=1.
 	ctlCheck(t, "back to simplex", ch, err, []string{
-		"mmdvmhost|Info|RXFrequency=431200000", "mmdvmhost|General|Duplex=1", "dmrgateway|Info|TXFrequency=431200000", "ysfgateway|Info|TXFrequency=431200000",
+		"mmdvmhost|Info|RXFrequency=431200000", "dmrgateway|Info|TXFrequency=431200000", "ysfgateway|Info|TXFrequency=431200000",
 		"ysfgateway|General|Suffix=RPT", "ysf2dmr|Info|TXFrequency=431200000", "ysf2dmr|YSF Network|Suffix=RPT",
 		"dgidgateway|Info|TXFrequency=431200000", "dgidgateway|General|Suffix=RPT", "dmr2ysf|YSF Network|Suffix=RPT",
 		"nxdngateway|Info|TXFrequency=431200000", "nxdngateway|General|Suffix=RPT", "m17gateway|Info|TXFrequency=431200000",
