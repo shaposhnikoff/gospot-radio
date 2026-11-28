@@ -346,8 +346,8 @@ CI) с файлами того же состава:
 
 ```sh
 sudo apt update
-sudo apt install ./gospot_0.12.7-1+ci.37_armhf.deb ./gospot-radio_0.12.7-1+ci.37_armhf.deb          # bookworm
-sudo apt install ./gospot_0.12.7-1+ci.37_armhf.deb ./gospot-radio_0.12.7-1+ci.37+trixie_armhf.deb   # trixie
+sudo apt install ./gospot_0.12.8-1+ci.*_armhf.deb ./gospot-radio_0.12.8-1+ci.*_armhf.deb          # bookworm
+sudo apt install ./gospot_0.12.8-1+ci.*_armhf.deb ./gospot-radio_0.12.8-1+ci.*+trixie_armhf.deb   # trixie
 ```
 
 Именно одной командой: `gospot-radio` создаёт раскладку, которую настраивает

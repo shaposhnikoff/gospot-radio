@@ -55,12 +55,12 @@ npm ci
 ```sh
 cd dashboard
 scripts/build-deb                       # no arguments, no options
-DEB_VERSION=0.12.7+local.1 scripts/build-deb
+DEB_VERSION=0.12.8+local.1 scripts/build-deb
 ```
 
 The script takes **no arguments**; the only input is `DEB_VERSION`. Without
 it, the version is the `Version:` line of `debian/control`
-(currently `0.12.7-1`); CI uses `${base}+ci.${GITHUB_RUN_NUMBER}`. The version
+(currently `0.12.8-1`); CI uses `${base}+ci.${GITHUB_RUN_NUMBER}`. The version
 must match `^[0-9][A-Za-z0-9.+~-]*$` and pass `dpkg --validate-version`.
 
 What it does, in order:
@@ -147,8 +147,8 @@ cd radio
 ./build-radio.sh [bookworm|trixie]      # default bookworm
 ./build-dstar.sh [bookworm|trixie]      # default bookworm
 ./build-deb      [bookworm|trixie]      # default bookworm; chains the two above
-DEB_VERSION=0.12.7+local.1 ./build-deb trixie
-./test-deb build/trixie/gospot-radio_0.12.7+local.1_armhf.deb trixie
+DEB_VERSION=0.12.8+local.1 ./build-deb trixie
+./test-deb build/trixie/gospot-radio_0.12.8+local.1_armhf.deb trixie
 ```
 
 Every radio program is built **from its upstream source**, at the commit
@@ -738,7 +738,7 @@ uses.
 The `release` job needs all of them. It checks out the whole history with
 its tags and first runs `scripts/release-notes version`: the `Version` of
 `dashboard/debian/control` and `radio/debian/control` must be the same, or
-the job fails before publishing anything; `0.12.7-1` is the release version
+the job fails before publishing anything; `0.12.8-1` is the release version
 `0.12.1` (an epoch and the Debian revision are dropped; a version that is not
 `<major>.<minor>.<patch>`, such as `0.13.0~rc1-1`, gets no version release).
 It re-verifies the dashboard checksum, writes a `SHA256SUMS` with one line

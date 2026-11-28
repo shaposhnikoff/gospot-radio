@@ -19,9 +19,33 @@ the same version.
   backlog codes (PROF-01, ...) are described in
   [docs/BACKLOG.md](docs/BACKLOG.md).
 
-## Unreleased (main)
+## 0.12.8 — 2026-11-28
 
-Merged on `main` after 0.12.7; the next version release will carry it.
+Released 2026-11-28: [v0.12.8](https://github.com/shaposhnikoff/gospot-radio/releases/tag/v0.12.8).
+
+### Quick Setup and Configuration
+
+- **Quick Setup** ([#34](https://github.com/shaposhnikoff/gospot-radio/issues/34)):
+  `/manage/#setup` opens by itself on an unconfigured board — station, modem
+  (with a read-only check), frequency, modes with their essential settings,
+  the factory password, a summary of what will be written and one Apply,
+  then *save as profile*. Also for new profiles (Profiles → *New with Quick
+  Setup*) and as `sudo gospot setup`. It posts the Configuration form, so the
+  files are byte-identical to setting the same values by hand.
+- **Hotspot Security before Apply** ([#32](https://github.com/shaposhnikoff/gospot-radio/issues/32)):
+  choosing a BrandMeister or TGIF master shows its password field at once,
+  highlighted while empty or the host-file default; master and password are
+  written by the same Apply.
+- **Apply you can follow** ([#33](https://github.com/shaposhnikoff/gospot-radio/issues/33)):
+  Apply is active only after a change, shows progress and a result card
+  (what changed, masked; which services restarted) and rebuilds the page in
+  place instead of reloading it; the same in Expert and the profile switch.
+
+### Releases
+
+- **apt publishes itself** ([#37](https://github.com/shaposhnikoff/gospot-radio/issues/37)):
+  a new version release tells the apt repository through the owner's GitHub
+  App, so it appears in `apt` within minutes.
 
 ### First-time setup
 
