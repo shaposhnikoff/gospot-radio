@@ -799,3 +799,69 @@ Issue: [#34](https://github.com/shaposhnikoff/gospot-radio/issues/34)
 совпадают побайтно с тем, что даёт Configuration при тех же значениях;
 секреты не попадают в ответы и журналы; скриншоты каждого шага на
 настольном и мобильном экране; документация EN и RU.
+
+### PS-01
+
+Issue: [#35](https://github.com/shaposhnikoff/gospot-radio/issues/35)
+
+Заменить своим то, что ещё берётся из деревьев Pi-Star (после REPO-01).
+Радиопрограммы уже собираются из закреплённых исходников, но `radio/build-deb`
+по-прежнему берёт из `REFERENCE_BINARIES_*`:
+
+| Что | Сейчас | Чем заменить |
+|---|---|---|
+| 17 служебных утилит sbin (после переименования `gospot-*`) | Pi-Star_Binaries_sbin | свои версии на Python 3/bash по образцу `gospot-watchdog` и `gospot-remote`; ненужные убрать |
+| `platformDetect.sh` | Pi-Star_v4_Binaries_Bin | своя определялка платы (`/proc/device-tree/model`), уже есть в панели |
+| прошивки модемов и утилиты прошивки | Pi-Star_v4_Binaries_Bin | собирать или скачивать из первоисточников (MMDVM_HS, ZUMspot…) с закреплёнными версиями и суммами |
+| `config_clean.zip` | Pi-Star_v4_Binaries_Bin | свои шаблоны INI в репозитории (из закреплённых ревизий g4klx), собираемые `gospot-clean-zip` |
+
+После этого не нужны ни `REFERENCE_BINARIES_*`, ни таблица переименования, ни
+`gospot-rebrand`.
+
+**Приёмка:** `radio/build-deb` собирается без деревьев Pi-Star; пакет
+содержит тот же набор возможностей (сравнение списка файлов и поведения
+утилит); все тесты и стенд зелёные; на `gospot3` прошивка модема и Factory
+Reset работают; `grep -ri "pistar\|pi-star"` по пакету пуст, кроме подписи
+«Pi-Star compatible».
+
+### ARM64-01
+
+Issue: [#36](https://github.com/shaposhnikoff/gospot-radio/issues/36)
+
+Пакеты и образ для arm64 (Raspberry Pi 3/4/5 с 64-битной Raspberry Pi OS).
+Сейчас всё armhf.
+
+1. `gospot`: Go и UI собираются под arm64 без изменений; `build-deb` с
+   архитектурой из настроек.
+2. `gospot-radio`: `build-radio.sh` и `build-dstar.sh` в контейнере
+   arm64 выпуска (на раннере `ubuntu-24.04-arm` — нативно).
+3. CI: матрица архитектур, `SHA256SUMS` и релиз с обоими; `gospot-repo`
+   публикует `binary-arm64`; `install-release` выбирает по архитектуре
+   платы.
+4. Образ: pi-gen ветки arm64 с закреплённой ревизией (`IMAGE_PIGEN_REV_ARM64`),
+   `IMAGE_ARCH`, проверки verify и boot-test.
+5. Документация EN и RU.
+
+**Приёмка:** образ arm64 загружается на Pi 4 (или 3/5), проходит verify и
+boot-test, модем работает; `apt upgrade` на arm64-плате обновляет GoSpot;
+armhf не меняется.
+
+### REPO-02
+
+Issue: [#37](https://github.com/shaposhnikoff/gospot-radio/issues/37)
+
+Автоматическая публикация apt-репозитория при каждом выпуске `v*`. Сейчас
+`gospot-repo` пересобирается только по ежечасному расписанию (которое
+срабатывает ненадёжно) или вручную; `deb-release` шлёт dispatch, только
+если задан секрет `GOSPOT_REPO_DISPATCH_TOKEN`, а его нет.
+
+1. Решение владельца по токену: отдельный fine-grained PAT только на
+   `gospot-repo` (Contents: write) или GitHub App; секрет в `gospot-radio`.
+2. Проверить, что dispatch из задания `release` запускает `publish.yml`, а
+   публикация завершается до сборки образа (или независимо).
+3. Резерв: если dispatch не дошёл, `gospot-repo` по расписанию подхватывает
+   новый `v*`; оповещение, если версия в репозитории отстаёт от последнего
+   релиза больше часа.
+
+**Приёмка:** новый релиз `v*` появляется в apt (bookworm и trixie) без
+ручных действий в течение 10 минут; `apt upgrade` на плате видит его.
