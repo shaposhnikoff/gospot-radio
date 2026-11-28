@@ -121,6 +121,33 @@ systemctl is-enabled mmdvmhost.service gospot-watchdog.service
 юнит сам перезапускается каждые 5 секунд; если причина устранена вручную —
 `sudo systemctl restart mmdvmhost.service`.
 
+### Не удаётся войти по SSH
+
+**Что вы видите.** `Permission denied, please try again.` на запросе пароля
+или, после новой прошивки карты, `WARNING: REMOTE HOST IDENTIFICATION HAS
+CHANGED!` и никакого запроса пароля.
+
+**Почему и как исправить.**
+
+- **Учётная запись в образе — `gospot`**, пароль `raspberry`, пока вы его не
+  смените: `ssh gospot@gospot.local` (или по IP-адресу платы). Классического
+  имени Pi-Star, `pi` и `root` либо нет, либо они не принимают пароль. Если
+  вы задали пользователя на экране настройки Raspberry Pi Imager, входите им.
+- **Configuration → Remote Access Password меняет и пароль SSH**: после
+  смены там старый пароль не подходит и для SSH. На плате, где пакеты
+  поставлены на вашу собственную Raspberry Pi OS, пакет `gospot` учётной
+  записи для входа не создаёт; остаётся ваша, а форма называет учётную
+  запись SSH, только если на плате есть учётная запись `gospot`.
+- **У перепрошитой платы новые ключи хоста SSH** (каждая плата создаёт свои
+  при первой загрузке), а ваш компьютер помнит старые. Удалите их и
+  подключитесь снова, по возможности сверив новый отпечаток:
+
+  ```sh
+  ssh-keygen -R gospot.local
+  ssh-keygen -R 192.168.1.50     # адрес, по которому вы заходили
+  ssh gospot@gospot.local
+  ```
+
 ---
 
 ## 1. Служба не запускается — защита от заводского позывного M1ABC
@@ -324,6 +351,44 @@ MMDVM protocol version: 1, description: MMDVM_HS_Hat-v1.5.2 20201108 14.7456MHz 
 * **Несовпадение прошивки.** Прошейте правильный вариант из
   **Expert → FW** (`/manage/#expert-tool-fw`) и следите за
   `/var/log/gospot/gospot_modemflash.log`.
+
+### Отвечает, но ничего не слышит
+
+**Что вы видите.** `FW` и `TCXO` показаны, то есть модем отвечает, но когда
+вы передаёте с радиостанции, `Trx` остаётся `Listening`, в Local RF Activity
+ничего не появляется или вызовы приходят с высоким `BER`.
+
+**Проверка.**
+
+```sh
+# Видит ли MMDVMHost вообще что-нибудь с эфира?
+sudo grep -a 'received RF' /var/log/gospot/MMDVM-$(date -u +%F).log | tail -n 10
+
+# Частоты и смещения, с которыми работает модем
+sudo grep -E '^(RXFrequency|TXFrequency|RXOffset|TXOffset|RXLevel|TXLevel)=' /etc/mmdvmhost
+```
+
+**Что смотреть, по порядку.**
+
+* **Частота.** Радиостанция передаёт на `Rx` хотспота и слушает его `Tx`
+  (Radio Info на дашборде); в симплексе они совпадают. Разнос ровно в 1 Гц —
+  это собственное значение GoSpot по умолчанию для дуплекса, а не настоящий
+  разнос (страница Profiles о нём предупреждает): задайте настоящие RX и TX
+  в **Configuration → General Configuration**.
+* **Режим с обеих сторон.** Режим включён в **MMDVMHost Configuration**, и
+  радиостанция в том же режиме. Для DMR цветовой код радиостанции должен
+  совпадать с **DMR Colour Code** хотспота, а симплексный хотспот работает во
+  втором тайм-слоте (Simplex пишет `Slot1=0`).
+* **Смещение частоты.** Многим платам хотспотов нужно смещение RX.
+  Используйте **Calibration** ([OPERATION.ru.md, раздел 8](OPERATION.ru.md#8-калибровка)):
+  запустите проверку BER своего режима, передавайте, двигайте **Offset**,
+  пока BER не станет наименьшим, и нажмите **Save Offset** — она пишет
+  `[Modem] RXOffset`.
+* **Антенна и расстояние.** Антенна должна стоять; радиостанция на полной
+  мощности вплотную к хотспоту может его перегрузить — попробуйте малую
+  мощность и метр-два расстояния.
+* **Только высокий BER.** Обычно это снова смещение, затем уровни
+  (`RXLevel`/`TXLevel`, **Expert → Quick Edit → MMDVMHost**).
 
 ---
 
@@ -822,6 +887,7 @@ curl -fsS 'http://127.0.0.1:8789/api/last_heard.php?num_transmissions=5'
 | `Dashboard data unavailable, retrying…` | Операторская страница не достаёт до API данных | `systemctl status gospot-panel`, затем `curl -fsS http://127.0.0.1:8787/api/dashboard \| head -c 200` |
 | Строки есть, но имена пустые | Нет `DMRIds.dat` либо он ещё разбирается в фоне | `ls -l /usr/local/etc/DMRIds.dat`, затем §8 |
 | Kiosk пишет `Call history unavailable` | У следящего процесса нет пригодного источника вообще | Как выше |
+| Нет RF-вызовов YSF (или P25, NXDN, M17), хотя вызовы DMR видны; `Trx` во время передачи держит предыдущий режим | GoSpot 0.12.2 или старше: разбор не знал этих строк вызовов (issue #25) | Обновитесь до 0.12.3 или новее ([INSTALL.ru.md, раздел 4](INSTALL.ru.md#4-обновление)) |
 
 Учтите, что классический дашборд **никак не предупреждает** о неудачном
 опросе: он оставляет на экране последние хорошие данные. Если вы
@@ -1321,6 +1387,9 @@ sudo openssl x509 -in /etc/gospot/wizard/tls-cert.pem -noout -fingerprint -sha25
 # Модем
 sudo systemctl stop mmdvmhost.service && sudo /usr/local/sbin/gospot-findmodem \
   && sudo systemctl start mmdvmhost.service
+
+# SSH после перепрошивки (на вашем компьютере)
+ssh-keygen -R gospot.local
 
 # Состояние
 curl -fsS http://127.0.0.1:8789/health

@@ -12,6 +12,7 @@ There are two ways in:
    releases arrive with `apt upgrade` and the Update page.
 
 Then work through the **[after-installation checklist](#3-after-installation)**.
+New releases arrive the same way on both: **[upgrading](#4-upgrading)**.
 
 Every path below is a setting in
 [`dashboard/gospot.conf`](../dashboard/gospot.conf), installed on
@@ -232,12 +233,11 @@ Check the key before you trust it: its fingerprint must be
 (`APT_REPO_KEY_FINGERPRINT`; `gpg --show-keys /usr/share/keyrings/gospot.gpg`).
 The packages are the same files as in the GitHub releases.
 
-**Trixie:** the `trixie` suite carries `gospot`; `gospot-radio` appears there
-once CI builds it for Trixie (`CI_RADIO_SUITES`, see
-[BUILD.md](BUILD.md#6-ci)). Until then `apt install gospot-radio` finds no
-package on a plain Trixie system: install the Trixie build from `.deb` (the
-image has one) and keep it. The Bookworm build is not offered on Trixie on
-purpose: its D-Star daemons do not match Trixie's 64-bit `time_t` libraries.
+**Bookworm and Trixie** each get their own build of `gospot-radio`: the
+`trixie` suite carries the `…+trixie` build (`CI_RADIO_SUITES`, see
+[BUILD.md](BUILD.md#6-ci)), the `bookworm` suite the build without a suffix;
+`gospot` is the same file in both. The Bookworm build is never offered on
+Trixie: its D-Star daemons do not match Trixie's 64-bit `time_t` libraries.
 
 **From then on** `sudo apt update && sudo apt upgrade` — or the dashboard's
 **Update** page, which runs the same — installs every new GoSpot release.
@@ -328,15 +328,16 @@ candidate) with the same kind of files:
 
 ```sh
 sudo apt update
-sudo apt install ./gospot_0.12.7-1_armhf.deb ./gospot-radio_0.12.7-1_armhf.deb
+sudo apt install ./gospot_0.12.7-1+ci.37_armhf.deb ./gospot-radio_0.12.7-1+ci.37_armhf.deb          # bookworm
+sudo apt install ./gospot_0.12.7-1+ci.37_armhf.deb ./gospot-radio_0.12.7-1+ci.37+trixie_armhf.deb   # trixie
 ```
 
 Install them in one command: `gospot-radio` provides the layout that `gospot`
-configures, and on a Pi-Star board a single transaction replaces both old
+configures, and on an upgrade a single transaction replaces both installed
 packages at once. On Bookworm and Trixie the `gospot` package then adds the
-repository source, as described above. A CI release that carries a Trixie
-build names it `gospot-radio_<version>+trixie_armhf.deb`; the file without a
-suffix is the Bookworm build.
+repository source, as described above. The Trixie build is named
+`gospot-radio_<version>+trixie_armhf.deb`; the file without a suffix is the
+Bookworm build. The release notes list both with their commands.
 
 ### What the packages create
 
@@ -443,18 +444,22 @@ writes its files and restarts the services it owns when you press *Apply*.
 
 1. **Password** — Configuration → *Remote Access Password*, if you have not
    changed it yet.
-2. **Callsign and ID** — Configuration → *General Configuration*: *Node
-   Callsign* and *CCS7/DMR ID*. Nothing talks to a network without them.
-3. **Frequency** — same section: *Radio Frequency* (or *Radio Frequency RX* and
+2. **Modem first** — Configuration → *General Configuration*: *Radio/Modem
+   Type*. This sets the modem port and speed; an Apply that switches a mode on
+   without it is refused ([first-time setup](#first-time-setup)).
+   `sudo gospot-findmodem` helps if you are not sure what is attached.
+3. **Callsign and ID** — same section: *Node Callsign* and *CCS7/DMR ID*.
+   Nothing talks to a network without them.
+4. **Frequency** — same section: *Radio Frequency* (or *Radio Frequency RX* and
    *TX* in duplex). Use a frequency you are licensed for.
-4. **Modem** — same section: *Radio/Modem Type*. This sets the modem port and
-   speed. `sudo gospot-findmodem` helps if you are not sure what is attached.
-5. **Modes** — Configuration → *Control Software*: the controller
-   (MMDVMHost or DStarRepeater), simplex or duplex, and the switches for DMR,
-   D-Star, YSF, P25, NXDN, M17 and POCSAG.
+5. **Modes** — Configuration → *Control Software* (the controller, MMDVMHost
+   or DStarRepeater, and simplex or duplex) and *MMDVMHost Configuration* (the
+   switches for DMR, D-Star, YSF, P25, NXDN, M17 and POCSAG).
 6. **DMR master** — Configuration → *DMR Configuration*: *DMR Master*
-   (BrandMeister, DMR+, XLX, FreeDMR, …), *DMR ESSID* and *DMR Color Code*. For
-   BrandMeister talkgroup management add the API key in Expert → *API Keys*.
+   (BrandMeister, DMR+, XLX, FreeDMR, …), *DMR ESSID* and *DMR Color Code*, and
+   the *Hotspot Security* password your master expects for this hotspot (not
+   the admin password and not the API key). For BrandMeister talkgroup
+   management add the API key in Expert → *API Keys*.
 7. **Enable the services** for the modes you switched on (see
    [above](#enable-the-radio-services)), then watch
    **Live Logs** and the operator panel: the master should come up and the modem
@@ -466,3 +471,43 @@ writes its files and restarts the services it owns when you press *Apply*.
 
 Calibration, the CSS Tool, the jitter test and the wall display at
 `/kiosk` are there whenever you want them.
+
+---
+
+## 4. Upgrading
+
+Your `gospot.conf`, the radio configuration files and the controller marker
+are kept by every route below; new settings are appended to `gospot.conf`.
+What changed in each version: [CHANGELOG.md](../CHANGELOG.md).
+
+**From the apt repository** — the board flashed from the image, and every
+board where the `gospot` package added its source (Bookworm and Trixie):
+
+```sh
+sudo apt update && sudo apt upgrade
+```
+
+or **Update** in the admin dashboard (`/manage/#update`), which refreshes the
+host files and runs the same upgrade ([OPERATION.md section
+11](OPERATION.md#11-update)). `apt upgrade` never installs a new dependency;
+if a release needs one, it is `kept back` until `sudo apt install gospot
+gospot-radio`. The `gospot` upgrade restarts the three dashboard services; the
+radio services keep running the old programs until they restart or the board
+reboots. To go back to an older version, see [Rollback](#rollback).
+
+**From `.deb` files** — download both files of the new release for your suite
+and install them in one command, as in
+[From `.deb` files](#from-deb-files).
+
+**By flashing a newer image** — take a backup first (Backup/Restore), flash,
+change the password and restore the backup. The board gets new SSH host keys
+and a new TLS certificate, so SSH warns about a changed host key: remove the
+old one with `ssh-keygen -R gospot.local` (and the IP address you used), and
+check the new certificate fingerprint as in [First boot](#first-boot).
+Profiles are not in the backup yet: export the ones you want to keep.
+
+**The pilot board, from a development machine** —
+`dashboard/scripts/install-release v<major>.<minor>.<patch>` installs one
+version release, `install-release --apt` what the board's apt source offers;
+both check the board and the radio state before and after
+([BUILD.md section 7](BUILD.md#7-deploying-a-release-to-a-board)).

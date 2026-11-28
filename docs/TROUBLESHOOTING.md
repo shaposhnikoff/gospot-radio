@@ -119,6 +119,34 @@ missing, choose it again (any Apply with the row showing the modem rewrites
 the keys). A failed unit restarts by itself every 5 seconds; after fixing the
 cause by hand, `sudo systemctl restart mmdvmhost.service`.
 
+### Cannot log in over SSH
+
+**What you see.** `Permission denied, please try again.` at the password
+prompt, or, after you flashed the card again, `WARNING: REMOTE HOST
+IDENTIFICATION HAS CHANGED!` and no prompt at all.
+
+**Why and the fix.**
+
+- **The account on the image is `gospot`**, password `raspberry` until you
+  change it: `ssh gospot@gospot.local` (or the board's IP address). The
+  classic Pi-Star account name, `pi` and `root` do not exist or do not take a
+  password. If you set a user in Raspberry Pi Imager's customisation screen,
+  log in with that one.
+- **Configuration → Remote Access Password changes the SSH password too**:
+  after you set it there, the old password no longer works over SSH either.
+  On a board installed from packages on your own Raspberry Pi OS the `gospot`
+  package creates no login account; you keep your own, and the form names the
+  SSH account only when the board has a `gospot` account.
+- **A reflashed board has new SSH host keys** (each board generates its own
+  on the first boot), so your computer still remembers the old ones. Remove
+  them and connect again, comparing the new fingerprint if you can:
+
+  ```sh
+  ssh-keygen -R gospot.local
+  ssh-keygen -R 192.168.1.50     # the address you used
+  ssh gospot@gospot.local
+  ```
+
 ---
 
 ## 1. A service does not start — the M1ABC default-callsign guard
@@ -320,6 +348,43 @@ they are blank, MMDVMHost never got this far. These are the failures:
 * **Firmware mismatch.** Flash the right firmware from
   **Expert → FW** (`/manage/#expert-tool-fw`) and watch
   `/var/log/gospot/gospot_modemflash.log`.
+
+### It answers, but nothing is heard
+
+**What you see.** `FW` and `TCXO` are shown, so the modem answers, but when
+you transmit from your radio `Trx` stays `Listening` and nothing appears in
+Local RF Activity, or calls appear with a high `BER`.
+
+**The check.**
+
+```sh
+# Does MMDVMHost see anything from RF at all?
+sudo grep -a 'received RF' /var/log/gospot/MMDVM-$(date -u +%F).log | tail -n 10
+
+# The frequencies and offsets the modem uses
+sudo grep -E '^(RXFrequency|TXFrequency|RXOffset|TXOffset|RXLevel|TXLevel)=' /etc/mmdvmhost
+```
+
+**What to look at, in this order.**
+
+* **The frequency.** Your radio transmits on the hotspot's `Rx` and listens
+  on its `Tx` (Radio Info on the dashboard); in simplex both are the same.
+  A split of exactly 1 Hz is GoSpot's own duplex default, not a real split
+  (the Profiles page warns about it): set the real RX and TX in
+  **Configuration → General Configuration**.
+* **The mode on both sides.** The mode is switched on in **MMDVMHost
+  Configuration** and the radio is in the same mode. For DMR the radio's
+  colour code must be the hotspot's **DMR Colour Code**, and a simplex
+  hotspot works on time slot 2 (Simplex writes `Slot1=0`).
+* **The frequency offset.** Many hotspot boards need an RX offset. Use
+  **Calibration** ([OPERATION.md section 8](OPERATION.md#8-calibration)):
+  start the BER test of your mode, transmit, move the **Offset** until the
+  BER is lowest and press **Save Offset**, which writes `[Modem] RXOffset`.
+* **The antenna and the distance.** An antenna must be fitted; a radio at
+  full power right next to the hotspot can overload it, so try low power and
+  a metre or two of distance.
+* **High BER only.** Usually the offset again; then the levels
+  (`RXLevel`/`TXLevel`, **Expert → Quick Edit → MMDVMHost**).
 
 ---
 
@@ -809,6 +874,7 @@ curl -fsS 'http://127.0.0.1:8789/api/last_heard.php?num_transmissions=5'
 | `Dashboard data unavailable, retrying…` | The operator page cannot reach the data API | `systemctl status gospot-panel`, then `curl -fsS http://127.0.0.1:8787/api/dashboard \| head -c 200` |
 | Rows appear but names are blank | `DMRIds.dat` is missing, or still being parsed in the background | `ls -l /usr/local/etc/DMRIds.dat`, then §8 |
 | The kiosk says `Call history unavailable` | The follower has no usable source at all | As above |
+| YSF (or P25, NXDN, M17) RF calls are missing while DMR calls show; `Trx` keeps the previous mode while you transmit | GoSpot 0.12.2 or older: the parser did not know these call lines (issue #25) | Upgrade to 0.12.3 or newer ([INSTALL.md section 4](INSTALL.md#4-upgrading)) |
 
 Note that the classic dashboard shows **no warning** when polling fails: it
 keeps the last good data on screen. If you suspect it is frozen, compare the
@@ -1301,6 +1367,9 @@ sudo openssl x509 -in /etc/gospot/wizard/tls-cert.pem -noout -fingerprint -sha25
 # Modem
 sudo systemctl stop mmdvmhost.service && sudo /usr/local/sbin/gospot-findmodem \
   && sudo systemctl start mmdvmhost.service
+
+# SSH after reflashing (on your computer)
+ssh-keygen -R gospot.local
 
 # Health
 curl -fsS http://127.0.0.1:8789/health
