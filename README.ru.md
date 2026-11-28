@@ -45,7 +45,7 @@
   приложенный к каждому релизу.
 - **Автоматизируется.** Командная строка `gospot` делает то же, что и
   страницы, с `--json`, поверх описанного [HTTP API](docs/API.ru.md).
-- **Проверено.** Юнит-тесты, 19 сценариев в браузере с настоящим бэкендом,
+- **Проверено.** Юнит-тесты, 20 сценариев в браузере с настоящим бэкендом,
   85 офлайн-проверок образа и 24 проверки загруженной системы.
 
 ## Содержание
@@ -173,6 +173,15 @@ Backup/Restore принимает классический архив `Pi-Star_C
 
 **Админка** — `https://<плата>:8788/manage/`, логин `gospot`:
 
+- **Быстрая настройка (Quick Setup)** — при первом запуске админка открывает
+  короткий мастер: станция (позывной, DMR ID с именем из RadioID), модем (с
+  проверкой модема), частота, режимы с коротким шагом на каждый (мастер
+  BrandMeister и Hotspot Security, рефлектор YSF, …), новый пароль вместо
+  заводского и итог того, что будет записано, перед одним Apply; результат
+  можно сохранить профилем, а *Profiles → New with Quick Setup* так же
+  собирает новый профиль. `sudo gospot setup` спрашивает то же в терминале
+  ([OPERATION § 4.18](docs/OPERATION.ru.md#418-быстрая-настройка-quick-setup),
+  [скриншот](docs/screenshots/setup-5-dmr.png)).
 - **Configuration** со всеми разделами: Gateway Hardware Information, Control
   Software (контроллер, симплекс/дуплекс), MMDVMHost Configuration
   (включение режимов), General Configuration, DMR, D-Star, Yaesu System Fusion, P25,
@@ -249,11 +258,11 @@ OS. Оба пути, включая переход с существующей �
 
 - Юнит-тесты: Go (`go test ./...` в `panel/`), Python-помощники
   (`panel/helper/test_*.py`, `radio/test_*.py`) и интерфейс (`npm test`).
-- 19 сценариев в Chromium на изолированном стенде с настоящим Go-бэкендом,
+- 20 сценариев в Chromium на изолированном стенде с настоящим Go-бэкендом,
   настоящими помощниками и тестовыми юнитами systemd —
   `dashboard/qa/real-write/run.sh` (`--configure`, `--expert`,
   `--services`, `--backup`, `--css`, `--factory`, `--wifi`, `--calibration`,
-  `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`, `--cli`) и `qa/kiosk_screens.py`.
+  `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`, `--cli`, `--setup`) и `qa/kiosk_screens.py`.
   Каждый сценарий открывает страницу, пишет, читает заново, побайтово сверяет
   файлы на диске и проверяет откат.
 - 85 офлайн-проверок готового образа (`image/verify-artifact.sh`): пакеты и
@@ -308,8 +317,6 @@ ircDDBGateway, DStarRepeater, MMDVMCal и MobileGPS, — и межрежимны
 В бэклоге, не в поставке (см. [docs/BACKLOG.md](docs/BACKLOG.md) и
 [issues](https://github.com/shaposhnikoff/gospot-radio/issues)):
 
-- WIZ-01 — мастер быстрой настройки для первого запуска и новых профилей
-  ([#34](https://github.com/shaposhnikoff/gospot-radio/issues/34));
 - MMDVM-01 — конфигурация MMDVMHost против нынешнего поколения апстрима
   (MQTT) и план перехода
   ([#23](https://github.com/shaposhnikoff/gospot-radio/issues/23));

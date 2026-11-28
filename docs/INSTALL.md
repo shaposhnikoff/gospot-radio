@@ -133,6 +133,20 @@ the fingerprint against the board before you trust it:
 openssl x509 -in /etc/gospot/wizard/tls-cert.pem -noout -fingerprint -sha256
 ```
 
+### Quick Setup on the first start
+
+The first time you open the admin page (`https://<board>:8788/manage/`) on a
+board that is not set up yet — the callsign is the factory `M1ABC` (or empty)
+or no **Radio/Modem Type** is chosen — it opens **Quick Setup**
+(`/manage/#setup`) instead: six short steps (station, modem, frequency, modes
+with a short step per mode, security, summary) and one *Apply*. It changes
+the factory password `raspberry` as part of the run, so the sections below are
+what it does for you; see [OPERATION § 4.18](OPERATION.md#418-quick-setup).
+*Skip, I'll use Configuration* opens the classic page instead (this browser
+remembers the choice); the Configuration and admin pages show a link back to
+Quick Setup while the board is not set up. Without a browser,
+`sudo gospot setup` asks the same questions in the terminal.
+
 ### Change the password first
 
 Open **Configuration → Remote Access Password**, set a password and press *Set
@@ -143,7 +157,7 @@ will ask for the new credentials.
 
 ### First-time setup
 
-Open **Configuration**. The radio package has already created the controller
+Quick Setup (above) covers this; by hand, open **Configuration**. The radio package has already created the controller
 marker `/etc/dstar-radio.mmdvmhost` (MMDVMHost, `[Modem]` with an empty
 `Hardware=`), so the page shows **MMDVMHost Configuration** with the mode
 switches from the start. **Radio/Modem Type** shows `--`: pick your modem,

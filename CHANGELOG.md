@@ -60,10 +60,18 @@ Merged on `main` after 0.12.7; the next version release will carry it.
   `gospot doctor` shows the same line and says when modes are on without a
   modem type ([#30](https://github.com/shaposhnikoff/gospot-radio/issues/30)).
 
-### Backlog
-
-- WIZ-01: a Quick Setup wizard for the first start and for new profiles
-  ([#34](https://github.com/shaposhnikoff/gospot-radio/issues/34)).
+- **Quick Setup.** On a board that is not set up yet (factory callsign
+  `M1ABC`, or no modem type) the admin page opens a short wizard at
+  `#setup`: station with the RadioID name of the DMR ID, modem with a
+  *Check modem* button, frequency, the modes with one short step each, a new
+  password instead of `raspberry`, and the board's *was → will be* summary
+  before one Apply through the same path as Configuration; it can save the
+  result as a profile. *Profiles → New with Quick Setup* builds a new profile
+  the same way, and `sudo gospot setup` asks the same in a terminal. In
+  Configuration a DMR or NXDN ID typed into the row a mode switch just
+  revealed is now saved by the same Apply, and choosing Duplex shows the RX
+  and TX rows at once (WIZ-01,
+  [#34](https://github.com/shaposhnikoff/gospot-radio/issues/34)).
 
 ## 0.12.7 — 2026-11-28
 
