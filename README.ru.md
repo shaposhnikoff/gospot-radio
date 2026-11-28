@@ -167,7 +167,10 @@ OS. Оба пути, включая переход с существующей �
 
 Ошибки, вопросы и пожелания — <https://github.com/shaposhnikoff/gospot-radio/issues>;
 релизы (оба пакета `.deb`, образ, контрольные суммы) —
-<https://github.com/shaposhnikoff/gospot-radio/releases>.
+<https://github.com/shaposhnikoff/gospot-radio/releases>: у каждой версии тег
+`v<major>.<minor>.<patch>` и изменения в описании, новейшая —
+<https://github.com/shaposhnikoff/gospot-radio/releases/latest>, а
+пре-релизы `deb-<запуск>-<коммит>` — сборки CI каждого push.
 
 ## Лицензии и авторство
 

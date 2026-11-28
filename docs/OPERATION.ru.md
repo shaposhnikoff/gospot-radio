@@ -1493,7 +1493,8 @@ MMDVMHost восстанавливается через 30 секунд
 `/etc/apt/sources.list.d/gospot.sources` (см.
 [INSTALL.ru.md](INSTALL.ru.md#источник-который-ведёт-пакет-gospot)), поэтому
 шаг 3 вместе с обновлениями Raspberry Pi OS ставит новейшие `gospot` и
-`gospot-radio`, выпущенные из `main`, — `sudo apt update && sudo apt upgrade`
+`gospot-radio` из релизов версий (`v0.12.1`, …) ветки `main`, —
+`sudo apt update && sudo apt upgrade`
 в консоли делает то же самое. Что это значит во время работы:
 
 - `gospot.conf` и файлы конфигурации радиослужб сохраняются; новые

@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# Version and notes of a GoSpot release v<major>.<minor>.<patch>.
+#
+#   release-notes version [COMMIT]
+#       print the release version of COMMIT (default HEAD): the upstream part
+#       of Version in dashboard/debian/control (0.12.1-1 -> 0.12.1). Fails if
+#       radio/debian/control has another Version; prints nothing (with a note
+#       on stderr) if the upstream version is not <major>.<minor>.<patch>.
+#
+#   release-notes [--base REF] [--sums FILE] [--repo OWNER/NAME] VERSION [COMMIT]
+#       print the Markdown notes of release vVERSION at COMMIT: the commit
+#       subjects since REF, grouped; how to install; the SHA256SUMS of FILE.
+#       Without --base: the newest v* tag before COMMIT, else the commit that
+#       set the previous version in dashboard/debian/control (the whole
+#       history if there is none). --repo defaults to RELEASE_GITHUB.
+#
+# Used by .github/workflows/deb-release.yml and scripts/migrate-releases.sh.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(git -C "$here" rev-parse --show-toplevel)
+# shellcheck source=../gospot.conf
+source "$here/../gospot.conf"
+die() { echo "release-notes: $*" >&2; exit 1; }
+usage() {
+  echo "usage: release-notes version [COMMIT]" >&2
+  echo "       release-notes [--base REF] [--sums FILE] [--repo OWNER/NAME] VERSION [COMMIT]" >&2
+  exit 2
+}
+g() { git -C "$root" "$@"; }
+
+# control_version COMMIT PACKAGE-DIR: the Version field at COMMIT.
+control_version() {
+  g show "$1:$2/debian/control" | sed -n 's/^Version: //p'
+}
+
+if [[ ${1:-} == version ]]; then
+  [[ $# -le 2 ]] || usage
+  commit=$(g rev-parse --verify "${2:-HEAD}^{commit}") || die "no commit ${2:-HEAD}"
+  dash=$(control_version "$commit" dashboard)
+  radio=$(control_version "$commit" radio)
+  [[ -n $dash ]] || die "no Version in dashboard/debian/control at $commit"
+  [[ $dash == "$radio" ]] ||
+    die "gospot is $dash but gospot-radio is ${radio:-missing} at $commit; both packages must have one version"
+  upstream=${dash#*:}         # no epoch
+  upstream=${upstream%-*}     # no Debian revision
+  if [[ $upstream =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "$upstream"
+  else
+    echo "release-notes: version $dash is not <major>.<minor>.<patch>-<revision>; no v release for it" >&2
+  fi
+  exit 0
+fi
+
+base= sums= repo=${RELEASE_GITHUB:-}
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --base) [[ $# -ge 2 ]] || usage; base=$2; shift 2 ;;
+    --sums) [[ $# -ge 2 ]] || usage; sums=$2; shift 2 ;;
+    --repo) [[ $# -ge 2 ]] || usage; repo=$2; shift 2 ;;
+    -*) usage ;;
+    *) break ;;
+  esac
+done
+[[ $# -ge 1 && $# -le 2 ]] || usage
+version=$1
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$version is not <major>.<minor>.<patch>"
+[[ $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "bad repository $repo"
+tag=v$version
+commit=$(g rev-parse --verify "${2:-HEAD}^{commit}") || die "no commit ${2:-HEAD}"
+[[ -z $sums || -f $sums ]] || die "no such file: $sums"
+
+since= since_ru=
+if [[ -n $base ]]; then
+  base=$(g rev-parse --verify "$base^{commit}") || die "no commit $base"
+  since="commit ${base:0:12}" since_ru="коммита ${base:0:12}"
+elif prev=$(g describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "$tag" "$commit" 2>/dev/null); then
+  base=$(g rev-parse "$prev^{commit}")
+  since=$prev since_ru=$prev
+else
+  # The commits that changed the Version line: the newest set this version,
+  # the one before it the previous version.
+  base=$(g log --format=%H -G '^Version: ' "$commit" -- dashboard/debian/control | sed -n 2p)
+  if [[ -n $base ]]; then
+    since="$(control_version "$base" dashboard) (commit ${base:0:12})"
+    since_ru="$(control_version "$base" dashboard) (коммит ${base:0:12})"
+  fi
+fi
+range=$commit
+[[ -z $base ]] || range=$base..$commit
+
+# Noise: CI-skipped commits (backlog, evidence, screenshots), evidence and
+# backlog records, merges (their branches' commits are listed instead).
+features=() fixes=() docs=() build=() summary=()
+skipped=0 total=0
+while IFS=$'\t' read -r hash subject; do
+  [[ -n $hash ]] || continue
+  total=$((total + 1))
+  if [[ $subject == *'[skip ci]'* || $subject =~ ^(Evidence|Backlog)[[:space:]:] ]]; then
+    skipped=$((skipped + 1))
+    continue
+  fi
+  line="- $subject (${hash:0:7})"
+  shopt -s nocasematch
+  if [[ $subject =~ ^Release\ ([0-9]+\.[0-9]+\.[0-9]+)(-[0-9]+)?:?\ *(.*)$ ]]; then
+    summary+=("- **${BASH_REMATCH[1]}**${BASH_REMATCH[3]:+: ${BASH_REMATCH[3]}} (${hash:0:7})")
+  elif [[ $subject =~ (^|[^a-z])(fix|fixes|fixed|bug|correct|repair|revert|follow-up|keep)([^a-z]|$) ]]; then
+    fixes+=("$line")
+  elif [[ $subject =~ (^|[^a-z])(document|documentation|docs|readme|api\ reference|screenshots|guide)([^a-z]|$) ]]; then
+    docs+=("$line")
+  elif [[ $subject =~ (^|[^a-z])(ci|test|tests|stand|verify|build|regression)([^a-z]|$) ]]; then
+    build+=("$line")
+  else
+    features+=("$line")
+  fi
+  shopt -u nocasematch
+done < <(g log --no-merges --format='%H%x09%s' "$range")
+
+IFS=, read -ra radio_suites <<<"$CI_RADIO_SUITES"
+# deb_suite NAME: the suite a gospot-radio file is for (see install-release).
+deb_suite() {
+  local s v=${1%_armhf.deb}
+  for s in "${radio_suites[@]:1}"; do [[ $v == *"+$s" ]] && { echo "$s"; return; }; done
+  echo "${radio_suites[0]}"
+}
+download=https://github.com/$repo/releases/download/$tag
+section() { # section TITLE LINE...
+  local title=$1; shift
+  [[ $# -gt 0 ]] || return 0
+  printf '\n### %s\n\n' "$title"
+  printf '%s\n' "$@"
+}
+
+suite_names=$(for s in "${radio_suites[@]}"; do printf '%s, ' "${s^}"; done)
+echo "GoSpot $version: the \`gospot\` (dashboard) and \`gospot-radio\` (radio stack) packages, armhf, for Raspberry Pi OS ${suite_names%, }."
+echo "GoSpot $version: пакеты \`gospot\` (дашборд) и \`gospot-radio\` (радиочасть), armhf, для Raspberry Pi OS ${suite_names%, }."
+echo
+echo "## Changes · Изменения"
+echo
+shown=$((total - skipped))
+if [[ -n $since ]]; then
+  echo "Since $since: $shown commits; $skipped backlog, evidence and \`[skip ci]\` commits left out."
+  echo "С $since_ru: коммитов $shown; $skipped коммитов бэклога, протоколов и \`[skip ci]\` не показаны."
+else
+  echo "The whole history: $shown commits; $skipped backlog, evidence and \`[skip ci]\` commits left out."
+  echo "Вся история: коммитов $shown; $skipped коммитов бэклога, протоколов и \`[skip ci]\` не показаны."
+fi
+if [[ ${#summary[@]} -gt 0 ]]; then section "Versions · Версии" "${summary[@]}"; fi
+if [[ ${#features[@]} -gt 0 ]]; then section "Features · Новое" "${features[@]}"; fi
+if [[ ${#fixes[@]} -gt 0 ]]; then section "Fixes · Исправления" "${fixes[@]}"; fi
+if [[ ${#docs[@]} -gt 0 ]]; then section "Documentation · Документация" "${docs[@]}"; fi
+if [[ ${#build[@]} -gt 0 ]]; then section "Build, tests and CI · Сборка, тесты и CI" "${build[@]}"; fi
+if [[ -n $base ]]; then
+  echo
+  echo "Full diff · все изменения: https://github.com/$repo/compare/${base:0:12}...$tag"
+fi
+
+cat <<EOF
+
+## Install · Установка
+
+From the apt repository (boards with the GoSpot source get it with \`apt upgrade\` or the Update page; adding the source: [INSTALL.md](https://github.com/$repo/blob/$tag/docs/INSTALL.md)).
+Из apt-репозитория (платы с источником GoSpot получают его через \`apt upgrade\` или страницу Update; как добавить источник: [INSTALL.ru.md](https://github.com/$repo/blob/$tag/docs/INSTALL.ru.md)).
+
+\`\`\`sh
+sudo apt update
+sudo apt install gospot gospot-radio
+\`\`\`
+EOF
+
+if [[ -n $sums ]]; then
+  gospot= rows=()
+  declare -A radio_for=()
+  while read -r sha name; do
+    name=${name#\*}
+    [[ $sha =~ ^[0-9a-f]{64}$ && $name =~ ^gospot(-radio)?_[0-9][0-9A-Za-z.+~-]*_armhf\.deb$ ]] ||
+      die "$sums: unexpected line: $sha $name"
+    url=$download/${name//+/%2B}
+    if [[ $name == gospot_* ]]; then
+      gospot=$name
+      rows+=("| [\`$name\`]($url) | ${CI_RADIO_SUITES//,/, } |")
+    else
+      s=$(deb_suite "$name")
+      radio_for[$s]=$name
+      rows+=("| [\`$name\`]($url) | $s |")
+    fi
+  done <"$sums"
+  [[ -n $gospot ]] || die "$sums lists no gospot package"
+  cat <<EOF
+
+From the files of this release, on the board (both in one command, so apt resolves the dependencies) · Из файлов этого релиза, на плате (оба одной командой, чтобы apt разрешил зависимости):
+
+| File · Файл | Suite · Выпуск |
+|---|---|
+EOF
+  printf '%s\n' "${rows[@]}"
+  echo
+  echo '```sh'
+  for s in "${radio_suites[@]}"; do
+    [[ -n ${radio_for[$s]:-} ]] || continue
+    echo "sudo apt install ./$gospot ./${radio_for[$s]}   # $s"
+  done
+  echo '```'
+fi
+
+cat <<EOF
+
+From a development machine to the pilot board · С машины разработчика на пилотную плату: \`dashboard/scripts/install-release $tag\`.
+EOF
+
+if [[ -n $sums ]]; then
+  echo
+  echo '## SHA256SUMS'
+  echo
+  echo '```'
+  cat "$sums"
+  echo '```'
+fi
