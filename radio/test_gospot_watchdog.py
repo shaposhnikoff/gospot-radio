@@ -19,6 +19,7 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "sbin" / "gospot-watchdog"
+CONDITION = HERE / "sbin" / "gospot-radio-condition"
 HANDLER = HERE / "sbin" / "gospot-watchdog.service"
 
 
@@ -85,6 +86,8 @@ class Fixture(unittest.TestCase):
             "WATCHDOG_DSTARREPEATER_PROCESSES": "dstarrepeaterd:dstarrepeater.service",
             "WATCHDOG_MMDVMHOST_PROCESSES": MMDVM_PROCESSES,
             "WATCHDOG_COMMON_PROCESSES": "ircddbgatewayd:ircddbgateway.service,timeserverd:timeserver.service",
+            # No gospot-radio-condition in it: these tests keep every unit wanted.
+            "RADIO_SHARE_DIR": str(root / "share"),
         }
         self.processes("ircddbgatewayd", "timeserverd")
         self.usage, self.clock, self.sleeps, self.logged = 50, NOW, [], []
@@ -292,6 +295,99 @@ class Housekeeping(Fixture):
         self.assertEqual(watchdog.keep_last_lines(str(f), 2), 4)
         self.assertEqual(f.read_text(), "b\nc\n")
         self.assertIsNone(watchdog.keep_last_lines(str(self.root / "missing"), 2))
+
+
+class Conditions(Fixture):
+    """Issue #29: a unit whose ExecCondition (gospot-radio-condition) skips it
+    is not "restarted" on every pass; the watchdog uses the same decide()."""
+
+    MMDVM = ("[General]\nDaemon=1\n[Log]\nFilePath={logs}\nFileRoot=MMDVM\n[DMR]\nEnable=1\n"
+             "[DMR Network]\nEnable=0\nAddress=127.0.0.1\n")
+
+    def setUp(self):
+        super().setUp()
+        share, bins = self.root / "share", self.root / "bin"
+        share.mkdir()
+        bins.mkdir()
+        (share / CONDITION.name).write_bytes(CONDITION.read_bytes())
+        (share / CONDITION.name).chmod(0o644)
+        for daemon in ("MMDVMHost", "DMRGateway"):  # P25Parrot is not installed
+            (bins / daemon).write_text("#!/bin/sh\n")
+            (bins / daemon).chmod(0o755)
+        self.paths.update(GOSPOT_BIN_DIR=str(bins), CONF_DMRGATEWAY=str(self.root / "etc" / "dmrgateway"),
+                          WATCHDOG_MMDVMHOST_PROCESSES="MMDVMHost:mmdvmhost.service,DMRGateway:dmrgateway.service,"
+                                                       "P25Parrot:p25parrot.service")
+        (self.root / "etc" / "dmrgateway").write_text("[General]\nDaemon=1\nId=2550430\n")
+        self.mmdvm(self.MMDVM)
+        self.marker("mmdvmhost")
+        self.processes("ircddbgatewayd", "timeserverd", "MMDVMHost")
+
+    def mmdvm(self, text):
+        (self.root / "etc" / "mmdvmhost").write_text(text.format(logs=self.logs))
+
+    def make_dog(self, **kw):
+        return watchdog.Watchdog(self.paths, run=self.rec, sleep=self.sleeps.append, clock=lambda: self.clock,
+                                 proc_dir=str(self.root / "proc"), disk=lambda path: self.usage, **kw)
+
+    def one_pass(self, dog):
+        self.rec.calls.clear()
+        self.logged.clear()
+        dog.check()
+        return self.rec.calls
+
+    def test_skipped_unit_is_left_alone_and_logged_once(self):
+        dog = self.make_dog()
+        self.assertIsNotNone(dog.condition)
+        self.assertEqual(self.one_pass(dog), [])
+        self.assertEqual(self.logged, [
+            "DMRGateway is not running and dmrgateway.service is not meant to run (DMR network is off); leaving it alone",
+            "P25Parrot is not running and p25parrot.service is not meant to run (P25Parrot is not installed); "
+            "leaving it alone"])
+        self.assertEqual(self.one_pass(dog), [])
+        self.assertEqual(self.logged, [])  # the same reasons are not logged again
+        # The DMR network switched on: the unit is meant to run and is restarted.
+        self.mmdvm(self.MMDVM.replace("[DMR Network]\nEnable=0", "[DMR Network]\nEnable=1"))
+        self.assertEqual(self.one_pass(dog), restart("dmrgateway.service")[0])
+        self.assertEqual(self.logged, ["DMRGateway is not running, restarting dmrgateway.service"])
+        # Off again: the reason is logged again, once.
+        self.mmdvm(self.MMDVM)
+        self.assertEqual(self.one_pass(dog), [])
+        self.assertIn("DMRGateway is not running and dmrgateway.service is not meant to run (DMR network is off); "
+                      "leaving it alone", self.logged)
+        self.assertEqual(self.one_pass(dog), [])
+        self.assertEqual(self.logged, [])
+
+    def test_wanted_controller_is_restarted(self):
+        self.processes("ircddbgatewayd", "timeserverd")
+        self.assertEqual(self.one_pass(self.make_dog()), restart("mmdvmhost.service")[0])
+        self.assertIn("MMDVMHost is not running, restarting mmdvmhost.service", self.logged)
+        # With a DStarRepeater marker as well, mmdvmhost.service is not meant to run.
+        self.marker("dstarrepeater")
+        self.processes("ircddbgatewayd", "timeserverd", "dstarrepeaterd")
+        self.assertEqual(self.one_pass(self.make_dog()), [])
+        self.assertIn("MMDVMHost is not running and mmdvmhost.service is not meant to run (the controller is "
+                      "DStarRepeater); leaving it alone", self.logged)
+
+    def test_without_a_trusted_condition_every_missing_process_is_restarted(self):
+        share = self.root / "share" / CONDITION.name
+        everything = restart("dmrgateway.service")[0] + restart("p25parrot.service")[0]
+        for setup, message in ((lambda: share.chmod(0o666), "unsafe"),
+                               (lambda: (share.write_text("def decide(:\n"), share.chmod(0o644)), "cannot load"),
+                               (share.unlink, "cannot read")):
+            with self.subTest(message=message):
+                setup()
+                self.logged.clear()
+                dog = self.make_dog()
+                self.assertIsNone(dog.condition)
+                self.assertTrue(any(message in m for m in self.logged), self.logged)
+                self.assertEqual(self.one_pass(dog), everything)
+
+    def test_a_failing_condition_does_not_stop_the_watchdog(self):
+        def broken(service, paths, proc):
+            raise OSError("boom")
+        dog = self.make_dog(condition=broken)
+        self.assertEqual(self.one_pass(dog), restart("dmrgateway.service")[0] + restart("p25parrot.service")[0])
+        self.assertIn("gospot-radio-condition failed for dmrgateway.service: boom", self.logged)
 
 
 class Paths(Fixture):

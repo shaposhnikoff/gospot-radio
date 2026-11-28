@@ -24,7 +24,8 @@ a second copy; gospot-radio-takeover moves such processes into their units.
 
 Every path comes from the gospot-radio paths file (written from gospot.conf
 when the package is built). The reason for a "no" goes to stderr (the
-unit's journal).
+unit's journal). gospot-watchdog loads decide() from this file, so it
+restarts a missing daemon only when its unit is meant to run.
 """
 import os
 from pathlib import Path

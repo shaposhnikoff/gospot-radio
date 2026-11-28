@@ -789,10 +789,13 @@ script exits 1. A changed snapshot prints `FAIL radio state`, the
 before/after diff and the journal of both radio units since the first
 snapshot. The comparison is strict: a radio unit that is inactive because
 its `ExecCondition` skips it (for example `dmrgateway.service` with the DMR
-network off) still gets a new `InvocationID` each time something starts it,
-and `gospot-watchdog` retries such units every few minutes; a run during
-which it did fails with `+InvocationID=…` on that unit and a `Skipped due to
-'exec-condition'` journal line, and the next run normally passes (issue #29).
+network off) still gets a new `InvocationID` each time something starts it.
+Up to 0.12.6 `gospot-watchdog` "restarted" such units every few minutes, so
+a run during which it did failed with `+InvocationID=…` on that unit and a
+`Skipped due to 'exec-condition'` journal line (issue #29, both failed runs
+on gospot3 on 2026-11-28); the watchdog now asks the same
+`gospot-radio-condition` first and leaves such units alone. Anything that
+still starts a radio unit during the install fails the run, as it should.
 
 The other scripts in the tree are development aids, not release paths, and each
 says so: `panel/deploy.sh` and `panel/deploy-wizard.sh` install a
