@@ -8,7 +8,8 @@ There are two ways in:
    Lite Trixie (Debian 13) armhf system with both packages already installed.
 2. **[Install the two packages](#2-install-the-packages-on-an-existing-system)**
    on a Raspberry Pi OS you already run (Bookworm or Trixie), including an
-   existing Pi-Star board.
+   existing Pi-Star board — from the signed apt repository, so later
+   releases arrive with `apt upgrade` and the Update page.
 
 Then work through the **[after-installation checklist](#3-after-installation)**.
 
@@ -149,8 +150,95 @@ which also sets the port (`/dev/ttyAMA0` for GPIO hats, `/dev/ttyUSB0` or
 ## 2. Install the packages on an existing system
 
 Raspberry Pi OS Bookworm or Trixie, armhf, Raspberry Pi 2 Model B or newer.
-Copy both `.deb` files to the board and install them together, so `apt` resolves
-their dependencies from the Raspberry Pi OS archive:
+
+### From the apt repository
+
+The main way. The signed repository
+[gospot-repo](https://github.com/shaposhnikoff/gospot-repo) at
+<https://shaposhnikoff.github.io/gospot-repo/> (`APT_REPO_URL`) carries every
+release built from `main`, with the suites `bookworm` and `trixie`. Add it
+once, then install both packages:
+
+```sh
+sudo curl -fsSL https://shaposhnikoff.github.io/gospot-repo/gospot.gpg \
+  -o /usr/share/keyrings/gospot.gpg
+. /etc/os-release
+cat <<SRC | sudo tee /etc/apt/sources.list.d/gospot.sources
+Types: deb
+URIs: https://shaposhnikoff.github.io/gospot-repo
+Suites: $VERSION_CODENAME
+Components: main
+Signed-By: /usr/share/keyrings/gospot.gpg
+SRC
+sudo apt update
+sudo apt install gospot gospot-radio
+```
+
+Check the key before you trust it: its fingerprint must be
+`BAE2 BDB8 5D5A A85A CC6C 174F 94D8 D3BA 03C7 0201`
+(`APT_REPO_KEY_FINGERPRINT`; `gpg --show-keys /usr/share/keyrings/gospot.gpg`).
+The packages are the same files as in the GitHub releases.
+
+**Trixie:** the `trixie` suite carries `gospot`; `gospot-radio` appears there
+once CI builds it for Trixie (`CI_RADIO_SUITES`, see
+[BUILD.md](BUILD.md#6-ci)). Until then `apt install gospot-radio` finds no
+package on a plain Trixie system: install the Trixie build from `.deb` (the
+image has one) and keep it. The Bookworm build is not offered on Trixie on
+purpose: its D-Star daemons do not match Trixie's 64-bit `time_t` libraries.
+
+**From then on** `sudo apt update && sudo apt upgrade` — or the dashboard's
+**Update** page, which runs the same — installs every new GoSpot release.
+Your `gospot.conf` and the radio configuration files are kept, as with any
+upgrade.
+
+#### The source the `gospot` package keeps
+
+The `gospot` package ships the signing key as `/usr/share/keyrings/gospot.gpg`
+(`APT_REPO_KEYRING`) and, on its first installation, writes
+`/etc/apt/sources.list.d/gospot.sources` (`APT_SOURCE_FILE`) itself, for the
+suite of the running system (`VERSION_CODENAME` from `/etc/os-release`). So a
+board that got GoSpot from a `.deb` file or from the image updates from the
+repository as well. The rules:
+
+- Only on Bookworm and Trixie (`APT_REPO_SUITES`); on another release, or with
+  `APT_REPO_URL` empty, no source is added.
+- A copy of the file as the package wrote it is kept in
+  `/var/lib/gospot-apt/gospot.sources` (`APT_SOURCE_STATE`). While the source
+  is still that copy, an upgrade keeps it current (a new address, or the new
+  suite after a Bookworm → Trixie upgrade).
+- **To stop updating from the repository, delete the file.** Upgrades do not
+  add it back. A file you edited (for example a snapshot suite, below) is
+  kept as it is, and so is a source you added by hand before installing the
+  package.
+- `apt remove gospot` deletes the source together with the key, unless you
+  edited it; `apt purge gospot` also deletes the kept copy, so a new
+  installation adds the source again.
+
+#### Rollback
+
+Every release is also a signed snapshot of its suite. Point `Suites:` at the
+snapshot (the repository page lists them with their versions), then install
+its versions:
+
+```sh
+sudo sed -i 's|^Suites: .*|Suites: bookworm/snapshots/deb-9-d0ca29ae593b|' \
+  /etc/apt/sources.list.d/gospot.sources
+sudo apt update
+sudo apt install --allow-downgrades gospot=0.3.3-1+ci.9 gospot-radio=0.3.3-1+ci.9
+```
+
+Set `Suites: bookworm` (or `trixie`) again to follow new releases. While the
+file differs from the package's copy, upgrades leave it alone. Releases older than the
+first one with the repository key do not ship
+`/usr/share/keyrings/gospot.gpg`; going back to one of them removes the key,
+and `apt update` then rejects the GoSpot source until you fetch the key again
+with the `curl` command above.
+
+### From `.deb` files
+
+Without network access to the repository, or for a CI build of a branch,
+copy both `.deb` files to the board and install them together, so `apt`
+resolves their dependencies from the Raspberry Pi OS archive:
 
 ```sh
 sudo apt update
@@ -159,7 +247,10 @@ sudo apt install ./gospot_0.9.0-1_armhf.deb ./gospot-radio_0.9.0-1_armhf.deb
 
 Install them in one command: `gospot-radio` provides the layout that `gospot`
 configures, and on a Pi-Star board a single transaction replaces both old
-packages at once.
+packages at once. On Bookworm and Trixie the `gospot` package then adds the
+repository source, as described above. A CI release that carries a Trixie
+build names it `gospot-radio_<version>+trixie_armhf.deb`; the file without a
+suffix is the Bookworm build.
 
 ### What the packages create
 
@@ -182,6 +273,10 @@ packages at once.
   self-signed certificate, generated at install time if they are missing.
 - `/var/lib/gospot` and `/var/lib/gospot-bm` — helper state and the
   BrandMeister cache.
+- `/usr/share/keyrings/gospot.gpg` — the public key of the GoSpot apt
+  repository, and on Bookworm and Trixie the source
+  `/etc/apt/sources.list.d/gospot.sources` with its kept copy in
+  `/var/lib/gospot-apt/` ([above](#the-source-the-gospot-package-keeps)).
 
 **On a fresh install the admin password is random**, not `raspberry`. Read it
 once and change it from Configuration:

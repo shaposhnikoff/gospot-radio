@@ -30,6 +30,8 @@ jobs:
           go -C ../panel test ./...
           python3 -B -m unittest discover -s ../panel/helper
           debian/test-gospot-conf-merge.sh
+          debian/test-gospot-apt-source.sh
+          scripts/test-install-release.sh
           ../radio/test_seed_configs.sh
           python3 -B -m unittest discover -s ../radio -p 'test_gospot_*.py'
       - name: Build and check armhf package
@@ -56,14 +58,44 @@ jobs:
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
 
-  # gospot-radio: the Pi-Star PS4 binaries and sbin tools at the commits pinned
-  # in gospot.conf, the D-Star daemons and libraries rebuilt in an armv7
-  # container (cached by the scripts that build them), and HostFilesUpdate.sh
-  # from gospot-hostfiles at HOSTFILES_CLIENT_REV.
-  radio:
+  # The suites gospot-radio is built for: CI_RADIO_SUITES in gospot.conf.
+  plan:
     if: ${{ !github.event.deleted }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      radio-suites: ${{ steps.suites.outputs.json }}
+      primary: ${{ steps.suites.outputs.primary }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: dashboard/gospot.conf
+          sparse-checkout-cone-mode: false
+      - id: suites
+        run: |
+          suites=$(sed -n 's/^CI_RADIO_SUITES=//p' dashboard/gospot.conf)
+          # radio/build-libs.sh and build-dstar.sh build for these two only.
+          [[ $suites =~ ^(bookworm|trixie)(,(bookworm|trixie))*$ ]]
+          echo "json=$(jq -cn --arg s "$suites" '$s | split(",")')" >> "$GITHUB_OUTPUT"
+          echo "primary=${suites%%,*}" >> "$GITHUB_OUTPUT"
+          echo "gospot-radio suites: $suites"
+
+  # gospot-radio, once per suite: the Pi-Star PS4 binaries and sbin tools at
+  # the commits pinned in gospot.conf, the D-Star daemons and libraries
+  # rebuilt in an armv7 container of that suite (cached per suite by the
+  # scripts that build them), and HostFilesUpdate.sh from gospot-hostfiles at
+  # HOSTFILES_CLIENT_REV. The first suite keeps the plain version; the others
+  # get +<suite> (0.7.0-1+ci.42+trixie), so the builds can share a release.
+  radio:
+    needs: plan
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
+    strategy:
+      fail-fast: true
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.radio-suites) }}
+    name: radio (${{ matrix.suite }})
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,6 +108,7 @@ jobs:
           clone "$REFERENCE_BINARIES_BIN_DIR" "$REFERENCE_BINARIES_BIN_REPO" "$REFERENCE_BINARIES_BIN_REV"
           clone "$REFERENCE_BINARIES_SBIN_DIR" "$REFERENCE_BINARIES_SBIN_REPO" "$REFERENCE_BINARIES_SBIN_REV"
       - name: Run the radio tests against them
+        if: ${{ matrix.suite == needs.plan.outputs.primary }}
         run: python3 -B -m unittest discover -s radio -p 'test_gospot_*.py'
       - uses: docker/setup-qemu-action@v3
         with:
@@ -83,15 +116,19 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: |
-            radio/build/bookworm/lib
-            radio/build/bookworm/dstar
-          key: radio-bookworm-${{ hashFiles('radio/build-libs.sh', 'radio/build-dstar.sh') }}
+            radio/build/${{ matrix.suite }}/lib
+            radio/build/${{ matrix.suite }}/dstar
+          key: radio-${{ matrix.suite }}-${{ hashFiles('radio/build-libs.sh', 'radio/build-dstar.sh') }}
       - name: Build and check armhf package
+        env:
+          SUITE: ${{ matrix.suite }}
+          PRIMARY: ${{ needs.plan.outputs.primary }}
         run: |
           base=$(sed -n 's/^Version: //p' radio/debian/control)
           export DEB_VERSION="${base}+ci.${GITHUB_RUN_NUMBER}"
-          radio/build-deb bookworm
-          deb=radio/build/bookworm/gospot-radio_${DEB_VERSION}_armhf.deb
+          [ "$SUITE" = "$PRIMARY" ] || DEB_VERSION="${DEB_VERSION}+${SUITE}"
+          radio/build-deb "$SUITE"
+          deb=radio/build/$SUITE/gospot-radio_${DEB_VERSION}_armhf.deb
           test "$(dpkg-deb -f "$deb" Package)" = gospot-radio
           test "$(dpkg-deb -f "$deb" Version)" = "$DEB_VERSION"
           test "$(dpkg-deb -f "$deb" Architecture)" = armhf
@@ -100,12 +137,12 @@ jobs:
           cp "$deb" "$RUNNER_TEMP/release/"
       - uses: actions/upload-artifact@v4
         with:
-          name: bookworm-armhf-radio
+          name: radio-${{ matrix.suite }}
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
 
   release:
-    needs: [build, radio]
+    needs: [build, plan, radio]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -117,21 +154,54 @@ jobs:
           path: release
       - uses: actions/download-artifact@v4
         with:
-          name: bookworm-armhf-radio
+          pattern: radio-*
+          merge-multiple: true
           path: release
-      - name: Publish both packages and their SHA-256 in GitHub Releases
+      # One gospot, and one gospot-radio per suite (DEB_VERSION for the first,
+      # DEB_VERSION+<suite> for the others: gospot-repo publishes each build
+      # in its suite).
+      - name: Publish the packages and their SHA-256 in GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
+          SUITES: ${{ join(fromJSON(needs.plan.outputs.radio-suites), ',') }}
         working-directory: release
         run: |
           sha256sum -c SHA256SUMS
           sha256sum gospot_*_armhf.deb gospot-radio_*_armhf.deb > SHA256SUMS
-          test "$(wc -l < SHA256SUMS)" = 2
+          IFS=, read -ra suites <<<"$SUITES"
+          test "$(wc -l < SHA256SUMS)" = "$((1 + ${#suites[@]}))"
+          title=$(for s in "${suites[@]}"; do printf '%s ' "${s^}"; done | sed 's/ $//; s/ /+/g')
           tag="deb-${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:12}"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" *.deb SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$tag" *.deb SHA256SUMS --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --title "Bookworm armhf · build $GITHUB_RUN_NUMBER" \
-              --notes "Debian packages gospot (dashboard) and gospot-radio (radio binaries) built from commit $GITHUB_SHA."
+              --target "$GITHUB_SHA" --title "$title armhf · build $GITHUB_RUN_NUMBER" \
+              --notes "Debian packages gospot (dashboard) and gospot-radio (radio binaries, for $SUITES) built from commit $GITHUB_SHA."
+          fi
+      # The apt repository (APT_REPO_GITHUB in gospot.conf) rebuilds itself
+      # from these releases every hour. With the GOSPOT_REPO_DISPATCH_TOKEN
+      # secret (a fine-grained token with Contents: write on that repository
+      # only) it is told to publish this one at once; without it, or if the
+      # call fails, this step only leaves a note.
+      - uses: actions/checkout@v4
+        if: ${{ github.ref_name == github.event.repository.default_branch }}
+        with:
+          persist-credentials: false
+          path: source
+          sparse-checkout: dashboard/gospot.conf
+          sparse-checkout-cone-mode: false
+      - name: Ask the apt repository to publish this release
+        if: ${{ github.ref_name == github.event.repository.default_branch }}
+        env:
+          DISPATCH_TOKEN: ${{ secrets.GOSPOT_REPO_DISPATCH_TOKEN }}
+        run: |
+          repo=$(sed -n 's/^APT_REPO_GITHUB=//p' source/dashboard/gospot.conf)
+          test -n "$repo"
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "::notice::GOSPOT_REPO_DISPATCH_TOKEN is not set; $repo publishes this release on its hourly run."
+          elif GH_TOKEN="$DISPATCH_TOKEN" gh api "repos/$repo/dispatches" -f event_type=gospot-release; then
+            echo "Sent gospot-release to $repo."
+          else
+            echo "::warning::Could not send gospot-release to $repo; it publishes this release on its hourly run."
           fi

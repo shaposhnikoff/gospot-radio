@@ -194,6 +194,20 @@ GitHub Packages формат Debian не поддерживает. Решени�
 отвергается apt; на `gospot3` обновление не меняет радио-INI и состояние
 радиослужб.
 
+Состояние (2026-11-28; статус ведётся в issue #6): пункты 1–2 выполнены в
+`gospot-repo` (сайт опубликован, ключ
+`BAE2BDB85D5AA85ACC6C174F94D8D3BA03C70201`). Пункты 3–4 — ветка `apt-02`:
+пакет `gospot` ставит ключ в `APT_REPO_KEYRING` и в `postinst` пишет
+`/etc/apt/sources.list.d/gospot.sources` для `VERSION_CODENAME` платы
+(только bookworm/trixie; удалённый администратором источник не
+возвращается), образ получает тот же источник, `install-release --apt`
+ставит из репозитория с теми же проверками радиочасти, CI шлёт
+`repository_dispatch`, документация INSTALL/OPERATION/BUILD обновлена.
+Сборка `gospot-radio` для Trixie в CI — за флагом `CI_RADIO_SUITES`
+(сейчас `bookworm`): включать после слияния ветки `apt-trixie` в
+`gospot-repo`. Остаётся: приёмка на `gospot3` (`install-release --apt`) и
+первый прогон CI с `trixie`.
+
 ### LOG-01
 
 Issue: [#7](https://github.com/shaposhnikoff/gospot-radio/issues/7)

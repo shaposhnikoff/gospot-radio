@@ -1445,6 +1445,28 @@ It runs, in this order, writing everything to
 It never pulls a dashboard from git, and it does not reboot. A failing
 host-file download is logged but does not stop the package upgrade.
 
+**GoSpot itself updates here.** On Bookworm and Trixie the `gospot` package
+adds the source of the signed GoSpot apt repository,
+`/etc/apt/sources.list.d/gospot.sources` (see
+[INSTALL.md](INSTALL.md#the-source-the-gospot-package-keeps)), so step 3
+installs the newest `gospot` and `gospot-radio` released from `main` along
+with the Raspberry Pi OS updates — `sudo apt update && sudo apt upgrade` on
+the console does the same. What that means while it runs:
+
+- `gospot.conf` and the radio configuration files are kept; new settings are
+  appended to `gospot.conf`.
+- The `gospot` upgrade restarts `gospot-panel`, `gospot-wizard` and
+  `gospot-stage`: the admin page drops for a few seconds. The update itself keeps running in its own unit.
+- The radio services are not restarted: they keep running the old programs
+  until they are restarted or the board reboots.
+- `apt-get upgrade` never installs a new dependency; a release that needs one
+  is held back (`kept back` in the log) until
+  `sudo apt install gospot gospot-radio` from the console.
+- To keep GoSpot at its version, delete the source file: later package
+  upgrades do not add it back, and this page then updates only Raspberry Pi
+  OS. On Trixie the repository carries `gospot-radio` only once CI builds it
+  for Trixie; until then the installed one is kept.
+
 The work runs in a transient systemd unit, so closing the browser does not
 interrupt it. The page polls the log once a second and the heading switches
 from `Update Running` to `Update Finished`. Starting a second update while

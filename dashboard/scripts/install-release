@@ -1,38 +1,109 @@
 #!/usr/bin/env bash
-# Install the two published, verified Debian packages of one GitHub release
-# (gospot and gospot-radio) on DEPLOY_HOST; no source sync or rebuild.
+# Install gospot and gospot-radio on DEPLOY_HOST and prove the radio part was
+# left alone.
+#
+#   install-release deb-RUN-COMMIT   the published, verified packages of one
+#                                    GitHub release (CI builds of any branch:
+#                                    how candidates reach the pilot board)
+#   install-release --apt            the newest versions in the board's apt
+#                                    repository source (APT_SOURCE_FILE), as
+#                                    the Update page and apt upgrade get them
+#
+# Both refuse any board but DEPLOY_HOST, keep the board's gospot.conf, and
+# compare both radio INIs (SHA-256, owner, mode) and the radio units'
+# ActiveState and InvocationID before and after; GoSpot must answer on the
+# operator and management ports afterwards. No source sync or rebuild.
 set -euo pipefail
 # Target board, ports and paths come from gospot.conf (see AGENTS.md).
 # shellcheck source=../gospot.conf
 source "$(dirname "$0")/../gospot.conf"
-tag=${1:?usage: install-release deb-RUN-COMMIT}
-[[ $tag =~ ^deb-[0-9]+-[0-9a-f]{12}$ ]]
+usage() { echo "usage: install-release deb-RUN-COMMIT | --apt" >&2; exit 2; }
+[[ $# == 1 ]] || usage
+mode=release
+case $1 in
+  --apt) mode=apt ;;
+  deb-*) [[ $1 =~ ^deb-[0-9]+-[0-9a-f]{12}$ ]] || usage; tag=$1 ;;
+  *) usage ;;
+esac
+IFS=, read -ra radio_suites <<<"$CI_RADIO_SUITES"
+# radio_suite VERSION: the suite a CI gospot-radio build is for: the first of
+# CI_RADIO_SUITES without a suffix, any other one as VERSION+<suite>.
+radio_suite() {
+  local s
+  for s in "${radio_suites[@]:1}"; do [[ $1 == *"+$s" ]] && { echo "$s"; return; }; done
+  echo "${radio_suites[0]}"
+}
+
 d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
 cd "$d"
-url=https://github.com/shaposhnikoff/gospot-radio/releases/download/$tag
-curl -fsSL --retry 2 "$url/SHA256SUMS" -o SHA256SUMS
-[[ $(wc -l < SHA256SUMS) == 2 ]]
+: >suites
 debs=()
-while read -r sha deb; do
-  [[ $sha =~ ^[0-9a-f]{64}$ && $deb =~ ^gospot(-radio)?_[0-9][0-9a-z.+~-]*_armhf\.deb$ ]]
-  curl -fsSL --retry 2 "$url/${deb//+/%2B}" -o "$deb"
-  test "$(dpkg-deb -f "$deb" Architecture)" = armhf
-  debs+=("$deb")
-done < SHA256SUMS
-sha256sum -c SHA256SUMS
-test "$(for f in "${debs[@]}"; do dpkg-deb -f "$f" Package; done | sort | tr '\n' ' ')" = "gospot gospot-radio "
-echo "GitHub Release $tag:"; cat SHA256SUMS
-tar -cf - SHA256SUMS "${debs[@]}" | ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "set -eu
-  test \"\$(hostname -s)\" = '$DEPLOY_HOST' && test \"\$(dpkg --print-architecture)\" = armhf
+if [[ $mode == release ]]; then
+  url=https://github.com/shaposhnikoff/gospot-radio/releases/download/$tag
+  curl -fsSL --retry 2 "$url/SHA256SUMS" -o SHA256SUMS
+  # gospot, and gospot-radio once per suite in CI_RADIO_SUITES.
+  (( $(wc -l < SHA256SUMS) >= 2 ))
+  while read -r sha deb; do
+    [[ $sha =~ ^[0-9a-f]{64}$ && $deb =~ ^gospot(-radio)?_[0-9][0-9a-z.+~-]*_armhf\.deb$ ]]
+    curl -fsSL --retry 2 "$url/${deb//+/%2B}" -o "$deb"
+    test "$(dpkg-deb -f "$deb" Architecture)" = armhf
+    if [[ $(dpkg-deb -f "$deb" Package) == gospot-radio ]]; then
+      printf '%s %s\n' "$(radio_suite "$(dpkg-deb -f "$deb" Version)")" "$deb" >>suites
+    fi
+    debs+=("$deb")
+  done < SHA256SUMS
+  sha256sum -c SHA256SUMS
+  test "$(for f in "${debs[@]}"; do dpkg-deb -f "$f" Package; done | sort -u | tr '\n' ' ')" = "gospot gospot-radio "
+  [[ $(for f in "${debs[@]}"; do dpkg-deb -f "$f" Package; done | grep -cx gospot) == 1 ]]
+  [[ -z $(cut -d' ' -f1 suites | sort | uniq -d) ]] || { echo "two gospot-radio builds for one suite" >&2; exit 1; }
+  echo "GitHub Release $tag:"; cat SHA256SUMS; sed 's/^/gospot-radio for /' suites
+fi
+
+# The board side. Common checks first and last; in between either the
+# release's files or the repository.
+remote="set -eu
+  # Separate commands: set -e ignores a failure on the left of &&.
+  test \"\$(hostname -s)\" = '$DEPLOY_HOST' || { echo \"this board is \$(hostname -s), not $DEPLOY_HOST\" >&2; exit 1; }
+  test \"\$(dpkg --print-architecture)\" = armhf
+  codename=\$(sed -n 's/^VERSION_CODENAME=//p' $OS_RELEASE_FILE | tr -d '\"')
+  echo \"board $DEPLOY_HOST: \$codename\"
   state() { sudo -n sha256sum $CONF_MMDVMHOST $CONF_DMRGATEWAY; stat -c '%n %U:%G %a' $CONF_MMDVMHOST $CONF_DMRGATEWAY; systemctl show -p InvocationID -p ActiveState $UNIT_MMDVMHOST $UNIT_DMRGATEWAY; }
   before=\$(state)
-  t=\$(mktemp -d); trap 'rm -rf \"\$t\"' EXIT
-  tar -xf - -C \"\$t\"; cd \"\$t\"; sha256sum -c SHA256SUMS
   # apt, not dpkg -i, so a dependency missing on the board comes from the
   # archive. The board's gospot.conf is kept (postinst merges new keys into
   # it), as the Update page does.
-  sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y -q \\
-    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold ${debs[*]/#/./}
+  apt_install() { sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y -q \\
+    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \"\$@\"; }
+"
+if [[ $mode == release ]]; then
+  remote+="
+  t=\$(mktemp -d); trap 'rm -rf \"\$t\"' EXIT
+  tar -xf - -C \"\$t\"; cd \"\$t\"; sha256sum -c SHA256SUMS
+  radio=\$(awk -v s=\"\$codename\" '\$1 == s { print \$2 }' suites)
+  test -n \"\$radio\" || { echo \"release $tag has no gospot-radio for \$codename\" >&2; exit 1; }
+  apt_install ./gospot_*_armhf.deb \"./\$radio\"
+"
+else
+  remote+="
+  # The repository source the gospot package added (or the administrator).
+  test -f $APT_SOURCE_FILE || { echo 'no $APT_SOURCE_FILE: install a gospot release with it first, or add it (docs/INSTALL.md)' >&2; exit 1; }
+  grep -qx 'URIs: $APT_REPO_URL' $APT_SOURCE_FILE || echo 'note: $APT_SOURCE_FILE does not name $APT_REPO_URL'
+  sudo -n apt-get update -q
+  candidate() { apt-cache policy \"\$1\" | sed -n 's/^ *Candidate: //p'; }
+  apt-cache policy gospot gospot-radio
+  want_gospot=\$(candidate gospot) want_radio=\$(candidate gospot-radio)
+  for v in \"\$want_gospot\" \"\$want_radio\"; do
+    case \$v in ''|'(none)') echo \"the repository offers no gospot or gospot-radio for \$codename\" >&2; exit 1 ;; esac
+  done
+  apt_install gospot gospot-radio
+  for pv in \"gospot \$want_gospot\" \"gospot-radio \$want_radio\"; do
+    p=\${pv%% *} v=\${pv#* }
+    now=\$(dpkg-query -W -f='\${Version}' \"\$p\")
+    test \"\$now\" = \"\$v\" || { echo \"\$p is \$now, the repository candidate was \$v (apt does not downgrade)\" >&2; exit 1; }
+  done
+"
+fi
+remote+="
   dpkg-query -W gospot gospot-radio
   { sudo -n dpkg -V gospot gospot-radio || true; } | grep -v ' c /etc/gospot/gospot.conf\$' | { ! grep .; }
   # GoSpot must run; the radio services keep whatever state they had (compared below).
@@ -40,5 +111,11 @@ tar -cf - SHA256SUMS "${debs[@]}" | ssh -T -o BatchMode=yes -o StrictHostKeyChec
   test \"\$(curl --noproxy '*' --retry 5 --retry-connrefused --cacert $WIZARD_CONFIG_DIR/tls-cert.pem -sS -o /dev/null -w '%{http_code}' https://$DEPLOY_ADDRESS:$MANAGEMENT_PORT/manage/)\" = 401
   curl --retry 5 --retry-connrefused --noproxy '*' -fsS http://$DEPLOY_ADDRESS:$OPERATOR_PORT/ | cmp - $DASHBOARD_UI_DIR/index.html
   after=\$(state); test \"\$before\" = \"\$after\"
-  echo 'PASS both packages installed: operator bytes match; both radio INIs, ownership, modes, unit states and InvocationIDs unchanged'
+  echo 'PASS both packages installed ($mode): operator bytes match; both radio INIs, ownership, modes, unit states and InvocationIDs unchanged'
 "
+ssh=(ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "$remote")
+if [[ $mode == release ]]; then
+  tar -cf - SHA256SUMS suites "${debs[@]}" | "${ssh[@]}"
+else
+  "${ssh[@]}" </dev/null
+fi

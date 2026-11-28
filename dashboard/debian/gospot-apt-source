@@ -1,0 +1,119 @@
+#!/bin/sh
+# gospot-apt-source install|remove: the deb822 source of the GoSpot apt
+# repository (APT_SOURCE_FILE), for the package maintainer scripts.
+#
+# install (postinst configure): write the source for the suite of the running
+#   system, VERSION_CODENAME of OS_RELEASE_FILE, if that is one of
+#   APT_REPO_SUITES and APT_REPO_URL is set; otherwise leave everything as it
+#   is. APT_SOURCE_STATE keeps a copy of the source as written here, which
+#   decides what a later run may do:
+#     no copy yet, no source     write it (first installation)
+#     no copy yet, a source      keep it (added by hand, e.g. from the
+#                                gospot-repo README); remember the package's
+#                                version, so the file counts as edited
+#     copy equals the source     rewrite it if it changed (new APT_REPO_URL,
+#                                a new suite after a release upgrade)
+#     copy differs from source   keep it: the administrator edited it (for
+#                                example a snapshot suite for a rollback)
+#     copy, but no source        keep it deleted: the administrator removed
+#                                it, and upgrades must not add it back
+# remove (prerm remove): delete the source and the copy if the source is
+#   still the package's copy; the signing key leaves with the package and
+#   apt would fail on a source signed by a missing key. An edited source is
+#   left to the administrator.
+# The purge (postrm) deletes both files.
+set -eu
+action=${1:-}
+case $action in
+    install|remove) ;;
+    *) echo "usage: $0 install|remove" >&2; exit 2 ;;
+esac
+# Paths come from the package conffile (dashboard/gospot.conf). Only
+# unprivileged runs (tests) may name another file.
+conf=/etc/gospot/gospot.conf
+if [ "$(id -u)" -ne 0 ]; then conf=${GOSPOT_SETTINGS:-$conf}; fi
+# shellcheck source=/dev/null
+. "$conf"
+src=$APT_SOURCE_FILE
+state=$APT_SOURCE_STATE
+note() { echo "gospot: $*"; }
+
+# A directory root writes into must not be a symlink or writable by others.
+safe_dir() {
+    [ ! -L "$1" ] || { echo "gospot: $1 is a symlink" >&2; exit 1; }
+    if [ "$(id -u)" -eq 0 ]; then
+        [ "$(stat -c %u "$1")" = 0 ] || { echo "gospot: $1 is not owned by root" >&2; exit 1; }
+    fi
+    case $(stat -c %A "$1") in
+        ?????w????|????????w?) echo "gospot: $1 is writable by group or others" >&2; exit 1 ;;
+    esac
+}
+# put FILE CONTENT_FILE: replace FILE atomically with mode 0644.
+put() {
+    dir=$(dirname "$1")
+    install -d -m 0755 "$dir"
+    safe_dir "$dir"
+    tmp=$(mktemp "$dir/.gospot-apt.XXXXXX")
+    cat "$2" >"$tmp"
+    chmod 0644 "$tmp"
+    mv -f "$tmp" "$1"
+}
+same() { [ -f "$1" ] && [ ! -L "$1" ] && [ -f "$2" ] && cmp -s "$1" "$2"; }
+
+if [ "$action" = remove ]; then
+    if same "$src" "$state"; then
+        rm -f "$src" "$state"
+        note "removed the apt source $src"
+    fi
+    exit 0
+fi
+
+if [ -z "${APT_REPO_URL:-}" ]; then
+    note "APT_REPO_URL is empty; the apt source $src is not managed"
+    exit 0
+fi
+suite=
+if [ -r "$OS_RELEASE_FILE" ]; then
+    suite=$(sed -n 's/^VERSION_CODENAME=//p' "$OS_RELEASE_FILE" | tr -d "\"'" | head -n 1)
+fi
+case ",$APT_REPO_SUITES," in
+    *",$suite,"*) ;;
+    *)
+        note "the GoSpot apt repository has no suite for '${suite:-unknown}' (it has $APT_REPO_SUITES); no apt source added"
+        exit 0
+        ;;
+esac
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cat >"$work/new" <<EOF
+# GoSpot apt repository, added by the gospot package (APT_REPO_URL in
+# $conf). apt upgrade and the dashboard's Update page update GoSpot from it.
+# Delete this file to stop that: package upgrades do not add it back.
+Types: deb
+URIs: $APT_REPO_URL
+Suites: $suite
+Components: main
+Signed-By: $APT_REPO_KEYRING
+EOF
+
+if [ ! -e "$state" ]; then
+    if [ -e "$src" ] || [ -L "$src" ]; then
+        put "$state" "$work/new"
+        note "kept the existing apt source $src"
+    else
+        put "$src" "$work/new"
+        put "$state" "$work/new"
+        note "added the apt source $src (suite $suite)"
+    fi
+elif [ ! -e "$src" ] && [ ! -L "$src" ]; then
+    note "the apt source $src was deleted; not adding it again"
+elif same "$src" "$state"; then
+    if ! cmp -s "$src" "$work/new"; then
+        put "$src" "$work/new"
+        put "$state" "$work/new"
+        note "updated the apt source $src (suite $suite)"
+    fi
+else
+    note "the apt source $src was edited; keeping it"
+fi

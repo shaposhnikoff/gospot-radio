@@ -4,7 +4,7 @@ Architecture: armhf
 Section: hamradio
 Priority: optional
 Maintainer: GoSpot project <maintainer@localhost>
-Depends: python3 (>= 3.11), systemd (>= 247), sudo, openssl, adduser
+Depends: python3 (>= 3.11), systemd (>= 247), sudo, openssl, adduser, ca-certificates
 Description: GoSpot digital voice dashboard (Pi-Star compatible)
  Includes the operator UI, HTTPS management UI, Go service and restricted
  configuration helpers for the radio configuration files. No PHP. Pairs with

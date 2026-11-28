@@ -1,0 +1,21 @@
+#!/bin/sh
+# check-apt-keyring KEYRING FINGERPRINT: KEYRING is a binary (dearmored)
+# OpenPGP keyring holding exactly one public key, whose fingerprint is
+# FINGERPRINT (APT_REPO_KEY_FINGERPRINT), and no secret key. Used by
+# scripts/build-deb, the package tests and image/verify-artifact.sh.
+set -eu
+[ $# -eq 2 ] || { echo "usage: $0 KEYRING FINGERPRINT" >&2; exit 2; }
+keyring=$1 want=$2
+command -v gpg >/dev/null || { echo "check-apt-keyring: gpg is not installed" >&2; exit 1; }
+# apt's Signed-By wants the binary format, not an armored file.
+if head -c 5 "$keyring" | grep -q -- '-----'; then echo "$keyring is armored; apt needs the dearmored key" >&2; exit 1; fi
+home=$(mktemp -d)
+trap 'rm -rf "$home"' EXIT
+listing=$(GNUPGHOME=$home gpg --batch --quiet --with-colons --show-keys "$keyring")
+keys=$(printf '%s\n' "$listing" | grep -c '^pub:' || true)
+secret=$(printf '%s\n' "$listing" | grep -c '^sec:' || true)
+fpr=$(printf '%s\n' "$listing" | awk -F: '$1 == "pub" { want = 1; next } want && $1 == "fpr" { print $10; exit }')
+[ "$keys" = 1 ] || { echo "$keyring holds $keys public keys, expected 1" >&2; exit 1; }
+[ "$secret" = 0 ] || { echo "$keyring holds a secret key" >&2; exit 1; }
+[ "$fpr" = "$want" ] || { echo "$keyring has fingerprint $fpr, expected $want" >&2; exit 1; }
+echo "PASS $keyring: one public key, fingerprint $fpr"

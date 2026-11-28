@@ -31,6 +31,17 @@ cmp -s ../settings.conf "${ROOTFS_DIR}${SETTINGS_FILE}" || { echo "installed ${S
 # shellcheck source=/dev/null
 . "${ROOTFS_DIR}${SETTINGS_FILE}"
 
+# The gospot postinst added the source of the GoSpot apt repository for
+# IMAGE_SUITE, so a flashed board updates with apt. Park it while pi-gen's
+# export stage runs its final dist-upgrade, which would otherwise replace the
+# local packages with the repository's; image/build.sh makes the export stage
+# put it back unchanged right after.
+src=${ROOTFS_DIR}${APT_SOURCE_FILE}
+[ -f "$src" ] && cmp -s "$src" "${ROOTFS_DIR}${APT_SOURCE_STATE}" ||
+	{ echo "the gospot package did not add ${APT_SOURCE_FILE}" >&2; exit 1; }
+grep -qx "Suites: ${IMAGE_SUITE}" "$src" || { echo "${APT_SOURCE_FILE} is not for ${IMAGE_SUITE}" >&2; exit 1; }
+mv "$src" "${ROOTFS_DIR}${IMAGE_APT_SOURCE_PARKED}"
+
 # The package scripts skip systemctl without a running systemd: enable the
 # dashboard services and the host-file timer here. The radio units stay
 # disabled; the operator enables the modes in use.

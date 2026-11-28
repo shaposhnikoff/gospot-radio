@@ -106,6 +106,19 @@ check "sudoers parse (visudo -c in the image)" in_image /usr/sbin/visudo -cq
 check "the dashboard ships sudoers files (${#sudoers_files[@]})" test "${#sudoers_files[@]}" -ge 1
 for f in "${sudoers_files[@]}"; do check "$f parses" in_image /usr/sbin/visudo -cqf "$f"; done
 
+# The apt repository: the source the gospot postinst wrote for the image's
+# suite, unchanged (so upgrades keep it current), back from where the build
+# parked it, and the signing key it names.
+apt_source_ok() {
+	grep -qx "URIs: $APT_REPO_URL" "$mnt$APT_SOURCE_FILE" && grep -qx "Suites: $IMAGE_SUITE" "$mnt$APT_SOURCE_FILE" &&
+		grep -qx "Signed-By: $APT_REPO_KEYRING" "$mnt$APT_SOURCE_FILE"
+}
+check "apt source $APT_SOURCE_FILE: $APT_REPO_URL, suite $IMAGE_SUITE, Signed-By $APT_REPO_KEYRING" apt_source_ok
+check "apt source is the package's copy ($APT_SOURCE_STATE)" cmp -s "$mnt$APT_SOURCE_FILE" "$mnt$APT_SOURCE_STATE"
+check "apt source not left parked ($IMAGE_APT_SOURCE_PARKED)" absent "$IMAGE_APT_SOURCE_PARKED"
+check "signing key $APT_REPO_KEYRING has fingerprint $APT_REPO_KEY_FINGERPRINT" \
+	"$(dirname "$repo_conf")/debian/check-apt-keyring" "$mnt$APT_REPO_KEYRING" "$APT_REPO_KEY_FINGERPRINT"
+
 # First boot wiring.
 unit=$mnt/etc/systemd/system/$IMAGE_FIRSTBOOT_UNIT
 dropin=$mnt/etc/systemd/system/$UNIT_WIZARD.d/10-${IMAGE_FIRSTBOOT_UNIT%.service}.conf

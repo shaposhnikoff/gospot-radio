@@ -29,10 +29,13 @@ version=${DEB_VERSION:-$base}
 [[ $version =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]
 dpkg --validate-version "$version"
 sed "s/^Version: .*/Version: $version/" debian/control >"$p/DEBIAN/control"
-install -m755 debian/{prerm,postrm} "$p/DEBIAN/"
-sed -e "s|@DASHBOARD_LIB_DIR@|$lib|g" -e "s|@WIZARD_SECRETS_HELPER@|$WIZARD_SECRETS_HELPER|g" debian/postinst >"$p/DEBIAN/postinst"
-if grep -q @ "$p/DEBIAN/postinst"; then echo "unresolved postinst placeholder" >&2; exit 1; fi
-chmod 755 "$p/DEBIAN/postinst"
+for script in postinst prerm postrm; do
+  sed -e "s|@DASHBOARD_LIB_DIR@|$lib|g" -e "s|@WIZARD_SECRETS_HELPER@|$WIZARD_SECRETS_HELPER|g" \
+    -e "s|@APT_SOURCE_FILE@|$APT_SOURCE_FILE|g" -e "s|@APT_SOURCE_STATE@|$APT_SOURCE_STATE|g" \
+    "debian/$script" >"$p/DEBIAN/$script"
+  if grep -q @ "$p/DEBIAN/$script"; then echo "unresolved $script placeholder" >&2; exit 1; fi
+  chmod 755 "$p/DEBIAN/$script"
+done
 install -d -m755 "$p/etc/sudoers.d" "$p/etc/gospot"
 sed "s|@DASHBOARD_LIB_DIR@|$lib|g" debian/sudoers >"$p/etc/sudoers.d/gospot"
 chmod 440 "$p/etc/sudoers.d/gospot"
@@ -41,6 +44,11 @@ install -m644 gospot.conf "$p/etc/gospot/gospot.conf"
 install -d -m755 "$p$lib"
 install -m644 gospot.conf "$p$lib/gospot.conf.default"
 install -m755 debian/gospot-conf-merge "$p$lib/gospot-conf-merge"
+# The apt repository: its signing key (checked against the pinned
+# fingerprint) and the helper that manages its source (postinst, prerm).
+debian/check-apt-keyring debian/gospot-archive-keyring.gpg "$APT_REPO_KEY_FINGERPRINT"
+install -D -m644 debian/gospot-archive-keyring.gpg "$p$APT_REPO_KEYRING"
+install -m755 debian/gospot-apt-source "$p$lib/gospot-apt-source"
 # Creates missing management credentials (postinst and the OS image first boot).
 install -D -m755 debian/gospot-wizard-secrets "$p$WIZARD_SECRETS_HELPER"
 printf '%s\n' /etc/gospot/gospot.conf >"$p/DEBIAN/conffiles"

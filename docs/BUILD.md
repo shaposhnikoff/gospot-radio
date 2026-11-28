@@ -87,7 +87,12 @@ What it does, in order:
    `LoadCredential=` lines and `StateDirectory=`.
 7. Installs the seven root helpers from `../panel/helper/`, the settings file as
    the single conffile `/etc/gospot/gospot.conf`, `gospot.conf.default`,
-   `gospot-conf-merge`, `gospot-migrate` and the UI tree.
+   `gospot-conf-merge`, `gospot-migrate` and the UI tree; the apt repository
+   key `debian/gospot-archive-keyring.gpg` as `APT_REPO_KEYRING` (after
+   `debian/check-apt-keyring` confirmed `APT_REPO_KEY_FINGERPRINT`) and the
+   source helper `gospot-apt-source`, which `postinst` runs after the
+   settings merge and `prerm` on removal (see
+   [INSTALL.md](INSTALL.md#the-source-the-gospot-package-keeps)).
 8. `node scripts/audit-native.mjs` — rejects symlinks, non-regular files, any
    path containing `classic`, `compat` or `docroot`, `.php*`/`.phtml`/`.phar`
    files, `<?php`/`<?=` bytes anywhere, `php` in a dependency field, and
@@ -107,7 +112,8 @@ Check the built artifact without installing it:
 bash scripts/test-deb-entry build/release-<id>/gospot_<version>_armhf.deb
 ```
 
-That unpacks the package with `dpkg-deb -R`, re-runs `audit-native.mjs`, and
+That unpacks the package with `dpkg-deb -R`, re-runs `audit-native.mjs`, runs
+`debian/test-apt-package.sh` (the apt key, helper and maintainer scripts), and
 then runs `scripts/test-native-runtime.mjs`, which asserts the packaged
 `/etc/gospot/gospot.conf` is byte-identical to the repository copy and **starts
 the real ARM binary under `qemu-arm-static`** to check the operator HTML and
@@ -255,7 +261,16 @@ parsing with `visudo -c`; the first-boot unit ordered before the management
 service and conditioned on its marker; hostname and first user; every settings
 directory present with `$GOSPOT_LOG_DIR` at mode `775`; the radio
 configurations seeded; every program in `$GOSPOT_BIN_DIR` executable and
-resolving its libraries; and `enable_uart=1` with no serial console.
+resolving its libraries; the apt source `APT_SOURCE_FILE` for `IMAGE_SUITE`
+from `APT_REPO_URL`, identical to the package's kept copy and no longer
+parked, with its key at `APT_REPO_KEYRING` carrying
+`APT_REPO_KEY_FINGERPRINT`; and `enable_uart=1` with no serial console.
+
+The image gets that source from the `gospot` postinst in `stage-local`.
+`stage-local/00-packages` moves it to `IMAGE_APT_SOURCE_PARKED` and
+`image/build.sh` adds `export-image/02-set-sources/03-run.sh`, which moves it
+back right after pi-gen's final `apt-get dist-upgrade`: otherwise that
+upgrade would replace the locally built packages with the repository's.
 
 `boot-test.sh` checks that the installed system actually runs: it enters a
 copy of the image with `chroot` through qemu-user, runs first boot, starts the
@@ -268,10 +283,12 @@ directory into the image and never deletes a tree recursively.
 and why `image/qemu-boot.sh` (QEMU `raspi2b`, whose emulated USB Ethernet never
 comes up) is not an acceptance check.
 
-The first-boot logic has its own unprivileged unit test:
+The first-boot logic and the parking of the apt source have their own
+unprivileged unit tests:
 
 ```sh
 image/stage-local/01-firstboot/tests/test_firstboot.sh
+image/stage-local/00-packages/tests/test_apt_park.sh
 ```
 
 ## 5. Test suites
@@ -285,6 +302,8 @@ go -C ../panel test ./...
 python3 -B -m unittest discover -s ../panel/helper
 debian/test-gospot-conf-merge.sh
 debian/test-gospot-migrate.sh
+debian/test-gospot-apt-source.sh
+scripts/test-install-release.sh
 ../radio/test_seed_configs.sh
 python3 -B -m unittest discover -s ../radio -p 'test_gospot_*.py'
 ```
@@ -343,6 +362,9 @@ checked out next to the repository.
 cd dashboard
 debian/test-gospot-conf-merge.sh
 debian/test-gospot-migrate.sh
+debian/test-gospot-apt-source.sh
+scripts/test-install-release.sh
+debian/test-apt-source-container.sh build/release-*/gospot_*_armhf.deb   # optional: Docker + armv7 + network
 ```
 
 `test-gospot-conf-merge.sh` proves the conffile merge rule: keys the installed
@@ -350,6 +372,41 @@ copy lacks are appended exactly once, a locally edited value such as
 `PANEL_PORT=9999` survives and the packaged default is not re-added, a
 commented-out key is ignored, the second run prints nothing and changes no
 bytes, and merging the file into itself is a no-op.
+
+`test-gospot-apt-source.sh` checks the apt repository pieces without root.
+The shipped key `debian/gospot-archive-keyring.gpg` must hold exactly one
+public key with the fingerprint `APT_REPO_KEY_FINGERPRINT`
+(`BAE2BDB85D5AA85ACC6C174F94D8D3BA03C70201`, the published gospot-repo key;
+`debian/check-apt-keyring` refuses a wrong fingerprint and an armored file,
+and `scripts/build-deb` runs it before packaging). Then
+`debian/gospot-apt-source` runs in a fake root: the first install writes the
+deb822 source for the `VERSION_CODENAME` of the fake `/etc/os-release`, a
+second one changes nothing, an unmodified source follows a new suite and a
+new `APT_REPO_URL`, an edited source (snapshot suite), a deleted one and one
+added by hand before the package are never rewritten or re-added, `remove`
+deletes only the package's own copy, and bullseye, forky, an unknown
+release, a missing `os-release` or an empty `APT_REPO_URL` add nothing.
+`scripts/test-deb-entry` also runs `debian/test-apt-package.sh` on the built
+package: the key at `APT_REPO_KEYRING` and in `md5sums`, the helper, no
+source and no conffile for it in the package, and the maintainer scripts
+calling it (postinst after the settings merge, prerm on remove, postrm on
+purge).
+
+`test-install-release.sh` is the dry run of `scripts/install-release`
+against a stub board: `ssh` runs the board script locally with `sh`, and
+`sudo`, `apt-get`, `apt-cache`, `dpkg`, `systemctl`, `curl` and the other
+board commands are logging stubs; the GitHub release comes from fixture
+packages. It checks the usage errors, `--apt` (`apt-get update`, then one
+`apt-get install gospot gospot-radio` keeping `gospot.conf`, the candidates
+installed), the failures on a radio unit that restarted, a candidate apt
+did not install, a missing source and a wrong host name, and the release
+mode's choice of the `gospot-radio` build for the board's suite.
+
+`test-apt-source-container.sh DEB [SUITE...]` is not in CI: it installs the
+package in clean armv7 `debian:bookworm` and `debian:trixie` containers and
+checks the source against the live repository (`apt-get update` verifies it
+with the shipped key, `apt-cache policy` offers `gospot` from it), then
+reinstall, delete, edit, remove and purge.
 
 `test-gospot-migrate.sh` drives the one-time takeover of a `pistar-dashboard`
 installation against four fixture roots with a fake `systemctl`: local values
@@ -502,24 +559,46 @@ list from §5, installs `qemu-user-static`, builds the dashboard package with
 `scripts/test-deb-entry` on it, and uploads the `.deb` plus a `SHA256SUMS` as
 the `bookworm-armhf` artifact.
 
-The `radio` job runs in parallel. It clones the two Pi-Star binary
-repositories at the commits pinned in `gospot.conf`
-(`REFERENCE_BINARIES_*_REPO`/`_REV`) to the `REFERENCE_BINARIES_*_DIR`
-paths, runs the radio tests against them, registers QEMU for armv7 and
-restores the D-Star daemons and shared libraries from the cache (keyed on
-`radio/build-libs.sh` and `radio/build-dstar.sh`; the first run builds them
-in an armv7 container, which takes long). It then builds `gospot-radio` with
-the same `+ci.<run>` version. `radio/build-deb` refuses reference checkouts
-that are not at the pinned commits and fetches `HostFilesUpdate.sh` from
-`client/` of `gospot-hostfiles` at `HOSTFILES_CLIENT_REV`. The job checks the
-package fields and that `HostFilesUpdate.sh` is in the package, and uploads
-it as the `bookworm-armhf-radio` artifact.
+The `plan` job reads `CI_RADIO_SUITES` from `gospot.conf` (comma separated,
+`bookworm` and/or `trixie`; now `bookworm`) and hands it on as a matrix.
 
-The `release` job needs both. It re-verifies the dashboard checksum, writes a
-two-line `SHA256SUMS` for `gospot` and `gospot-radio`, and publishes both
-packages to GitHub Releases under the per-run tag
+The `radio` job runs once per suite of that list, in parallel with `build`.
+It clones the two Pi-Star binary repositories at the commits pinned in
+`gospot.conf` (`REFERENCE_BINARIES_*_REPO`/`_REV`) to the
+`REFERENCE_BINARIES_*_DIR` paths, runs the radio tests against them (first
+suite only), registers QEMU for armv7 and restores the D-Star daemons and
+shared libraries of that suite from the cache (key `radio-<suite>-` plus the
+hash of `radio/build-libs.sh` and `radio/build-dstar.sh`; the first run per
+suite builds them in an armv7 `debian:<suite>-slim` container, which takes
+long). It then runs `radio/build-deb <suite>`: the first suite of the list
+gets the same `+ci.<run>` version as `gospot`, every other one
+`+ci.<run>+<suite>` (`0.7.0-1+ci.42+trixie`), so both builds fit into one
+release and into one pool of the apt repository. `radio/build-deb` refuses
+reference checkouts that are not at the pinned commits and fetches
+`HostFilesUpdate.sh` from `client/` of `gospot-hostfiles` at
+`HOSTFILES_CLIENT_REV`. The job checks the package fields and that
+`HostFilesUpdate.sh` is in the package, and uploads it as the artifact
+`radio-<suite>`.
+
+**Trixie builds are behind that flag.** Add `trixie` to `CI_RADIO_SUITES`
+only after gospot-repo maps `+trixie` builds to its `trixie` suite (branch
+`apt-trixie` there): the published gospot-repo puts every `.deb` of a release
+into `bookworm`, where the Trixie build would replace the Bookworm one. The
+Trixie matrix leg has not run in CI yet; `radio/build-deb trixie` itself is
+what the local image build uses.
+
+The `release` job needs all of them. It re-verifies the dashboard checksum,
+writes a `SHA256SUMS` with one line for `gospot` and one per `gospot-radio`
+build, and publishes the packages to GitHub Releases under the per-run tag
 `deb-<run number>-<first 12 of the commit>` — creating the release or
 `--clobber`-ing the files if a re-run uses the same tag.
+On the default branch it then sends a `repository_dispatch`
+(`gospot-release`) to the apt repository named by `APT_REPO_GITHUB` in
+`gospot.conf` ([gospot-repo](https://github.com/shaposhnikoff/gospot-repo)),
+so it publishes the release at once instead of on its hourly run. The step
+needs the secret `GOSPOT_REPO_DISPATCH_TOKEN` (a fine-grained token with
+*Contents: Read and write* on gospot-repo only); without it, or if the call
+fails, it only leaves a note and the release job still succeeds.
 
 So every commit gets a release with **both packages** and their
 `SHA256SUMS`. **The OS image is never built in CI**: it is built locally
@@ -528,38 +607,53 @@ So every commit gets a release with **both packages** and their
 
 ## 7. Deploying a release to a board
 
-The supported path installs a **published, verified package** — no source sync,
-no rebuild on the board:
+The supported paths install **published, verified packages** — no source
+sync, no rebuild on the board:
 
 ```sh
 cd dashboard
-scripts/install-release deb-<run number>-<commit12>
+scripts/install-release deb-<run number>-<commit12>   # one GitHub release (any branch: CI candidates)
+scripts/install-release --apt                         # the newest versions in the board's apt source
 ```
 
-The tag must match `^deb-[0-9]+-[0-9a-f]{12}$`. The script downloads
-`SHA256SUMS` and both `.deb` files from the GitHub release, requires the list
-to be exactly two lines (`gospot` and `gospot-radio`), verifies the digests,
-checks each package's `Package` and `Architecture` fields, prints the release
-tag and the checksums, and streams both packages over SSH to `DEPLOY_HOST`
-from the settings (`gospot3`) with `BatchMode=yes` and
-`StrictHostKeyChecking=yes`.
+**Release mode.** The tag must match `^deb-[0-9]+-[0-9a-f]{12}$`. The script
+downloads `SHA256SUMS` and every `.deb` it lists from the GitHub release:
+exactly one `gospot` and one `gospot-radio` per suite (a build without a
+suffix is for the first suite of `CI_RADIO_SUITES`, `…+trixie` for Trixie).
+It verifies the digests, checks each package's `Package` and `Architecture`
+fields, prints the release tag, the checksums and which `gospot-radio` is
+for which suite, and streams the packages over SSH to `DEPLOY_HOST` from the
+settings (`gospot3`) with `BatchMode=yes` and `StrictHostKeyChecking=yes`.
+The board installs `gospot` and the `gospot-radio` of its own
+`VERSION_CODENAME`, and refuses a release that has none for it (a Bookworm
+build is never put on Trixie).
 
-On the board it asserts the hostname and architecture, takes a **before**
-snapshot (the SHA-256, owner, group and mode of both radio INIs and the
-`ActiveState` and `InvocationID` of `mmdvmhost.service` and
-`dmrgateway.service`), re-verifies the transferred files' hashes, installs both in one
-`sudo -n apt-get install` (not `dpkg -i`, so a dependency missing on the board
-comes from the archive; with `--force-confold`, so the board's `gospot.conf` is
-kept and `postinst` merges new keys into it), runs `dpkg -V gospot gospot-radio` tolerating only the
-conffile line, checks that `gospot-stage`, `gospot-wizard`, `gospot-panel` and
-`gospot-hostfiles.timer` are active (the radio services keep whatever state they had), checks that the management listener answers
-`401` without credentials using the board's own certificate, checks that the
-operator page is byte-identical to the installed `index.html`, and re-takes the
-snapshot requiring it to be unchanged:
+**`--apt` mode** is how a board gets what the apt repository offers, exactly
+as the Update page or `apt upgrade` would. It needs the source
+`APT_SOURCE_FILE`, which the `gospot` package adds, and refuses the board
+before running apt without it. It runs `apt-get update`, prints
+`apt-cache policy gospot gospot-radio`, installs both with one
+`apt-get install gospot gospot-radio` and requires the installed versions to
+be the candidates it saw (apt does not downgrade, so a board that runs a
+newer branch build fails here instead of silently staying on it).
+
+In both modes the board first asserts its host name and architecture, takes
+a **before** snapshot (the SHA-256, owner, group and mode of both radio INIs
+and the `ActiveState` and `InvocationID` of `mmdvmhost.service` and
+`dmrgateway.service`), installs with `sudo -n apt-get install` (not
+`dpkg -i`, so a dependency missing on the board comes from the archive; with
+`--force-confold`, so the board's `gospot.conf` is kept and `postinst` merges
+new keys into it), runs `dpkg -V gospot gospot-radio` tolerating only the
+conffile line, checks that `gospot-stage`, `gospot-wizard`, `gospot-panel`
+and `gospot-hostfiles.timer` are active (the radio services keep whatever
+state they had), checks that the management listener answers `401` without
+credentials using the board's own certificate, checks that the operator page
+is byte-identical to the installed `index.html`, and re-takes the snapshot
+requiring it to be unchanged:
 
 ```
-PASS both packages installed: operator bytes match; both radio INIs, ownership,
-     modes, unit states and InvocationIDs unchanged
+PASS both packages installed (release): operator bytes match; both radio INIs,
+     ownership, modes, unit states and InvocationIDs unchanged
 ```
 
 The other scripts in the tree are development aids, not release paths, and each
