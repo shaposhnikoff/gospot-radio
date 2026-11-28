@@ -642,14 +642,14 @@ def exercise_profiles(v, stand, origin, original, folder):
     def preview(name):
         profiles_page()
         row(name)
-        v.js("document.querySelector(`tr[data-profile=\"${arguments[0]}\"] input[value=Apply]`).click()", name)
+        v.js("document.querySelector(`tr[data-profile=\"${arguments[0]}\"] input[data-action=activate]`).click()", name)
         wait("difference shown", lambda: v.js("return !!document.querySelector('[data-testid=profile-preview]')"), timeout=20)
         text = v.js("return document.querySelector('[data-testid=profile-preview]').innerText")
         no_secret("preview on the page", text)
         return text
 
     def confirm():
-        v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Confirm Apply').click()")
+        v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Confirm Activate').click()")
         return message()
 
     def dashboard():
@@ -879,7 +879,7 @@ def exercise_profiles(v, stand, origin, original, folder):
     sha = lambda t: ", ".join(f"{Path(f).name} {sha256(x).hexdigest()[:16]}" for f, x in zip(files, t))
     print("PASS Chromium profiles (PROF-01): profile A (DMR, 438.800 MHz, CC1) and B (YSF on, DMR off, 433.450 MHz, "
           "startup YSF00001) saved from the Configuration page as gospot-wizard 0600 JSON with only PROFILE_CONTROLS; "
-          f"apply A, B, A through difference -> Confirm Apply: B changed only {sorted(got)}, equal to the state "
+          f"apply A, B, A through difference -> Confirm Activate: B changed only {sorted(got)}, equal to the state "
           "Configuration made; callsign, IDs, [Modem], DMRGateway network and owners/modes unchanged; each apply "
           "restarted DMRGateway then MMDVMHost; A -> B -> A byte-identical (" + sha(a2) + "); first A vs the original A "
           f"state differs only in {extra_a or 'nothing'}; identical apply writes and restarts nothing; injected MMDVMHost "

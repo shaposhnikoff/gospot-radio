@@ -774,11 +774,11 @@ off hides its section, so a YSF-off profile does not carry a YSF reflector.
 Give a name (1 to 40 printable characters, unique regardless of case) and an
 optional description (up to 200). At most 32 profiles are kept.
 
-**Apply** first shows the difference, *was → will be*: one table per
+**Activate** (switches the board to the profile; on the active profile it reads **Re-apply**) first shows the difference, *was → will be*: one table per
 setting (`confFREQ 438.800000 → 433.450000`, `MMDVMModeFUSION OFF → ON`)
 and one per file key (`mmdvmhost [System Fusion] Enable: 0 → 1`), with the
 value of any password-like key shown as `••••`. Nothing is written until you
-press **Confirm Apply**. The board then posts the form the Configuration page
+press **Confirm Activate**. The board then posts the form the Configuration page
 would post after you typed the profile's values — every control as shown,
 the profile's values over them, and the sections its mode switches reveal —
 so the rules of [§4.15](#415-how-apply-works) apply unchanged: untouched
