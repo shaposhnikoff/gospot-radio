@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -674,6 +675,101 @@ func TestCtlControlSoftwareApply(t *testing.T) {
 	}
 	if _, err := ctlRun(ctlBase(), map[string]string{"trxMode": "HALF"}); !ctlIsCfgError(err) {
 		t.Fatalf("bad trxMode: %v", err)
+	}
+}
+
+// Issue #24: a duplex hat left with RX = TX and [General] Duplex=1 (the
+// reference's bug fixed in 0.12.2) shows Controller Mode = Duplex, so picking
+// Simplex is a real change that writes Duplex=0 and Slot1=0.
+func TestCtlControllerModeShowsStoredDuplex(t *testing.T) {
+	ctlEnv(t)
+	stale := func(hw string) configState {
+		st := ctlBase()
+		st.Files["mmdvmhost"]["General"]["Duplex"] = "1"
+		st.Files["mmdvmhost"]["DMR Network"]["Slot1"] = "1"
+		st.System.Markers["mmdvmhost"] = ctlMarker(hw)
+		return st
+	}
+	shown := func(st configState) (trx string, rows []string) {
+		c := &cfgContext{St: st}
+		trx = ctlControl(ctlSection(t, c, "control-software"), "trxMode").Value
+		for _, id := range []string{"confFREQ", "confFREQrx", "confFREQtx"} {
+			if ctlRowByID(ctlSection(t, c, "general"), id) != nil {
+				rows = append(rows, id)
+			}
+		}
+		return trx, rows
+	}
+	apply := func(st configState, edits map[string]string) []string {
+		t.Helper()
+		c := &cfgContext{St: st}
+		form := ctlForm(c)
+		maps.Copy(form, edits)
+		ch, err := planCfgApply(c, st.Revision, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ctlList(ch)
+	}
+
+	hat := stale("mmdvmhsdualhatgpio")
+	// RX = TX still shows one frequency row: only the mode follows Duplex=1.
+	if trx, rows := shown(hat); trx != "DUPLEX" || !reflect.DeepEqual(rows, []string{"confFREQ"}) {
+		t.Fatalf("stale duplex hat shows %s %v", trx, rows)
+	}
+	if got := apply(hat, nil); len(got) != 0 {
+		t.Fatalf("untouched stale duplex hat: %q", got)
+	}
+	got := apply(hat, map[string]string{"trxMode": "SIMPLEX"})
+	if !reflect.DeepEqual(got, []string{"mmdvmhost|DMR Network|Slot1=0", "mmdvmhost|General|Duplex=0"}) {
+		t.Fatalf("simplex on the stale duplex hat: %q", got)
+	}
+	// After that save the page shows Simplex and an untouched form is no change.
+	fixed := stale("mmdvmhsdualhatgpio")
+	fixed.Files["mmdvmhost"]["General"]["Duplex"], fixed.Files["mmdvmhost"]["DMR Network"]["Slot1"] = "0", "0"
+	if trx, _ := shown(fixed); trx != "SIMPLEX" {
+		t.Fatalf("after the fix shows %s", trx)
+	}
+	if got := apply(fixed, nil); len(got) != 0 {
+		t.Fatalf("untouched fixed hat: %q", got)
+	}
+	// The same through the raw plan (all handlers): Duplex=0 and Slot1=0.
+	ch, err := ctlRun(hat, map[string]string{"trxMode": "SIMPLEX"})
+	ctlCheck(t, "raw simplex on the stale hat", ch, err, []string{"mmdvmhost|General|Duplex=0", "mmdvmhost|DMR Network|Slot1=0"})
+
+	// A modem of unknown type with Duplex=1 shows Duplex too.
+	if trx, _ := shown(stale("")); trx != "DUPLEX" {
+		t.Fatalf("unknown modem with Duplex=1 shows %s", trx)
+	}
+	// A simplex-only modem writes Duplex=0 for either choice, so there the
+	// frequencies alone decide, as before.
+	if trx, _ := shown(stale("zumspotgpio")); trx != "SIMPLEX" {
+		t.Fatalf("simplex modem with Duplex=1 shows %s", trx)
+	}
+
+	// Plain simplex and duplex are unchanged.
+	if trx, rows := shown(ctlBase()); trx != "SIMPLEX" || !reflect.DeepEqual(rows, []string{"confFREQ"}) {
+		t.Fatalf("plain simplex shows %s %v", trx, rows)
+	}
+	if got := apply(ctlBase(), nil); len(got) != 0 {
+		t.Fatalf("untouched plain simplex: %q", got)
+	}
+	rpt := ctlBase()
+	rpt.Files["mmdvmhost"]["Info"]["TXFrequency"] = "431200000"
+	rpt.Files["mmdvmhost"]["General"]["Duplex"] = "1"
+	rpt.Files["mmdvmhost"]["DMR Network"]["Slot1"] = "1"
+	rpt.System.Markers["mmdvmhost"] = ctlMarker("mmdvmrpthat")
+	if trx, rows := shown(rpt); trx != "DUPLEX" || !reflect.DeepEqual(rows, []string{"confFREQrx", "confFREQtx"}) {
+		t.Fatalf("plain duplex shows %s %v", trx, rows)
+	}
+	if got := apply(rpt, nil); len(got) != 0 {
+		t.Fatalf("untouched plain duplex: %q", got)
+	}
+	// A split without Duplex=1 (a simplex modem's half-duplex) shows Duplex.
+	half := ctlBase()
+	half.Files["mmdvmhost"]["Info"]["RXFrequency"] = "438799999"
+	if trx, rows := shown(half); trx != "DUPLEX" || !reflect.DeepEqual(rows, []string{"confFREQrx", "confFREQtx"}) {
+		t.Fatalf("half-duplex shows %s %v", trx, rows)
 	}
 }
 

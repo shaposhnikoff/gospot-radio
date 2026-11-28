@@ -1006,7 +1006,14 @@ use.
   to 500 lines and restarting it — and restarts the unit of any missing
   process from `WATCHDOG_DSTARREPEATER_PROCESSES` (when
   `MARKER_DSTARREPEATER` exists), `WATCHDOG_MMDVMHOST_PROCESSES` (when
-  `MARKER_MMDVMHOST` exists) or `WATCHDOG_COMMON_PROCESSES` (always). It also
+  `MARKER_MMDVMHOST` exists) or `WATCHDOG_COMMON_PROCESSES` (always) — but
+  only a unit that is meant to run: it loads `decide()` from
+  `$RADIO_SHARE_DIR/gospot-radio-condition`, the units' own `ExecCondition=`,
+  and leaves a unit alone when that says no (its mode or network off, the
+  other controller, not installed, a placeholder configuration), logging the
+  reason once instead of a skipped "restart" on every pass (issue #29). If the
+  file is missing, not root's own or broken, every missing process is
+  restarted as before. It also
   scans the DStarRepeater log incrementally for `Bad DVAP header` and
   `Cannot open the D-Star modem` (restart with a long pause to let a DVAP
   recover) and `No space to write`.

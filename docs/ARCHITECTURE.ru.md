@@ -1049,7 +1049,14 @@ Pi-Star или чей `dstarrepeaterd` не пишет в `$GOSPOT_LOG_DIR`.
   также перезапускает юнит любого отсутствующего процесса из
   `WATCHDOG_DSTARREPEATER_PROCESSES` (при наличии `MARKER_DSTARREPEATER`),
   `WATCHDOG_MMDVMHOST_PROCESSES` (при наличии `MARKER_MMDVMHOST`) или
-  `WATCHDOG_COMMON_PROCESSES` (всегда). Кроме того, он инкрементально
+  `WATCHDOG_COMMON_PROCESSES` (всегда) — но только юнит, который должен
+  работать: он загружает `decide()` из `$RADIO_SHARE_DIR/gospot-radio-condition`,
+  то есть собственный `ExecCondition=` юнитов, и не трогает юнит, если тот
+  отвечает «нет» (режим или сеть выключены, другой контроллер, программа не
+  установлена, конфигурация-заглушка); причина пишется в журнал один раз,
+  вместо пропущенного «перезапуска» на каждом проходе (issue #29). Если файла
+  нет, он не принадлежит root или сломан, отсутствующие процессы
+  перезапускаются, как раньше. Кроме того, он инкрементально
   просматривает журнал DStarRepeater на `Bad DVAP header` и
   `Cannot open the D-Star modem` (перезапуск с долгой паузой, чтобы DVAP успел
   восстановиться) и `No space to write`.

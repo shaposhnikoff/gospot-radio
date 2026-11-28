@@ -165,8 +165,28 @@ func ctlHardwareVisible(c *cfgContext) bool {
 	return ctlHasMarker(c, "mmdvmhost") || ctlHasMarker(c, "dstarrepeater")
 }
 
-func ctlDuplex(c *cfgContext) bool {
+// ctlSplit: RX differs from TX, so the page shows the RX and TX rows (and the
+// frequency handler applies the repeater offset and suffixes).
+func ctlSplit(c *cfgContext) bool {
 	return c.get(ctlMM, "Info", "RXFrequency") != c.get(ctlMM, "Info", "TXFrequency")
+}
+
+// ctlDuplex is the Controller Mode the page shows: Duplex with RX != TX or
+// with [General] Duplex=1.
+// Deviation: the reference derives it from RX != TX only, so a duplex hat
+// with RX = TX and Duplex=1 showed "Simplex Node" and choosing it was no
+// change. A simplex-only modem is the exception: its modem rule writes
+// Duplex=0 for either choice, so Duplex=1 there is not a Controller Mode
+// the page can set or leave, and only the frequencies decide.
+func ctlDuplex(c *cfgContext) bool {
+	if ctlSplit(c) {
+		return true
+	}
+	if c.get(ctlMM, "General", "Duplex") != "1" {
+		return false
+	}
+	m, known := ctlModemByValue(ctlModemHardware(c))
+	return !known || m.duplex != 0
 }
 
 func ctlDevExists(name string) bool {
@@ -764,7 +784,7 @@ func buildCtlGeneral(c *cfgContext) *cfgSection {
 		t.Attrs["id"] = name
 		return t
 	}
-	if !ctlDuplex(c) {
+	if !ctlSplit(c) {
 		rows = append(rows, cfgRow{ID: "confFREQ", Cells: []cfgCell{
 			ctlLabel("Radio Frequency:", "Radio Frequency", "This is the Frequency your\nGoSpot is on"),
 			ctlSpan(td(freq("confFREQ", c.get(ctlMM, "Info", "RXFrequency")), static("MHz"))),

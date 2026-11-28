@@ -16,7 +16,9 @@ cp "$here/install-release" "$t/tree/scripts/"
 # The settings with the board files in the stub board; CI builds both suites.
 sed -e "s|^OS_RELEASE_FILE=.*|OS_RELEASE_FILE=$board/os-release|" \
   -e "s|^APT_SOURCE_FILE=.*|APT_SOURCE_FILE=$board/gospot.sources|" \
-  -e "s|^CI_RADIO_SUITES=.*|CI_RADIO_SUITES=bookworm,trixie|" "$here/../gospot.conf" >"$t/tree/gospot.conf"
+  -e "s|^CI_RADIO_SUITES=.*|CI_RADIO_SUITES=bookworm,trixie|" \
+  -e "s|^DEPLOY_READY_SECONDS=.*|DEPLOY_READY_SECONDS=3|" "$here/../gospot.conf" >"$t/tree/gospot.conf"
+grep -qx 'DEPLOY_READY_SECONDS=3' "$t/tree/gospot.conf"
 export STUB_BOARD=$board STUB_FIXTURES=$fixtures STUB_HOST=$DEPLOY_HOST STUB_LOG=$t/log STUB_URLS=$t/urls
 
 stub() { printf '#!/bin/bash\n%s\n' "$2" >"$stubs/$1"; chmod 755 "$stubs/$1"; }
@@ -34,9 +36,10 @@ stub apt-get 'echo "apt-get $*" >>"$STUB_LOG"
 [ -e "$STUB_BOARD/restart-radio" ] && echo changed >"$STUB_BOARD/invocation"
 [ -e "$STUB_BOARD/no-upgrade" ] && exit 0
 for a; do case $a in gospot|gospot-radio) cp "$STUB_BOARD/candidate-$a" "$STUB_BOARD/installed-$a" ;; ./*.deb) echo "$a" >>"$STUB_BOARD/installed-files" ;; esac; done'
-stub systemctl 'case $1 in is-active) echo active ;; show) for u in "${@:6}"; do echo "InvocationID=$(cat "$STUB_BOARD/invocation")-$u"; echo ActiveState=active; done ;; esac'
+stub systemctl 'case $1 in is-active) [ -e "$STUB_BOARD/inactive-$2" ] && { echo inactive; exit 3; }; echo active ;; show) for u in "${@:6}"; do echo "InvocationID=$(cat "$STUB_BOARD/invocation")-$u"; echo ActiveState=active; done ;; esac'
 stub stat 'for f in "${@:3}"; do echo "$f root:root 644"; done'
 stub sha256sum "case \$1 in -c) exec $real_sha256sum \"\$@\" ;; esac; for f; do echo \"0000  \$f\"; done"
+stub journalctl 'echo "journalctl $*" >>"$STUB_LOG"; echo "Nov 28 16:35:38.392129 gospot3 systemd[1]: Starting dmrgateway.service - GoSpot dmrgateway..."'
 stub cmp "if [ \"\$1\" = - ]; then exec $real_cmp - \"\$STUB_BOARD/index.html\"; fi; exec $real_cmp \"\$@\""
 stub curl 'out= url= next=; for a; do
   [ -n "$next" ] && { out=$a; next=; continue; }
@@ -44,8 +47,11 @@ stub curl 'out= url= next=; for a; do
 done
 case $url in
   https://github.com/*/releases/download/*) echo "$url" >>"$STUB_URLS"; cp "$STUB_FIXTURES/$(basename "${url//%2B/+}")" "$out" ;;
-  https://*/manage/) echo -n 401 ;;
-  http://*) cat "$STUB_BOARD/index.html" ;;
+  https://*/manage/) # manage-fail: that many first probes fail as a starting listener does
+    n=$(cat "$STUB_BOARD/manage-fail" 2>/dev/null || echo 0); echo probe >>"$STUB_BOARD/manage-probes"
+    if [ "$n" -gt 0 ]; then echo $((n - 1)) >"$STUB_BOARD/manage-fail"; echo -n 000; echo "curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to $url" >&2; exit 35; fi
+    cat "$STUB_BOARD/manage-code" 2>/dev/null || echo -n 401 ;;
+  http://*) cat "$STUB_BOARD/served.html" 2>/dev/null || cat "$STUB_BOARD/index.html" ;;
 esac'
 export PATH=$stubs:$PATH
 
@@ -97,7 +103,41 @@ pass "--apt: apt-get update, then apt-get install gospot gospot-radio keeping go
 reset_board bookworm; touch "$board/restart-radio"
 if run --apt; then fail "--apt passed although a radio unit restarted"; fi
 ! grep -q '^PASS' "$t/out" || fail "PASS printed after a radio restart"
-pass "--apt fails when the install changes a radio unit's InvocationID"
+grep -qx 'FAIL radio state: the radio INIs or units changed during the install (- before, + after)' "$t/out" || fail "no radio state FAIL line"
+for u in "$UNIT_MMDVMHOST" "$UNIT_DMRGATEWAY"; do
+  grep -qx -- "-InvocationID=id1-$u" "$t/out" && grep -qx -- "+InvocationID=changed-$u" "$t/out" || fail "no before/after diff for $u"
+done
+grep -q 'GoSpot dmrgateway' "$t/out" && grep -q "^journalctl .*-u $UNIT_MMDVMHOST -u $UNIT_DMRGATEWAY" "$t/log" || fail "no journal of the radio units"
+pass "--apt fails when the install changes a radio unit's InvocationID, printing the before/after diff and the units' journal"
+
+# Issue #29: the listeners restarted by the install answer late; the checks
+# wait for them, and every check that fails names itself with its output.
+reset_board bookworm; echo 2 >"$board/manage-fail"
+run --apt || fail "--apt with a management listener that answers at the third probe"
+grep -q '^PASS both packages installed (apt)' "$t/out" || fail "no PASS line after a slow management start"
+grep -qx 'management listener (HTTPS 401 on '"$MANAGEMENT_PORT"'): ready at try 3' "$t/out" && [[ $(wc -l <"$board/manage-probes") == 3 ]] || fail "expected three management probes"
+pass "a management listener that fails the TLS handshake twice is waited for (PASS at the third probe)"
+
+reset_board bookworm; echo -n 502 >"$board/manage-code"
+rc=0; run --apt || rc=$?
+[[ $rc == 1 ]] || fail "management answering 502 exited $rc, expected 1"
+grep -qx "FAIL management listener (HTTPS 401 on $MANAGEMENT_PORT), not ready after 3 tries one second apart: management" "$t/out" &&
+  grep -qx "HTTP 502 from https://$DEPLOY_ADDRESS:$MANAGEMENT_PORT/manage/, expected 401" "$t/out" || fail "no named management FAIL with its output"
+! grep -q '^PASS' "$t/out" && [[ $(wc -l <"$board/manage-probes") == 3 ]] || fail "expected 3 probes and no PASS"
+[[ $(grep -c '^sudo -n sha256sum' "$t/log") == 1 ]] || fail "the after snapshot ran after the failed check"
+pass "a management listener that never answers 401 fails as 'FAIL management listener' with the HTTP code, exit 1"
+
+reset_board bookworm; echo '<html>other' >"$board/served.html"
+rc=0; run --apt || rc=$?
+[[ $rc == 1 ]] && grep -q '^FAIL operator page (bytes of index.html on '"$OPERATOR_PORT"'), not ready after 3 tries' "$t/out" &&
+  grep -q 'differ' "$t/out" && ! grep -q '^PASS' "$t/out" || fail "no named operator page FAIL"
+pass "an operator page that differs from index.html fails as 'FAIL operator page' with the cmp output, exit 1"
+
+reset_board bookworm; touch "$board/inactive-gospot-wizard"
+rc=0; run --apt || rc=$?
+[[ $rc == 1 ]] && grep -qx 'FAIL unit gospot-wizard: systemctl is-active gospot-wizard' "$t/out" && grep -qx inactive "$t/out" &&
+  [[ ! -e $board/manage-probes ]] || fail "no named unit FAIL"
+pass "an inactive GoSpot unit fails as 'FAIL unit gospot-wizard' with its state, before the probes"
 
 reset_board bookworm; touch "$board/no-upgrade"
 if run --apt; then fail "--apt passed without the candidate installed"; fi
