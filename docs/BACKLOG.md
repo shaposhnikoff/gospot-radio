@@ -576,3 +576,41 @@ Issue: [#16](https://github.com/shaposhnikoff/gospot-radio/issues/16)
 даёт показанный вид ответа; скрипт проверки извлекает пути из
 `panel/*.go` и сверяет, что каждый описан (тест падает на неописанном
 пути); в примерах нет паролей, ключей и адресов плат владельца.
+
+### NET-01
+
+Issue: [#20](https://github.com/shaposhnikoff/gospot-radio/issues/20)
+
+Отключать IPv6 на платах Raspberry Pi с GoSpot (запрос владельца 2026-11-28).
+По умолчанию IPv6 выключен, включить обратно можно настройкой.
+
+**Зачем.** Хотспоту для BrandMeister, TGIF, рефлекторов и зеркал хостфайлов
+нужен только IPv4. На домашних роутерах без работающего IPv6 двойной стек
+даёт медленные или неудачные DNS-запросы (ответы AAAA, попытки по IPv6)
+и подвисания сети. Пример — «Could not lookup the address of the DMR
+Network» в журнале MMDVMHost на `gospot3`.
+
+1. Настройка в `gospot.conf`, например `NET_IPV6_DISABLE=1` (по умолчанию 1),
+   и путь к файлу `/etc/sysctl.d/…-gospot-ipv6.conf` тоже в настройках.
+2. Механизм: `net.ipv6.conf.all.disable_ipv6=1`,
+   `net.ipv6.conf.default.disable_ipv6=1`, `net.ipv6.conf.lo.disable_ipv6=0`
+   через sysctl.d с применением без перезагрузки (`sysctl --system`).
+   Сравнить с `ipv6.disable=1` в `cmdline.txt` (полное отключение модуля,
+   нужна перезагрузка) и выбрать, записав причину. Учесть NetworkManager
+   (`ipv6.method disabled` для подключений, Wi-Fi-точка доступа первичной
+   настройки) и `gai.conf` (предпочтение IPv4 как запасной вариант).
+3. Пакет `gospot`: postinst применяет значение из настроек на обновлении,
+   prerm/purge убирает свой файл; образ: то же на сборке. Ничего не
+   перетирать, если администратор задал своё.
+4. Переключатель в Configuration → System и `gospot config`/CLI с понятным
+   предупреждением; состояние IPv6 в `gospot doctor` и на странице System.
+5. Проверить, что ничто в GoSpot не слушает только `::`
+   (`PANEL_LISTEN_ADDRESS`, `METRICS_LISTEN`) и что `localhost` остаётся
+   доступен по IPv4.
+6. Документация EN и RU (OPERATION, TROUBLESHOOTING, INSTALL).
+
+**Приёмка:** на `gospot3` после обновления `ip -6 addr` не показывает
+глобальных и link-local адресов, DNS-запросы мастеров BrandMeister идут
+только по IPv4, DMR и YSF выходят в сеть, Wi-Fi и SSH работают; после
+перезагрузки состояние сохраняется; переключатель включает IPv6 обратно без
+перезагрузки; на стенде тест пишет и удаляет sysctl-файл и не трогает чужие.
