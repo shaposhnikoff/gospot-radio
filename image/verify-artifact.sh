@@ -149,6 +149,14 @@ mapfile -t seeded < <(awk '{ print $2 }' "$mnt$RADIO_SHARE_DIR/config-seed")
 missing=
 for target in "${seeded[@]}"; do [[ -s $mnt$target ]] || missing+=" $target"; done
 check "radio configurations seeded from config_clean.zip (${#seeded[@]})" none "$missing"
+# Issue #28: without a controller marker Configuration hides MMDVMHost
+# Configuration; the radio postinst seeds the MMDVMHost one, no modem selected.
+controller_marker() {
+	local m=$mnt$MARKER_MMDVMHOST
+	[[ -f $m && ! -L $m && $(stat -c '%u %a' "$m") == "0 644" && ! -e $mnt$MARKER_DSTARREPEATER && ! -L $mnt$MARKER_DSTARREPEATER ]] &&
+		! grep -Eq '^[[:space:]]*Hardware[[:space:]]*=[[:space:]]*[^[:space:]]' "$m"
+}
+check "controller marker $MARKER_MMDVMHOST present (root, 0644, no modem selected; no $MARKER_DSTARREPEATER)" controller_marker
 mapfile -t radio_bins < <(dpkg-deb -c "$radio_deb" | awk '$1 ~ /^-/ { print $NF }' | sed -n "s|^\\.\\($GOSPOT_BIN_DIR/[^/]*\\)$|\\1|p")
 notexec=
 for bin in "${radio_bins[@]}"; do [[ -x $mnt$bin ]] || notexec+=" $bin"; done

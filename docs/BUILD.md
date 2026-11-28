@@ -378,7 +378,8 @@ absent from `/etc/apt`; `machine-id` uninitialised; the packaged
 parsing with `visudo -c`; the first-boot unit ordered before the management
 service and conditioned on its marker; hostname and first user; every settings
 directory present with `$GOSPOT_LOG_DIR` at mode `775`; the radio
-configurations seeded; every program in `$GOSPOT_BIN_DIR` executable and
+configurations seeded; the controller marker `MARKER_MMDVMHOST` present
+(root-owned, `0644`, no modem selected) and no `MARKER_DSTARREPEATER`; every program in `$GOSPOT_BIN_DIR` executable and
 resolving its libraries; the apt source `APT_SOURCE_FILE` for `IMAGE_SUITE`
 from `APT_REPO_URL`, identical to the package's kept copy and no longer
 parked, with its key at `APT_REPO_KEYRING` carrying

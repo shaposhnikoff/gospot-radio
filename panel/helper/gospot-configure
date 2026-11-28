@@ -86,6 +86,9 @@ FILES = {name: setting_path(_SETTINGS, "CONF_" + name.upper().replace("-", "_"))
 STATE = setting_path(_SETTINGS, "DASHBOARD_STATE_DIR")
 MARKERS = {"mmdvmhost": setting_path(_SETTINGS, "MARKER_MMDVMHOST"),
            "dstarrepeater": setting_path(_SETTINGS, "MARKER_DSTARREPEATER")}
+# A new controller marker: the modem section with no modem selected, as the
+# gospot-radio postinst seeds it (issue #28); Configuration fills Hardware.
+NEW_MARKER = "[Modem]\nHardware=\n"
 # Flag files reported with the markers and toggled by system operations.
 FLAGS = {"timeserver-disable": setting_path(_SETTINGS, "FLAG_TIMESERVER_DISABLE"),
          "hostfiles-nodextra": setting_path(_SETTINGS, "FLAG_HOSTFILES_NODEXTRA"),
@@ -467,7 +470,8 @@ FACTORY_UNITS = ["dmrgateway.service", "ysfgateway.service", "ysf2dmr.service", 
 def factory_reset(request, run=None, is_loaded=None):
     """pistar-factory-reset without the PHP tree: every radio configuration back
     to the Pi-Star defaults (config_clean.zip), controller markers and the CSS
-    override removed, Wi-Fi kept; then the installed radio services restart."""
+    override removed and the default MMDVMHost marker created, Wi-Fi kept;
+    then the installed radio services restart."""
     import io
     import zipfile
     run = run or systemctl
@@ -492,6 +496,12 @@ def factory_reset(request, run=None, is_loaded=None):
         if path.exists():
             path.unlink()
             output.append(f"Removed {path}")
+    # Issue #28: back to the state of a fresh install, the MMDVMHost controller
+    # with no modem selected (NEW_MARKER, 0644, as the gospot-radio postinst
+    # creates it); without a marker Configuration hides MMDVMHost Configuration.
+    if not any(p.exists() or p.is_symlink() for p in MARKERS.values()):
+        replace(MARKERS["mmdvmhost"], NEW_MARKER, None)
+        output.append(f"Created {MARKERS['mmdvmhost']} (MMDVMHost, no modem selected)")
     for unit in FACTORY_UNITS:
         if is_loaded(unit):
             try:
@@ -1309,7 +1319,7 @@ def system_ops(system, run):
                 else:
                     p.unlink()
         if not want.exists():
-            want.touch(0o644)
+            replace(want, NEW_MARKER, None)
     if "modem" in system:
         marker = next((p for p in MARKERS.values() if p.exists()), None)
         require(marker is not None, "no controller configured")

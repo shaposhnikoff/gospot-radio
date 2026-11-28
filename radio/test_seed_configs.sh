@@ -30,4 +30,30 @@ cmp -s ircddbgateway etc/ircddbgateway
 before=$(stat -c %Y etc/ysfgateway); sed -i '/^unknown /d' seed; "$here/seed-configs" seed defaults.zip table >out2 2>/dev/null
 [[ $(stat -c %Y etc/ysfgateway) == "$before" && ! -s out2 ]]
 grep -q "created $t/etc/ysfgateway" out
+[[ ! -e etc/dstar-radio.mmdvmhost ]]  # no marker arguments: no marker
 echo "PASS seed-configs: missing ysfgateway/ircddbgateway/gospot-remote created 0644 from the zip and rewritten (FilePath -> $log_dir, Description, comments; URL kept), unknown pistar path refused, existing mmdvmhost (0600) untouched, unknown member skipped, idempotent"
+
+# Issue #28: the controller marker, as the gospot-radio postinst passes it.
+mm=$t/etc/dstar-radio.mmdvmhost ds=$t/etc/dstar-radio.dstarrepeater
+: >empty
+seed_markers() { "$here/seed-configs" empty defaults.zip table "$mm" "$ds"; }
+# 1. neither marker: the MMDVMHost marker with no modem selected, 0644
+seed_markers >out3
+[[ -f $mm && $(cat "$mm") == $'[Modem]\nHardware=' && $(stat -c %a "$mm") == 644 && $(stat -c %u "$mm") == "$(id -u)" && ! -e $ds ]]
+grep -qx "gospot-radio: created $mm (MMDVMHost controller, no modem selected)" out3
+if ls etc/.gospot-seed.* >/dev/null 2>&1; then exit 1; fi
+# 2. an existing marker (modem choice, network password) is never touched
+printf '[Modem]\nHardware=zumspotgpio\n[BrandMeister]\nPassword=qa-not-a-secret\n' >"$mm"; chmod 600 "$mm"
+cp -p "$mm" mm.before; touch -d '2020-01-01' "$mm"; before=$(stat -c %Y "$mm")
+seed_markers >out4
+cmp -s "$mm" mm.before
+[[ $(stat -c %a "$mm") == 600 && $(stat -c %Y "$mm") == "$before" && ! -s out4 && ! -e $ds ]]
+# 3. the DStarRepeater controller: no MMDVMHost marker is added
+rm -f "$mm"; printf '[Modem]\nHardware=dvap\n' >"$ds"
+seed_markers >out5
+[[ ! -e $mm && ! -L $mm && $(cat "$ds") == $'[Modem]\nHardware=dvap' && ! -s out5 ]]
+# 4. a dangling symlink in place of a marker counts as present and stays
+rm -f "$ds"; ln -s "$t/nowhere" "$ds"
+seed_markers >out6
+[[ ! -e $mm && -L $ds && ! -s out6 ]]
+echo "PASS seed-configs markers: no marker -> $mm with [Modem] Hardware= (0644, no modem selected); existing marker (0600, modem and password) untouched; DStarRepeater marker (or a symlink in its place) -> no MMDVMHost marker"

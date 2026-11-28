@@ -129,6 +129,8 @@ The browser tab reads `GoSpot - Digital Voice Dashboard - <callsign>`.
   (`/etc/dstar-radio.mmdvmhost`, `/etc/dstar-radio.dstarrepeater`) exists.
   The page says `I don't know what mode I am in, you probably just need to
   configure me.` and sends you to the configuration page after 10 seconds.
+  A fresh install does not get here: the `gospot-radio` package creates the
+  MMDVMHost marker when neither exists (see 4.1).
 
 With the D-StarRepeater marker the page switches to the D-Star-only layout:
 no mode/network menu, no Hoseline player, and the D-Star panels instead.
@@ -458,6 +460,16 @@ without Apply writes nothing.
 | **Remote Access Password** | always |
 
 Choosing the controller is what makes the mode sections appear or vanish.
+
+**First-time setup.** When the board has neither marker, the `gospot-radio`
+package (install, upgrade, and so every image) creates
+`/etc/dstar-radio.mmdvmhost` — `root:root`, mode 0644, `[Modem]` with an empty
+`Hardware=` — so a fresh board shows **MMDVMHost Configuration** and
+**Radio/Modem Type** at `--`; pick the modem and the modes and apply. An
+existing marker is never changed by the package. On a board that still has no
+marker, **Control Software** shows MMDVMHost as the default and *Apply
+Changes* creates the marker, as the classic page does. Apply restarts the
+radio units but does not enable them (section 14.1).
 Simplex/duplex does not add or remove a section; it changes the frequency
 rows inside **General Configuration** (one `Radio Frequency` box for
 simplex, separate RX and TX boxes for duplex).
@@ -756,7 +768,9 @@ default for are left as they are). The package builds that zip from the
 Pi-Star one with GoSpot names and paths (`radio/gospot-clean-zip`): every
 program logs to `GOSPOT_LOG_DIR` with `FileLevel` 1 or 2. It then **removes**
 both controller markers and the dashboard theme file
-`/etc/gospot-css.ini`, and restarts the installed radio services.
+`/etc/gospot-css.ini`, creates the fresh-install controller marker
+`/etc/dstar-radio.mmdvmhost` (MMDVMHost, `[Modem]` with an empty `Hardware=`),
+and restarts the installed radio services.
 
 **What it keeps:** Wi-Fi in both backends, the Wi-Fi country file, Auto AP
 and `/etc/hostapd/hostapd.conf`, the hostname and `/etc/hosts`,
@@ -764,9 +778,10 @@ and `/etc/hostapd/hostapd.conf`, the hostname and `/etc/hosts`,
 three API key files, `RSSI.dat`, `/etc/gospot/gospot.conf`, the admin
 password, the TLS certificate and key, and the `gospot` Linux password.
 
-It does **not** reboot. Because both controller markers are gone, the
-dashboard afterwards shows `No Mode Defined...` until you pick a controller
-in **Control Software** and apply — that is expected, not a failure.
+It does **not** reboot. The controller is MMDVMHost again with no modem
+selected (and no BrandMeister hotspot password): Configuration shows
+**MMDVMHost Configuration** with **Radio/Modem Type** at `--`; pick the modem
+(or DStarRepeater in **Control Software**) and apply.
 
 ### 4.17 Profiles
 

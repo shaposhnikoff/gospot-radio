@@ -53,7 +53,7 @@ backup restores into GoSpot.
 | Gateways | `/etc/ysfgateway`, `/etc/dgidgateway`, `/etc/p25gateway`, `/etc/nxdngateway`, `/etc/m17gateway`, `/etc/dapnetgateway`, `/etc/aprsgateway`, `/etc/ircddbgateway` (`CONF_*`) |
 | Cross-mode bridges | `/etc/ysf2dmr`, `/etc/ysf2nxdn`, `/etc/ysf2p25`, `/etc/dmr2ysf`, `/etc/dmr2nxdn`, `/etc/nxdn2dmr` |
 | D-Star | `/etc/dstarrepeater`, `/etc/ircddbgateway`, `/etc/timeserver`, `/etc/starnetserver` |
-| Which controller runs (MMDVMHost or DStarRepeater) | `/etc/dstar-radio.mmdvmhost`, `/etc/dstar-radio.dstarrepeater` (`MARKER_*`) |
+| Which controller runs (MMDVMHost or DStarRepeater), the modem type (`[Modem] Hardware`) and the BrandMeister hotspot password | `/etc/dstar-radio.mmdvmhost`, `/etc/dstar-radio.dstarrepeater` (`MARKER_*`); `gospot-radio` creates the MMDVMHost one with no modem selected when neither exists, and never changes an existing one |
 | Remote control by RF | `/etc/gospot-remote` (`CONF_GOSPOT_REMOTE`) |
 | Host lists and ID databases | `/usr/local/etc/` (`GOSPOT_HOSTS_DIR`), updated by `gospot-hostfiles.timer` from [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) |
 

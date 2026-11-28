@@ -1045,7 +1045,11 @@ target that does not exist** — extracts the member, rewrites it through
 Existing files are never read or touched. Seeding runs *after*
 `gospot-radio-migrate`, so an upgraded board keeps its migrated configuration
 and only genuinely absent files are created. `/etc/gospot-release` is likewise
-created only if absent.
+created only if absent. `postinst` also passes `MARKER_MMDVMHOST` and
+`MARKER_DSTARREPEATER`: when neither exists, `seed-configs` creates the
+MMDVMHost marker (`[Modem]` with an empty `Hardware=`, `0644`, linked into
+place so it never replaces one), because without it Configuration hides
+MMDVMHost Configuration (issue #28); an existing marker is never touched.
 
 **Renaming and migration.** `gospot-rebrand` with the table
 `gospot-rename.table` (kinds `tool`, `literal`, `word`, `delete`, `allow`,

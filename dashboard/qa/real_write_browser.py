@@ -338,9 +338,6 @@ def exercise_configure(v, stand, origin, original):
     """Configuration page (admin/configure.php) through Chromium against the real helper."""
     host, gw = original
     marker = "/etc/dstar-radio.mmdvmhost"
-    stand.exec("sh", "-c", f"printf '[Modem]\\nHardware=zumspotgpio\\n' > {marker}; mkdir -p /etc/gospot/wizard; "
-               "printf '#!/bin/sh\\necho \"$*\" >> /run/gospot-qa/systemd-run\\n' > /usr/bin/systemd-run; chmod 755 /usr/bin/systemd-run")
-    marker_text = stand.read(marker)
 
     def load():
         v.command("/url", {"url": origin + "/manage/#expert"})
@@ -366,8 +363,57 @@ def exercise_configure(v, stand, origin, original):
           headers:{'Content-Type':'application/json','X-GoSpot-CSRF':s.csrf},body:JSON.stringify({revision:s.revision,form:body})}))
           .then(async r=>done([r.status, await r.text()]))""", 'args': [body]})
 
+    def section_titles():
+        return v.js("return [...document.querySelectorAll('.section h2')].map(h => h.textContent)")
+
+    # 0. issue #28, a fresh install: no controller marker. The page hides
+    # MMDVMHost Configuration until the gospot-radio postinst seeds the marker
+    # (seed-configs, called as the postinst calls it, with an empty seed list
+    # so the stand's radio files stay as they are); then it shows the section
+    # and Radio/Modem Type at "--". Control Software Apply on a board without
+    # a marker creates it too.
+    print("configure step: 0. fresh install: no marker hides MMDVMHost Configuration; the package seeds the marker", flush=True)
+    conf = stand_settings(stand)
+    marker, other, share = conf["MARKER_MMDVMHOST"], conf["MARKER_DSTARREPEATER"], conf["RADIO_SHARE_DIR"]
+    seeded = b"[Modem]\nHardware=\n"
+    seed_cmd = (f'"{share}/seed-configs" /run/gospot-qa/empty-seed "{share}/config_clean.zip" "{share}/rename.table" '
+                f'"{marker}" "{other}"')
+    stand.exec("rm", "-f", marker, other)
+    stand.exec("sh", "-c", ": >/run/gospot-qa/empty-seed")
     load()
-    titles = v.js("return [...document.querySelectorAll('.section h2')].map(h => h.textContent)")
+    before = section_titles()
+    assert "MMDVMHost Configuration" not in before and "DMR Configuration" not in before, before
+    history = stand.restarts()
+    seed = stand.exec("sh", "-c", "umask 022; " + seed_cmd).stdout.decode()
+    equal("seed-configs output", seed, f"gospot-radio: created {marker} (MMDVMHost controller, no modem selected)\n")
+    equal("seeded marker", stand.read(marker), seeded)
+    equal("seeded marker owner and mode", stand.exec("stat", "-c", "%U:%G %a", marker).stdout.decode().strip(), "root:root 644")
+    equal("no DStarRepeater marker", stand.exists(other), False)
+    load()
+    fresh = section_titles()
+    for t in ("Control Software", "MMDVMHost Configuration", "General Configuration", "DMR Configuration"):
+        assert t in fresh, (t, fresh)
+    equal("Radio/Modem Type on a fresh install", v.js("return document.querySelector('select[aria-label=\"confHardware\"]').value"), "")
+    # A second run (an upgrade) keeps an existing marker as it is.
+    stand.exec("sh", "-c", f"printf '[Modem]\\nHardware=zumspotgpio\\n' > {marker}")
+    equal("upgrade seed-configs output", stand.exec("sh", "-c", seed_cmd).stdout, b"")
+    equal("upgrade keeps the marker", stand.read(marker), b"[Modem]\nHardware=zumspotgpio\n")
+    # Control Software Apply without a marker (MMDVMHost shown as the default) creates it.
+    stand.exec("rm", "-f", marker)
+    load()
+    apply_first()
+    applied()
+    equal("Control Software Apply creates the marker", stand.read(marker), seeded)
+    assert "MMDVMHost Configuration" in section_titles()
+    same_pair("Control Software Apply leaves radio files", stand.pair(), original)
+    history += ["dmrgateway.service ok", "mmdvmhost.service ok"]
+    equal("Control Software Apply restarts", stand.restarts(), history)
+
+    stand.exec("sh", "-c", f"printf '[Modem]\\nHardware=zumspotgpio\\n' > {marker}; mkdir -p /etc/gospot/wizard; "
+               "printf '#!/bin/sh\\necho \"$*\" >> /run/gospot-qa/systemd-run\\n' > /usr/bin/systemd-run; chmod 755 /usr/bin/systemd-run")
+    marker_text = stand.read(marker)
+    load()
+    titles = section_titles()
     for t in ("Gateway Hardware Information", "Control Software", "MMDVMHost Configuration", "General Configuration",
               "DMR Configuration", "Firewall Configuration", "Remote Access Password"):
         assert t in titles, (t, titles)
@@ -426,7 +472,10 @@ def exercise_configure(v, stand, origin, original):
     equal("HTTPS service restart scheduled", stand.read("/run/gospot-qa/systemd-run"),
           b"--quiet --collect --on-active=2 /usr/bin/systemctl restart gospot-wizard.service\n")
     stand.exec("rm", "-f", marker, "/etc/gospot/wizard/admin-password", "/usr/bin/systemd-run", "/run/gospot-qa/systemd-run")
-    print("PASS Chromium Configuration: sections " + ", ".join(titles) + "; untouched Apply writes and restarts nothing; "
+    print("PASS Chromium Configuration: fresh install (issue #28): no marker hides MMDVMHost Configuration, "
+          "seed-configs as the gospot-radio postinst runs it creates [Modem] Hardware= root:root 0644 and the page shows "
+          "MMDVMHost Configuration with Radio/Modem Type '--', a second run keeps an existing marker, Control Software "
+          "Apply without a marker creates it; sections " + ", ".join(titles) + "; untouched Apply writes and restarts nothing; "
           "Colour Code 1 -> 7 changes exactly that line and restarts DMRGateway then MMDVMHost, the page reloads and shows 7; "
           "invalid value 422 and stale page 409 write nothing; Remote Access Password mismatch refused, "
           "then written 0600 without radio restarts", flush=True)
@@ -1174,12 +1223,16 @@ def exercise_factory(v, stand, origin, original):
         log = dict(l.split("=", 1) for l in text.split("[Log]", 1)[1].split("\n[", 1)[0].splitlines() if "=" in l)
         equal(f"{restored} logs to the GoSpot log directory", log.get("FilePath"), conf["GOSPOT_LOG_DIR"])
         equal(f"{restored} writes its log", int(log.get("FileLevel", "0")) >= 1, True)
-    equal("marker removed", stand.exists(marker), False)
+    # Issue #28: the marker is back to the fresh-install one (MMDVMHost, no modem selected).
+    equal("default marker restored", stand.read(marker), b"[Modem]\nHardware=\n")
+    equal("default marker owner and mode", stand.exec("stat", "-c", "%U:%G %a", marker).stdout.decode().strip(), "root:root 644")
+    equal("no DStarRepeater marker", stand.exists(conf["MARKER_DSTARREPEATER"]), False)
     equal("CSS override removed", stand.exists(css), False)
     equal("factory reset restarts", stand.restarts(), history + ["dmrgateway.service ok", "mmdvmhost.service ok"])
     print("PASS Chromium Factory Reset: Cancel writes nothing; OK restores MMDVMHost, DMRGateway and the missing YSFGateway "
           "byte-for-byte from the packaged config_clean.zip (FilePath=GOSPOT_LOG_DIR, FileLevel >= 1, no classic path) "
-          "with owners and modes kept, removes the controller marker and CSS override, "
+          "with owners and modes kept, resets the controller marker to MMDVMHost with no modem selected "
+          "([Modem] Hardware=, root:root 0644), removes the CSS override, "
           "then restarts DMRGateway and MMDVMHost", flush=True)
 
 

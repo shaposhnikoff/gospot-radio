@@ -383,7 +383,14 @@ func planCfgApply(c *cfgContext, revision string, form cfgForm) (configChange, e
 			}
 		}
 	}
+	// Without any controller marker the page shows MMDVMHost as "not set,
+	// default" (l.4022); Apply then creates the marker, as the reference does
+	// on every Apply, although the untouched form plans it too (issue #28).
+	noMarker := !ctlHasMarker(c, "mmdvmhost") && !ctlHasMarker(c, "dstarrepeater")
 	for op, v := range p.change.System {
+		if op == "controller" && noMarker {
+			continue
+		}
 		if bv, staged := base.change.System[op]; staged && reflect.DeepEqual(v, bv) {
 			delete(p.change.System, op)
 		}

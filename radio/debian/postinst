@@ -22,7 +22,11 @@ if [ ! -e "$GOSPOT_RELEASE_FILE" ]; then
 fi
 # Missing radio configurations start from the Pi-Star defaults rewritten for
 # the GoSpot layout, as on a Pi-Star image; existing files are never touched.
-"$RADIO_SHARE_DIR/seed-configs" "$RADIO_SHARE_DIR/config-seed" "$RADIO_SHARE_DIR/config_clean.zip" "$RADIO_SHARE_DIR/rename.table"
+# A board with no controller marker (fresh install, image, or an upgraded
+# board that never had one) gets the MMDVMHost one with no modem selected, so
+# Configuration shows MMDVMHost Configuration (issue #28).
+"$RADIO_SHARE_DIR/seed-configs" "$RADIO_SHARE_DIR/config-seed" "$RADIO_SHARE_DIR/config_clean.zip" "$RADIO_SHARE_DIR/rename.table" \
+    "$MARKER_MMDVMHOST" "$MARKER_DSTARREPEATER"
 ldconfig
 if [ -d /run/systemd/system ]; then
     # Data sets only; radio services are enabled by the operator or radio/migrate-board.

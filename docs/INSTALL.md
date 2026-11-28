@@ -134,6 +134,20 @@ Password*. One form changes both the admin web password and the password of the
 Pi-Star; the HTTPS service restarts a couple of seconds later, so the browser
 will ask for the new credentials.
 
+### First-time setup
+
+Open **Configuration**. The radio package has already created the controller
+marker `/etc/dstar-radio.mmdvmhost` (MMDVMHost, `[Modem]` with an empty
+`Hardware=`), so the page shows **MMDVMHost Configuration** with the mode
+switches from the start. **Radio/Modem Type** shows `--`: pick your modem,
+switch on the modes you use, set the callsign, DMR ID and frequency, and press
+*Apply Changes*. The modem choice is stored in the marker (the BrandMeister
+hotspot password too, once you set it).
+
+Apply restarts the radio units, which starts MMDVMHost for now, but it does
+not enable them: they will not come back after a reboot until you enable them
+as below.
+
 ### Enable the radio services
 
 Radio units are installed disabled on purpose — an unconfigured hotspot should
@@ -360,6 +374,11 @@ sudo cat /etc/gospot/wizard/admin-password
 - `/etc/gospot-release` if it does not exist yet. Missing radio
   configurations are seeded from the Pi-Star defaults rewritten for the GoSpot
   layout; **existing configuration files are never touched.**
+- The controller marker `/etc/dstar-radio.mmdvmhost` (`root:root`, mode 0644,
+  `[Modem]` with an empty `Hardware=`: MMDVMHost, no modem selected) when the
+  board has neither controller marker, on install and on every upgrade. An
+  existing marker (`.mmdvmhost` or `.dstarrepeater`) is never changed: it
+  holds your modem choice and the BrandMeister hotspot password.
 
 ### Moving from an existing Pi-Star board
 

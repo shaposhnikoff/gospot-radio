@@ -134,6 +134,8 @@ openssl x509 -in host.crt -noout -fingerprint -sha256 -dates -ext subjectAltName
   (`/etc/dstar-radio.mmdvmhost`, `/etc/dstar-radio.dstarrepeater`). Страница
   пишет `I don't know what mode I am in, you probably just need to configure
   me.` и через 10 секунд переходит на страницу конфигурации.
+  После чистой установки этого не бывает: пакет `gospot-radio` создаёт маркер
+  MMDVMHost, если нет ни одного (см. 4.1).
 
 С маркером D-StarRepeater раскладка меняется на чисто D-Star: без меню
 режимов и сетей, без плеера Hoseline, зато с панелями D-Star.
@@ -465,6 +467,16 @@ Apply ничего не записывает.
 | **Wireless Configuration** | есть интерфейс `wlan0`, `wlan1` или `wlan0_ap` |
 | **Remote Access Password** | всегда |
 
+**Первая настройка.** Если на плате нет ни одного маркера, пакет
+`gospot-radio` (при установке, обновлении, а значит, и в каждом образе)
+создаёт `/etc/dstar-radio.mmdvmhost` — `root:root`, режим 0644, `[Modem]` с
+пустым `Hardware=`, — поэтому свежая плата показывает **MMDVMHost
+Configuration** и **Radio/Modem Type** со значением `--`; выберите модем и
+режимы и примените. Существующий маркер пакет не меняет никогда. На плате,
+где маркера всё ещё нет, **Control Software** показывает MMDVMHost по
+умолчанию, и *Apply Changes* создаёт маркер, как классическая страница. Apply
+перезапускает радиоюниты, но не включает их (раздел 14.1).
+
 Именно выбор контроллера заставляет разделы режимов появляться или
 исчезать. Симплекс/дуплекс раздел не добавляет и не убирает, он меняет
 строки частот внутри **General Configuration** (одно поле `Radio Frequency`
@@ -778,8 +790,9 @@ MMDVMHost, YSFGateway и NXDNGateway на `127.0.0.1:7834`. Файл
 (`radio/gospot-clean-zip`): каждая программа пишет журнал в
 `GOSPOT_LOG_DIR` с `FileLevel` 1 или 2. Затем
 **удаляются** оба маркера контроллера и файл оформления
-`/etc/gospot-css.ini`, после чего установленные радиослужбы
-перезапускаются.
+`/etc/gospot-css.ini`, создаётся маркер контроллера чистой установки
+`/etc/dstar-radio.mmdvmhost` (MMDVMHost, `[Modem]` с пустым `Hardware=`), после
+чего установленные радиослужбы перезапускаются.
 
 **Что сохраняется:** Wi-Fi в обоих бэкендах, файл страны Wi-Fi, Auto AP и
 `/etc/hostapd/hostapd.conf`, имя узла и `/etc/hosts`, `/etc/dhcpcd.conf`,
@@ -787,10 +800,10 @@ MMDVMHost, YSFGateway и NXDNGateway на `127.0.0.1:7834`. Файл
 `RSSI.dat`, сам `/etc/gospot/gospot.conf`, пароль админки, TLS-сертификат и
 ключ, а также пароль Linux-учётной записи `gospot`.
 
-Перезагрузки **не происходит**. Поскольку оба маркера контроллера удалены,
-дашборд после сброса показывает `No Mode Defined...` до тех пор, пока вы не
-выберете контроллер в **Control Software** и не нажмёте Apply — это
-ожидаемо, а не сбой.
+Перезагрузки **не происходит**. Контроллер снова MMDVMHost без выбранного
+модема (и без пароля хотспота BrandMeister): Configuration показывает
+**MMDVMHost Configuration** с **Radio/Modem Type** `--`; выберите модем (или
+DStarRepeater в **Control Software**) и примените.
 
 ### 4.17 Профили
 
