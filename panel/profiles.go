@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -550,6 +551,13 @@ func captureProfileForm(c *cfgContext, form cfgForm) (map[string]string, error) 
 		}
 		if fv, posted := form[k]; posted {
 			v = fv
+			// A typed frequency is stored as the page shows it after the
+			// Apply ("433.45" -> "433.450000"), as a plain save would.
+			if k == "confFREQ" || k == "confFREQrx" || k == "confFREQtx" {
+				if hz, err := ctlParseFreq(k, fv); err == nil {
+					v = ctlMHz(strconv.FormatInt(hz, 10))
+				}
+			}
 		}
 		out[k] = v
 	}

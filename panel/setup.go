@@ -70,12 +70,24 @@ type setupStatus struct {
 	FactoryPassword bool `json:"factoryPassword"`
 	// FactoryCallsigns: SETUP_FACTORY_CALLSIGNS, for the callsign check.
 	FactoryCallsigns []string `json:"factoryCallsigns"`
+	// ModemPorts: the serial port each Radio/Modem Type sets ([Modem] Port
+	// and UARTPort of MMDVMHost), for the wizard's modem step.
+	ModemPorts map[string]string `json:"modemPorts"`
+	// Revision of the configuration files, for the next Configuration form
+	// (the wizard's password form after its Apply), without re-reading the
+	// page and its password fields.
+	Revision string `json:"revision"`
 }
 
 func setupState(c *cfgContext, factoryPassword bool) setupStatus {
 	st := setupStatus{Reasons: []string{}, Callsign: strings.ToUpper(strings.TrimSpace(ctlStoredCallsign(c))),
 		Modem: ctlModemHardware(c), FactoryPassword: factoryPassword && !adminPasswordChanged.Load(),
-		FactoryCallsigns: append([]string{}, setupFactoryCallsigns...)}
+		FactoryCallsigns: append([]string{}, setupFactoryCallsigns...), Revision: c.St.Revision, ModemPorts: map[string]string{}}
+	for _, m := range ctlModems {
+		if m.port != "" {
+			st.ModemPorts[m.value] = m.port
+		}
+	}
 	switch {
 	case ctlHasMarker(c, "mmdvmhost"):
 		st.Controller = "mmdvmhost"

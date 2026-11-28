@@ -720,7 +720,8 @@ writes through `/manage/api/configure` (and `/manage/api/wifi`,
 
 ```json
 {"configured": false, "reasons": ["callsign", "modem"], "callsign": "M1ABC", "modem": "",
- "controller": "mmdvmhost", "factoryPassword": true, "factoryCallsigns": ["M1ABC", "NOCALL"]}
+ "controller": "mmdvmhost", "factoryPassword": true, "factoryCallsigns": ["M1ABC", "NOCALL"], "revision": "89d96d5f…",
+ "modemPorts": {"zumspotusb": "/dev/ttyACM0", "zumspotgpio": "/dev/ttyAMA0", "…": "…"}}
 ```
 
 `reasons` (in wizard order): `callsign` — the Node Callsign is empty or one
@@ -729,7 +730,11 @@ marker (or no marker). `configured` is `true` when there is none; the admin
 page opens the wizard while it is `false`. `factoryPassword` is `true` while
 the admin password is still the factory `raspberry` (the wizard then requires
 a new one); it turns `false` as soon as this service has applied a new
-Remote Access Password. `controller` is `mmdvmhost`, `dstarrepeater` or `""`.
+Remote Access Password. `controller` is `mmdvmhost`, `dstarrepeater` or `""`;
+`modemPorts` the serial port each Radio/Modem Type sets (the wizard shows it
+with the choice); `revision` the configuration's current revision (for the next
+`POST /manage/api/configure`, such as the wizard's password form after its
+Apply).
 
 `GET /manage/api/setup/modem` is the wizard's "Check modem": what MMDVMHost
 last reported about the modem, from the status panel (as `gospot doctor`):

@@ -112,7 +112,8 @@ func TestSetupRoutes(t *testing.T) {
 	w := call("GET", "/manage/api/setup", true)
 	var st setupStatus
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil || st.Configured || !slices.Equal(st.Reasons, []string{"modem"}) ||
-		!st.FactoryPassword || st.Callsign != "M0ABC" || !slices.Equal(st.FactoryCallsigns, []string{"M1ABC", "NOCALL"}) {
+		!st.FactoryPassword || st.Callsign != "M0ABC" || !slices.Equal(st.FactoryCallsigns, []string{"M1ABC", "NOCALL"}) || st.Revision != "r1" ||
+		st.ModemPorts["zumspotusb"] != "/dev/ttyACM0" || st.ModemPorts["zumspotgpio"] != "/dev/ttyAMA0" || len(st.ModemPorts) < 40 {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	for _, path := range []string{"/manage/api/setup", "/manage/api/setup/modem", "/manage/api/setup/radioid"} {
@@ -393,7 +394,7 @@ func TestProfileSaveFromAForm(t *testing.T) {
 	c := &cfgContext{St: h.st}
 	form := cfgConfigValues(buildCfgPage(c))
 	form["MMDVMModeDSTAR"] = "ON"
-	form["confFREQ"] = "433.450000"
+	form["confFREQ"] = "433.45"
 	body, _ := json.Marshal(map[string]any{"action": "save", "name": "D-Star 433.450", "form": form})
 	code, out := profileCall(t, h, "POST", "/manage/api/profiles", string(body))
 	var saved struct{ Profile profileSummary }

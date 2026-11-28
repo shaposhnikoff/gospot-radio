@@ -14,9 +14,11 @@
   import { dstarVisibility } from './dstar';
   import ProfileSwitch from './ProfileSwitch.svelte';
   import { loadProfiles, type ProfileSummary, type SwitchTarget } from './profiles';
+  import { setupReasonText, type SetupStatus } from './setup';
 
   // admin: the /admin/ variant of index.php, served by the HTTPS management UI.
   let { admin = false }: { admin?: boolean } = $props();
+  let setup = $state<SetupStatus | null>(null);
   type SystemInfo = {
     hostname: string; kernel: string; uptimeSeconds: number | null; loadAverage: [number, number, number] | null;
     cpuTempC: number | null; addresses: string[] | null; platform: string; classicServices: { name: string; state: string }[] | null;
@@ -73,6 +75,7 @@
       if (pmenu && (e.type === 'click' ? !(e.target as Element | null)?.closest?.('.profile-menu') : (e as KeyboardEvent).key === 'Escape')) pmenu = false;
     };
     if (admin) {
+      void fetch('/manage/api/setup', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(v => { setup = v; }).catch(() => {});
       void loadPlist();
       window.addEventListener('click', closeMenu);
       window.addEventListener('keydown', closeMenu);
@@ -215,6 +218,14 @@
 
   {#if admin}
     <div class="contentwide" id="sysInfo">
+      {#if setup && !setup.configured}
+        <!-- Quick Setup (WIZ-01): while the board is not set up. -->
+        <table class="setup-banner" role="status" data-testid="admin-setup-banner"><tbody><tr><td>
+          This board is not set up yet ({setupReasonText(setup)}). <a href="/manage/#setup">Open Quick Setup</a>
+          or use <a href="/manage/#configuration">Configuration</a>.
+        </td></tr></tbody></table>
+        <br />
+      {/if}
       {#if d?.NoModem}
         <!-- Issue #31: no Radio/Modem Type chosen yet; text and icon, not colour alone. -->
         <table class="no-modem" role="status" data-testid="admin-no-modem"><tbody><tr><td>
@@ -414,6 +425,8 @@
   /* Issue #31: no Radio/Modem Type yet (text and icon, not colour alone). */
   .container table.no-modem td { background: #ffd800; color: #000000; border: 2px solid #b38f00; text-align: left; white-space: normal; padding: 4px; }
   .container table.no-modem a { color: #000000; font-weight: bold; text-decoration: underline; }
+  .container table.setup-banner td { background: #eef3ff; color: #000000; border: 2px solid #5b7fc7; text-align: left; white-space: normal; padding: 4px; }
+  .container table.setup-banner a { color: #0000e0; font-weight: bold; text-decoration: underline; }
   /* css/pistar-css.php with its built-in palette */
   .container { width: 820px; text-align: left; margin: auto; border-radius: 10px; box-shadow: 3px 3px 3px #707070; background: #ffffff; }
   :global(body.gospot-classic) { margin: 8px; font: 12px verdana, arial, sans-serif; background: var(--ps-page, #edf0f5); color: #000000; }

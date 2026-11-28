@@ -731,7 +731,8 @@ WIZ-01, страница админки `#setup`). Они никогда не п
 
 ```json
 {"configured": false, "reasons": ["callsign", "modem"], "callsign": "M1ABC", "modem": "",
- "controller": "mmdvmhost", "factoryPassword": true, "factoryCallsigns": ["M1ABC", "NOCALL"]}
+ "controller": "mmdvmhost", "factoryPassword": true, "factoryCallsigns": ["M1ABC", "NOCALL"], "revision": "89d96d5f…",
+ "modemPorts": {"zumspotusb": "/dev/ttyACM0", "zumspotgpio": "/dev/ttyAMA0", "…": "…"}}
 ```
 
 `reasons` (в порядке шагов мастера): `callsign` — позывной узла пуст или
@@ -740,7 +741,10 @@ Radio/Modem Type (или маркера нет). `configured` — `true`, ког
 пока он `false`, страница админки открывает мастер. `factoryPassword` —
 `true`, пока пароль админки заводской `raspberry` (мастер тогда требует
 новый); становится `false`, как только эта служба применила новый Remote
-Access Password. `controller` — `mmdvmhost`, `dstarrepeater` или `""`.
+Access Password. `controller` — `mmdvmhost`, `dstarrepeater` или `""`;
+`modemPorts` — последовательный порт, который задаёт каждый Radio/Modem Type
+(мастер показывает его рядом с выбором); `revision` — текущая ревизия конфигурации (для следующего
+`POST /manage/api/configure`, например формы пароля мастера после его Apply).
 
 `GET /manage/api/setup/modem` — кнопка мастера «Check modem»: что MMDVMHost
 последним сообщил о модеме, по данным панели состояния (как `gospot doctor`):
