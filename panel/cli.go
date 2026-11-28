@@ -138,6 +138,7 @@ func init() {
 		{"links", "links [--managers]", "Link state of every mode; --managers adds the link managers (sudo)", nil, cliLinks},
 		{"doctor", "doctor", "One-shot diagnosis: modem, network, DNS, DMR master, host files, disk, clock, log errors", nil, cliDoctor},
 		{"config", "config show [--section ID] [NAME...] | config set NAME=VALUE... [--secret NAME]...", "Configuration page controls (sudo)", []string{"show", "set"}, cliConfig},
+		{"setup", "setup [--yes]", "Quick Setup in the terminal: station, modem, frequency, modes and password (sudo)", nil, cliSetup},
 		{"expert", "expert get [--full] FILE [SECTION [KEY]] | expert set FILE SECTION KEY=VALUE... [--secret KEY] | expert edit FILE [--from PATH|-]", "Expert Quick Edit and Full Edit (sudo)", []string{"get", "set", "edit"}, cliExpert},
 		{"css", "css show | css set SECTION KEY=VALUE... | css reset [--yes]", "Expert CSS Tool (sudo)", []string{"show", "set", "reset"}, cliCSS},
 		{"keys", "keys show | keys set TARGET SECTION KEY", "Expert API Keys; the key is read from stdin (sudo)", []string{"show", "set"}, cliKeys},
