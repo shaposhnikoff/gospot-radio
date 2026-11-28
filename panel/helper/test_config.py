@@ -69,7 +69,7 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(self.calls, ["dmrgateway.service", "mmdvmhost.service"])
         backup = h.STATE / "previous.json"
         self.assertEqual(json.loads(backup.read_text()), [HOST, GW])
-        for path, mode in [(backup, 0o600), (h.HOST, 0o640), (h.GW, 0o600)]:
+        for path, mode in [(backup, 0o600), (h.HOST, 0o640), (h.GW, 0o640)]:
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), mode)
         h.execute("rollback", run=self.calls.append)
         self.assertEqual((h.HOST.read_text(), h.GW.read_text()), (HOST, GW))

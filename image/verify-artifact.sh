@@ -149,14 +149,23 @@ mapfile -t seeded < <(awk '{ print $2 }' "$mnt$RADIO_SHARE_DIR/config-seed")
 missing=
 for target in "${seeded[@]}"; do [[ -s $mnt$target ]] || missing+=" $target"; done
 check "radio configurations seeded from config_clean.zip (${#seeded[@]})" none "$missing"
+# SEC-01: they hold network passwords once configured; only root and
+# RADIO_CONFIG_GROUP (the image's group, by number: stat names come from the host) read them.
+radio_gid=$(awk -F: -v g="$RADIO_CONFIG_GROUP" '$1 == g { print $3 }' "$mnt/etc/group")
+radio_perm="0 ${radio_gid:-none} ${RADIO_CONFIG_MODE#0}"
+open=
+for target in "${seeded[@]}" "$MARKER_MMDVMHOST"; do
+	[[ -n $radio_gid && $(stat -c '%u %g %a' "$mnt$target") == "$radio_perm" ]] || open+=" $target"
+done
+check "radio configurations and the marker are root:$RADIO_CONFIG_GROUP $RADIO_CONFIG_MODE (SEC-01)" none "$open"
 # Issue #28: without a controller marker Configuration hides MMDVMHost
 # Configuration; the radio postinst seeds the MMDVMHost one, no modem selected.
 controller_marker() {
 	local m=$mnt$MARKER_MMDVMHOST
-	[[ -f $m && ! -L $m && $(stat -c '%u %a' "$m") == "0 644" && ! -e $mnt$MARKER_DSTARREPEATER && ! -L $mnt$MARKER_DSTARREPEATER ]] &&
+	[[ -f $m && ! -L $m && ! -e $mnt$MARKER_DSTARREPEATER && ! -L $mnt$MARKER_DSTARREPEATER ]] &&
 		! grep -Eq '^[[:space:]]*Hardware[[:space:]]*=[[:space:]]*[^[:space:]]' "$m"
 }
-check "controller marker $MARKER_MMDVMHOST present (root, 0644, no modem selected; no $MARKER_DSTARREPEATER)" controller_marker
+check "controller marker $MARKER_MMDVMHOST present (no modem selected; no $MARKER_DSTARREPEATER)" controller_marker
 mapfile -t radio_bins < <(dpkg-deb -c "$radio_deb" | awk '$1 ~ /^-/ { print $NF }' | sed -n "s|^\\.\\($GOSPOT_BIN_DIR/[^/]*\\)$|\\1|p")
 notexec=
 for bin in "${radio_bins[@]}"; do [[ -x $mnt$bin ]] || notexec+=" $bin"; done

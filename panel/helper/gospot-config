@@ -342,7 +342,9 @@ def transaction(command, settings, run):
             raise InvalidSettings(str(exc)) from None
     else:
         target = configure(originals, settings)
-    modes = [stat.S_IMODE(stats[0].st_mode), stats[1].st_mode & 0o600]
+    # DMRGateway holds the Hotspot Security password: an apply closes it to
+    # others and keeps the owner's and group's read (RADIO_CONFIG_GROUP, SEC-01).
+    modes = [stat.S_IMODE(stats[0].st_mode), stats[1].st_mode & 0o640]
     if command in ("services-apply","protocols-apply"):
         # This editor never writes credentials. Keep the existing service
         # metadata, including when only the other file was edited.

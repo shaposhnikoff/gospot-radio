@@ -24,6 +24,11 @@ from smoke import wait
 
 
 NAMES = ("MMDVM-Host.ini", "DMRGateway.ini")
+# SEC-01: the radio configurations' owner and mode, as on a board (run.sh).
+_CONF = dict(line.split("=", 1) for line in (Path(__file__).resolve().parents[1] / "gospot.conf").read_text().splitlines()
+             if line and not line.startswith("#") and "=" in line)
+RADIO_GROUP = _CONF["RADIO_CONFIG_GROUP"]
+RADIO_PERM = f"root:{RADIO_GROUP} {_CONF['RADIO_CONFIG_MODE'].lstrip('0')}"
 INITIAL = {"callsign": "DEMO1", "master": "192.0.2.11"}
 CHANGED = {"callsign": "DEMO2", "master": "192.0.2.12"}
 RESTARTS = ["dmrgateway.service ok", "mmdvmhost.service ok"]
@@ -82,6 +87,19 @@ class Stand:
 
     def read(self, path):
         return self.exec("cat", path).stdout
+
+    def perm(self, path):
+        return self.exec("stat", "-c", "%U:%G %a", path).stdout.decode().strip()
+
+    def check_private(self, stage, *paths):
+        """SEC-01: each radio configuration is root:RADIO_CONFIG_GROUP
+        RADIO_CONFIG_MODE; nobody cannot read it, the services' account can."""
+        for path in paths or tuple("/etc/" + name for name in NAMES):
+            equal(f"{stage}: {path} owner and mode", self.perm(path), RADIO_PERM)
+            for user, readable in (("nobody", False), ("gospot-wizard", True)):
+                r = subprocess.run(["docker", "exec", "--user", user, self.name, "cat", path], check=False,
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+                equal(f"{stage}: {user} reads {path}", r.returncode == 0, readable)
 
     def exists(self, path):
         result = self.exec("test", "-e", path, check=False)
@@ -165,10 +183,10 @@ def check_status_panel(stand):
     """METRICS_ENABLE=0 (the shipped default): no /metrics. /api/status is built
     from the shared inputs: the stand runs no MMDVMHost, so the modem is down by
     its process, not 'unknown' from a journal it does not have. The master
-    follows MMDVMHost's [DMR Network]: unreadable to the panel (this stand keeps
-    it 0640 mmdvm) it is unknown; readable (Pi-Star keeps it 0644) the fixture
-    points at the local DMRGateway (GatewayAddress=127.0.0.1), which does not
-    run, so the master is down by the DMRGateway process."""
+    follows MMDVMHost's [DMR Network]: readable to the panel through
+    RADIO_CONFIG_GROUP (SEC-01) the fixture points at the local DMRGateway
+    (GatewayAddress=127.0.0.1), which does not run, so the master is down by
+    the DMRGateway process; closed to the group (0600) it is unknown."""
     code, _ = panel_get(stand, "/metrics")
     equal("/metrics with METRICS_ENABLE=0", code, 404)
 
@@ -186,17 +204,20 @@ def check_status_panel(stand):
         return got
 
     host = "/etc/MMDVM-Host.ini"
-    mode = stand.exec("stat", "-c", "%a", host).stdout.decode().strip()
-    equal("stand MMDVMHost INI mode", mode, "640")
-    equal("/api/status master, configuration unreadable", master(), ("unknown", "config: " + host))
-    stand.exec("chmod", "644", host)
+    stand.check_private("stand fixture")
+    mode = RADIO_PERM.split()[1]
+    equal("/api/status master, gateway path", settle(("down", "process: DMRGateway")), ("down", "process: DMRGateway"))
+    # The panel keeps its parsed copy until the file changes: touch it.
+    stand.exec("sh", "-c", 'chmod 600 "$1" && touch "$1"', "sh", host)
     try:
-        equal("/api/status master, gateway path", settle(("down", "process: DMRGateway")), ("down", "process: DMRGateway"))
+        equal("/api/status master, configuration unreadable", settle(("unknown", "config: " + host)), ("unknown", "config: " + host))
     finally:
-        stand.exec("chmod", mode, host)  # the panel keeps its parsed copy until the file changes
-    print("PASS status panel: /metrics 404 with METRICS_ENABLE=0; /api/status modem and master from the process table, "
-          "the MMDVMHost configuration and the shared log follower (modem down: no MMDVMHost; master unknown while "
-          "the configuration is unreadable, down by the DMRGateway process on the gateway path)", flush=True)
+        stand.exec("sh", "-c", 'chmod "$2" "$1" && touch "$1"', "sh", host, mode)
+    settle(("down", "process: DMRGateway"))
+    print(f"PASS status panel: /metrics 404 with METRICS_ENABLE=0; the radio configurations are {RADIO_PERM} "
+          "(nobody cannot read them, the services' account can, SEC-01); /api/status modem and master from the process "
+          "table, the MMDVMHost configuration and the shared log follower (modem down: no MMDVMHost; master down by the "
+          "DMRGateway process on the gateway path, unknown once the configuration is closed to the group)", flush=True)
 
 
 def exercise(v, stand, folder, original, changed):
@@ -207,6 +228,7 @@ def exercise(v, stand, folder, original, changed):
     apply_settings(v)
     history += RESTARTS
     stand.check_state("settings applied", changed, original, history)
+    stand.check_private("settings applied")
     print("PASS on-disk settings: Callsign=DEMO1 -> DEMO2; master Address=192.0.2.11 -> 192.0.2.12; "
           "all other bytes unchanged; applied SHA256: " +
           ", ".join(f"{name} {sha256(data).hexdigest()}" for name, data in zip(NAMES, changed)), flush=True)
@@ -379,7 +401,7 @@ def exercise_expert(v, stand, origin, original):
     same_pair("Full Edit DMRGateway", stand.pair(), (host6, new_gw.encode()))
     history += ["mmdvmhost.service ok", "dmrgateway.service ok"]
     equal("Full Edit restarts", stand.restarts(), history)
-    equal("Full Edit DMRGateway mode", stand.exec("stat", "-c", "%U:%G %a", "/etc/DMRGateway.ini").stdout.decode().strip(), "mmdvm:mmdvm 600")
+    stand.check_private("Full Edit DMRGateway")
     # 7. System Cron refuses blocked patterns without touching the file
     cron_before = stand.read("/etc/crontab") if stand.exists("/etc/crontab") else None
     go("expert-full-cron", "return !!document.querySelector('textarea')")
@@ -404,7 +426,7 @@ def exercise_expert(v, stand, origin, original):
           "reopen shows 5, Apply disabled until a value changes (and again after a revert or a successful Apply), "
           "progress line, summary card with the key and the restart, no reload (issue #33), unchanged values posted "
           "write nothing, stale form 409 keeps the newer file and Apply active, missing CSRF 403; "
-          "Full Edit DMRGateway writes the whole text, keeps mmdvm:mmdvm 600 and restarts MMDVMHost then DMRGateway; "
+          f"Full Edit DMRGateway writes the whole text, keeps {RADIO_PERM} and restarts MMDVMHost then DMRGateway; "
           "System Cron refuses a blocked pattern without writing; API Keys saves a 1 KB BrandMeister JWT 0600 without restarts", flush=True)
 
 
@@ -448,7 +470,8 @@ def exercise_configure(v, stand, origin, original):
     conf = stand_settings(stand)
     marker, other, share = conf["MARKER_MMDVMHOST"], conf["MARKER_DSTARREPEATER"], conf["RADIO_SHARE_DIR"]
     seeded = b"[Modem]\nHardware=\n"
-    seed_cmd = (f'"{share}/seed-configs" /run/gospot-qa/empty-seed "{share}/config_clean.zip" "{share}/rename.table" '
+    seed_cmd = (f'RADIO_CONFIG_GROUP={conf["RADIO_CONFIG_GROUP"]} RADIO_CONFIG_MODE={conf["RADIO_CONFIG_MODE"]} '
+                f'"{share}/seed-configs" /run/gospot-qa/empty-seed "{share}/config_clean.zip" "{share}/rename.table" '
                 f'"{marker}" "{other}"')
     stand.exec("rm", "-f", marker, other)
     stand.exec("sh", "-c", ": >/run/gospot-qa/empty-seed")
@@ -459,7 +482,7 @@ def exercise_configure(v, stand, origin, original):
     seed = stand.exec("sh", "-c", "umask 022; " + seed_cmd).stdout.decode()
     equal("seed-configs output", seed, f"gospot-radio: created {marker} (MMDVMHost controller, no modem selected)\n")
     equal("seeded marker", stand.read(marker), seeded)
-    equal("seeded marker owner and mode", stand.exec("stat", "-c", "%U:%G %a", marker).stdout.decode().strip(), "root:root 644")
+    stand.check_private("seeded marker", marker)
     equal("no DStarRepeater marker", stand.exists(other), False)
     load()
     fresh = section_titles()
@@ -608,6 +631,7 @@ def exercise_configure(v, stand, origin, original):
     apply_first()
     applied()
     equal("Control Software Apply creates the marker", stand.read(marker), seeded)
+    stand.check_private("Control Software Apply marker", marker)
     assert "MMDVMHost Configuration" in section_titles()
     same_pair("Control Software Apply leaves radio files", stand.pair(), original)
     history += ["dmrgateway.service ok", "mmdvmhost.service ok"]
@@ -790,7 +814,7 @@ def exercise_configure(v, stand, origin, original):
     stand.exec("rm", "-f", f"{hosts_dir}/DMR_Hosts.txt")
     stand.exec("rm", "-f", marker, "/etc/gospot/wizard/admin-password", "/usr/bin/systemd-run", "/run/gospot-qa/systemd-run")
     print("PASS Chromium Configuration: fresh install (issue #28): no marker hides MMDVMHost Configuration, "
-          "seed-configs as the gospot-radio postinst runs it creates [Modem] Hardware= root:root 0644 and the page shows "
+          f"seed-configs as the gospot-radio postinst runs it creates [Modem] Hardware= {RADIO_PERM} (SEC-01) and the page shows "
           "MMDVMHost Configuration with Radio/Modem Type '--', a yellow banner (link scrolls to and focuses the row) and the "
           "row highlighted with 'Choose your modem first', both gone once a modem is selected and after Apply, the admin page "
           "banner likewise (issue #31); with DMR on and no modem type Apply is refused (422, "
@@ -1562,6 +1586,7 @@ def exercise_factory(v, stand, origin, original):
     same_pair("factory configurations", stand.pair(), (zipped.read("mmdvmhost"), zipped.read("dmrgateway")))
     equal("factory reset keeps owners and modes", modes(), before_modes)
     equal("YSFGateway created from the defaults", stand.read("/etc/ysfgateway"), zipped.read("ysfgateway"))
+    stand.check_private("factory reset", "/etc/MMDVM-Host.ini", "/etc/DMRGateway.ini", "/etc/ysfgateway")
     # Issue #26: the restored files log to GOSPOT_LOG_DIR at FileLevel >= 1, with no classic path or name.
     conf = stand_settings(stand)
     for restored in (conf["CONF_MMDVMHOST"], conf["CONF_DMRGATEWAY"], conf["CONF_YSFGATEWAY"]):
@@ -1572,14 +1597,14 @@ def exercise_factory(v, stand, origin, original):
         equal(f"{restored} writes its log", int(log.get("FileLevel", "0")) >= 1, True)
     # Issue #28: the marker is back to the fresh-install one (MMDVMHost, no modem selected).
     equal("default marker restored", stand.read(marker), b"[Modem]\nHardware=\n")
-    equal("default marker owner and mode", stand.exec("stat", "-c", "%U:%G %a", marker).stdout.decode().strip(), "root:root 644")
+    stand.check_private("default marker", marker)
     equal("no DStarRepeater marker", stand.exists(conf["MARKER_DSTARREPEATER"]), False)
     equal("CSS override removed", stand.exists(css), False)
     equal("factory reset restarts", stand.restarts(), history + ["dmrgateway.service ok", "mmdvmhost.service ok"])
     print("PASS Chromium Factory Reset: Cancel writes nothing; OK restores MMDVMHost, DMRGateway and the missing YSFGateway "
           "byte-for-byte from the packaged config_clean.zip (FilePath=GOSPOT_LOG_DIR, FileLevel >= 1, no classic path) "
-          "with owners and modes kept, resets the controller marker to MMDVMHost with no modem selected "
-          "([Modem] Hardware=, root:root 0644), removes the CSS override, "
+          f"with owners and modes kept ({RADIO_PERM}, a missing one created so, SEC-01), resets the controller marker to "
+          f"MMDVMHost with no modem selected ([Modem] Hardware=, {RADIO_PERM}), removes the CSS override, "
           "then restarts DMRGateway and MMDVMHost", flush=True)
 
 
@@ -1748,8 +1773,9 @@ def install_fake(stand, fake, path, text=None):
 
 
 def edit_ini(stand, path, sed):
-    """sed -i on a radio INI, keeping the fixture's mmdvm:mmdvm 640."""
-    stand.exec("sh", "-c", 'sed -i "$2" "$1" && chown mmdvm:mmdvm "$1" && chmod 640 "$1"', "sh", path, sed)
+    """sed -i on a radio INI, keeping the fixture's RADIO_PERM (sed -i writes a new file)."""
+    owner, mode = RADIO_PERM.split()
+    stand.exec("sh", "-c", 'sed -i "$2" "$1" && chown "$3" "$1" && chmod "$4" "$1"', "sh", path, sed, owner, mode)
 
 
 def exercise_calibration(v, stand, origin, original):
@@ -1818,7 +1844,7 @@ def exercise_calibration(v, stand, origin, original):
     saved = host.replace(b"RXOffset=100\n", b"RXOffset=150\n")
     wait("RXOffset saved", lambda: stand.pair()[0] == saved)
     same_pair("Save Offset", stand.pair(), (saved, gw))
-    equal("MMDVMHost owner and mode", stand.exec("stat", "-c", "%U:%G %a", ini).stdout.decode().strip(), "mmdvm:mmdvm 640")
+    stand.check_private("Save Offset", ini)
     equal("Save Offset restarts", stand.restarts(), history + [unit + " stop"])
     # 5. a stale page is refused and keeps the newer file
     edit_ini(stand, ini, "s/^RXOffset=150$/RXOffset=175/")
@@ -1842,7 +1868,7 @@ def exercise_calibration(v, stand, origin, original):
     same_pair("calibration leaves the files", stand.pair(), (newer, gw))
     print("PASS Chromium Calibration: Start holds MMDVMHost and runs MMDVMCal on the [Modem] port, output and the saved "
           "frequency (e RXFrequency+RXOffset) shown; D-Star and + reach MMDVMCal's stdin; a second start 409; Save Offset "
-          "writes exactly [Modem] RXOffset (mmdvm:mmdvm 640, no restart); stale page 409 keeps the newer file; Stop and an "
+          f"writes exactly [Modem] RXOffset ({RADIO_PERM}, no restart); stale page 409 keeps the newer file; Stop and an "
           "abandoned page both restart MMDVMHost once", flush=True)
 
 
@@ -2136,7 +2162,10 @@ def exercise_bm(v, stand, origin, original):
     equal("dynamic subscriptions", v.js("return [...document.querySelectorAll('[data-testid=bm-dynamic-row]')].map(r => r.innerText.trim())"),
           ["0\t9990\tParrot"])
     equal("slot options", v.js("return [...document.querySelectorAll('select[aria-label=Slot] option')].map(o => o.value)"), ["0"])
-    equal("initial API requests", since(0), [profile])
+    # The admin page on the way shows the BrandMeister links too (it reads
+    # DMRGateway through RADIO_CONFIG_GROUP, SEC-01): only public profile reads.
+    initial = since(0)
+    equal("initial API requests", (bool(initial), set(initial)), (True, {profile}))
     network()
     # 2. no key: Add is refused by the board with the reason, nothing reaches BrandMeister
     before = len(requests())
@@ -2464,7 +2493,8 @@ def exercise_backup(v, stand, origin, folder, original):
     v.click("button.icon")
     wait("restore did not finish", lambda: v.js("return document.body.innerText.includes('Configuration restored.')"))
     same_pair("restored files", stand.pair(), original)
-    equal("restore modes", stand.exec("stat", "-c", "%a", "/etc/MMDVM-Host.ini", "/etc/DMRGateway.ini").stdout.decode().split(), ["644", "644"])
+    # SEC-01: Restore writes the radio configurations root:RADIO_CONFIG_GROUP RADIO_CONFIG_MODE (classic Pi-Star wrote 0644).
+    stand.check_private("restore")
     history += ["dmrgateway.service ok", "mmdvmhost.service ok"]
     equal("restore restarts", stand.restarts(), history)
     # a classic Pi-Star archive: its pistar-css.ini member lands in the GoSpot CSS file
@@ -2506,7 +2536,7 @@ def exercise_backup(v, stand, origin, folder, original):
     same_pair("refused archive", stand.pair(), original)
     equal("refused archive restarts", stand.restarts(), history)
     print("PASS Chromium Backup/Restore: classic zip download (GoSpot_Config_<host>_<Y-M-d>.zip, classic member names, "
-          "exact file bytes, no PHP), restore of changed files back to the archive with modes kept and DMRGateway then "
+          f"exact file bytes, no PHP), restore of changed files back to the archive, {RADIO_PERM} (SEC-01), DMRGateway then "
           "MMDVMHost restarted, a classic Pi-Star_Config zip restores pistar-css.ini as /etc/gospot-css.ini, "
           "unsafe archive refused without writes or restarts", flush=True)
 
@@ -2661,8 +2691,9 @@ def exercise_dstar(v, stand, origin, original):
     put(conf["CONF_IRCDDBGATEWAY"], (DSTAR_FIXTURES / "ircddbgateway").read_text())
     install_fake(stand, FAKES / "fake-remotecontrold", conf["GOSPOT_BIN_DIR"] + "/remotecontrold")
     stand.exec("sh", "-c", 'rm -f "$1" && touch "$1" && chown gospot-wizard:gospot-wizard "$1"', "sh", DSTAR_CALLS)
-    # MMDVMHost with D-Star and the D-Star network; the panels read the INI as gospot-wizard.
-    stand.exec("sh", "-c", 'printf "\\n[D-Star]\\nEnable=1\\n\\n[D-Star Network]\\nEnable=1\\n" >>"$1" && chmod 644 "$1"', "sh", host_ini)
+    # MMDVMHost with D-Star and the D-Star network; the panels read the INI as gospot-wizard
+    # through RADIO_CONFIG_GROUP (SEC-01): the fixture stays closed to others.
+    stand.exec("sh", "-c", 'printf "\\n[D-Star]\\nEnable=1\\n\\n[D-Star Network]\\nEnable=1\\n" >>"$1"', "sh", host_ini)
     stand.exec("sh", "-c", 'rm -f "$2" && touch "$1"', "sh", *markers)
 
     def calls():
@@ -2812,7 +2843,7 @@ def exercise_dstar(v, stand, origin, original):
     put(f"{hosts}/YSFHosts.txt", "16710;GB SOUTH WEST;South West;192.0.2.71;42000;003;\n")
     put(f"{hosts}/FCSHosts.txt", "FCS00290;Germany 90;FCS002 - Germany 90;;;\nFCS00400;LA ESPANOLA;FCS004 - LA ESPANOLA;;;\n"
                                  "FCS00400;YCS224 SPAIN-LINK;FCS004 - YCS224 SPAIN-LINK;;;\n")
-    stand.exec("sh", "-c", 'printf "%s\\n[System Fusion]\\nEnable=1\\n\\n[System Fusion Network]\\nEnable=1\\n" "$2" >"$1" && chmod 644 "$1"',
+    stand.exec("sh", "-c", 'printf "%s\\n[System Fusion]\\nEnable=1\\n\\n[System Fusion Network]\\nEnable=1\\n" "$2" >"$1"',
                "sh", host_ini, original[0].decode())
     reload()
     ysf_form = ("const b = [...document.querySelectorAll('b')].find(e => e.textContent === 'YSF Link Manager');"
@@ -2833,7 +2864,8 @@ def exercise_dstar(v, stand, origin, original):
     stand.exec("rm", "-f", f"{hosts}/YSFHosts.txt", f"{hosts}/FCSHosts.txt")
     # restore the fixture: markers off, original MMDVMHost INI bytes and mode
     stand.exec("rm", "-f", *markers)
-    stand.exec("sh", "-c", 'printf "%s" "$2" >"$1" && chown mmdvm:mmdvm "$1" && chmod 640 "$1"', "sh", host_ini, original[0].decode())
+    stand.exec("sh", "-c", 'printf "%s" "$2" >"$1" && chown "$3" "$1" && chmod "$4" "$1"', "sh", host_ini, original[0].decode(),
+               *RADIO_PERM.split())
     same_pair("D-Star leaves radio files", stand.pair(), original)
     equal("D-Star restarts", stand.restarts(), history)
     print("PASS Chromium D-Star: MMDVMHost with the D-Star network shows D-Star Link Information (module B linked out to DCS001 C, "
@@ -2877,6 +2909,12 @@ def exercise_logs(v, stand, origin, folder):
     install_fake(stand, FAKES / "fake-journalctl", "/usr/bin/journalctl")
     stand.exec("sh", "-c", 'mkdir -p "$1" && chmod 755 "$1" && rm -f "$2" && touch "$2" && chown gospot-wizard "$2"',
                "sh", JOURNAL_DIR, JOURNAL_CALLS)
+    # DMRGateway logs into GOSPOT_LOG_DIR, as on a board after the log-levels
+    # migration: the fixture's [Log] has no FileLevel (the upstream layout), and
+    # the panel, which reads it through RADIO_CONFIG_GROUP (SEC-01), would name it.
+    gw_conf = conf["CONF_DMRGATEWAY"]
+    gw_before = stand.read(gw_conf)
+    edit_ini(stand, gw_conf, f"/^\\[Log\\]$/a FileLevel=1\\nFilePath={logs}")
     base_us = int(now.replace(hour=8, minute=30, second=0, microsecond=0).timestamp() * 1e6)
     journal = []
 
@@ -3057,6 +3095,8 @@ def exercise_logs(v, stand, origin, folder):
         stand.exec("sh", "-c", 'printf "%s" "$2" >"$1"', "sh", ysf_conf, before.decode())
     else:
         stand.exec("rm", "-f", ysf_conf)
+    stand.exec("sh", "-c", 'printf "%s" "$2" >"$1"', "sh", gw_conf, gw_before.decode())
+    stand.check_private("Live Logs leaves DMRGateway", gw_conf)
 
     # 7. Mobile: a deep link opens its source; an unknown one falls back to the classic page.
     m = Admin(v.command, origin + "/manage/#power", 390, 844, True)

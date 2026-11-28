@@ -6,6 +6,10 @@ if ! getent group "$RADIO_USER" >/dev/null; then groupadd --system "$RADIO_USER"
 if ! getent passwd "$RADIO_USER" >/dev/null; then
     useradd --system --gid "$RADIO_USER" --groups dialout,tty --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$RADIO_USER"
 fi
+# SEC-01: the group that reads the radio configurations and controller markers
+# (SupplementaryGroups= of the radio units and the GoSpot units; the gospot
+# package creates it too, whichever is configured first).
+if ! getent group "$RADIO_CONFIG_GROUP" >/dev/null; then groupadd --system "$RADIO_CONFIG_GROUP"; fi
 install -d -o root -g "$RADIO_USER" -m 0775 "$GOSPOT_LOG_DIR"
 install -d -m 0755 "$GOSPOT_HOSTS_DIR"
 if [ -d /run/systemd/system ]; then
@@ -25,7 +29,8 @@ fi
 # A board with no controller marker (fresh install, image, or an upgraded
 # board that never had one) gets the MMDVMHost one with no modem selected, so
 # Configuration shows MMDVMHost Configuration (issue #28).
-"$RADIO_SHARE_DIR/seed-configs" "$RADIO_SHARE_DIR/config-seed" "$RADIO_SHARE_DIR/config_clean.zip" "$RADIO_SHARE_DIR/rename.table" \
+RADIO_CONFIG_GROUP=$RADIO_CONFIG_GROUP RADIO_CONFIG_MODE=$RADIO_CONFIG_MODE \
+    "$RADIO_SHARE_DIR/seed-configs" "$RADIO_SHARE_DIR/config-seed" "$RADIO_SHARE_DIR/config_clean.zip" "$RADIO_SHARE_DIR/rename.table" \
     "$MARKER_MMDVMHOST" "$MARKER_DSTARREPEATER"
 ldconfig
 if [ -d /run/systemd/system ]; then

@@ -123,7 +123,10 @@ That unpacks the package with `dpkg-deb -R`, re-runs `audit-native.mjs`, runs
 `debian/test-postinst-bm-key.sh` (the postinst removal of the old
 BrandMeister key file on a scratch copy) and `debian/test-postinst-log-levels.sh`
 (the one-time radio log level migration of the postinst, run with the
-packaged helper on scratch configurations), and then runs
+packaged helper on scratch configurations) and `debian/test-postinst-radio-modes.sh`
+(SEC-01: the group `RADIO_CONFIG_GROUP` created before the one-time move of
+world-readable radio configurations to `RADIO_CONFIG_MODE`, and the three
+units' `SupplementaryGroups=`), and then runs
 `scripts/test-native-runtime.mjs`, which asserts the packaged
 `/etc/gospot/gospot.conf` is byte-identical to the repository copy and **starts
 the real ARM binary under `qemu-arm-static`** to check the operator HTML and

@@ -25,8 +25,9 @@ ASCII characters.
 
 The helper locks `/var/lib/gospot/` operations, atomically replaces
 the two fixed INIs individually, and restarts changed services, gateway first.
-The repository's service user owns `/etc/DMRGateway.ini`; apply and rollback
-remove group/other access. Files in the private state directory, including the
+Apply and rollback close the DMRGateway INI to others and keep the owner's
+and the group's read (`0640`): the group is `RADIO_CONFIG_GROUP`, through
+which the GoSpot services read it (SEC-01). Files in the private state directory, including the
 rollback and pending snapshots, are mode `0600` and may contain credentials.
 If the helper is interrupted mid-operation, mutations stop until an administrator
 inspects `pending.json` (pre-operation host and gateway text, in that order),

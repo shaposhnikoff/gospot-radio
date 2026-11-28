@@ -68,7 +68,7 @@
   the [changelog](CHANGELOG.md), including what is merged on `main` but not
   released yet.
 - **OS image:** CI builds a Raspberry Pi OS Lite Trixie armhf image from each
-  release's own packages, checks it (85 offline checks, 24 checks of the
+  release's own packages, checks it (86 offline checks, 24 checks of the
   booted system) and attaches it to the release, since 0.12.3:
   `gospot-trixie-armhf-<version>.img.xz` under *Assets* of the
   [latest release](https://github.com/shaposhnikoff/gospot-radio/releases/latest).
@@ -260,7 +260,7 @@ hard-codes a path.
   `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`, `--cli`, `--setup`)
   and `qa/kiosk_screens.py`. Each opens the page, writes, re-reads, compares
   the files on disk byte for byte and checks the rollback.
-- 85 offline checks on the finished image (`image/verify-artifact.sh`):
+- 86 offline checks on the finished image (`image/verify-artifact.sh`):
   packages and files, enabled and disabled units, absence of PHP/nginx/php-fpm
   and of per-board secrets, the packaged settings file against the repository
   copy, `visudo -c`, the Pi-Star layout, library resolution, UART settings.

@@ -45,7 +45,11 @@ Configuration → Remote Access Password задаёт его и тем же зн
 ## Радио
 
 Радиопрограммы хранят классические INI-файлы, поэтому классическая
-резервная копия конфигурации восстанавливается в GoSpot.
+резервная копия конфигурации восстанавливается в GoSpot. В них и в двух
+маркерах контроллера лежат пароли сетей, поэтому их права —
+**root:`gospot-radioconf`, `640`** (`RADIO_CONFIG_GROUP`,
+`RADIO_CONFIG_MODE`, SEC-01): службы GoSpot и юниты радио читают их через
+эту группу (`SupplementaryGroups=`), остальные локальные учётные записи — нет.
 
 | Что | Путь |
 |---|---|
@@ -62,10 +66,23 @@ Configuration → Remote Access Password задаёт его и тем же зн
 пароль учётной записи BrandMeister) — это `Password=` в секции
 `[DMR Network N]` файла `/etc/dmrgateway`, а при прямом подключении
 MMDVMHost к мастеру (`Type=Direct`) — в секции `[DMR Network]` файла
-`/etc/mmdvmhost`. У этих INI права `644`: радиопрограммы читают их от своего
-пользователя, как на классических платах. Любой, у кого есть shell на плате,
-может прочитать этот пароль; давайте доступ к shell только тем, кому
-доверяете.
+`/etc/mmdvmhost`. После SEC-01 эти файлы читают только root и группа
+`gospot-radioconf` (`sudo -u nobody cat /etc/dmrgateway` получает отказ).
+
+Откуда берутся права:
+
+- **Обновление.** Один раз на плате пакет `gospot` переводит каждый INI
+  радиочасти и маркер, которые принадлежат root и доступны на чтение всем
+  (классические `644`), на root:`gospot-radioconf` `640` и записывает, что
+  изменил, в `/var/lib/gospot/radio-modes-migrated` (`DASHBOARD_STATE_DIR`,
+  root `600`). Файл с другим владельцем или уже закрытый от остальных не
+  трогается. После этого права, выставленные вами, сохраняются.
+- **Новые файлы** (первая установка, Factory Reset, Restore, новый маркер
+  контроллера, Expert Full Edit отсутствующего файла) создаются
+  root:`gospot-radioconf` `640`. Restore пишет файлы радиочасти именно так,
+  хотя классический Pi-Star писал `644`.
+- **Правки** (Configuration, Expert, профили, Calibration) сохраняют
+  владельца, группу и права файла.
 
 ## Ключи API
 
@@ -116,5 +133,6 @@ Configuration → Backup/Restore (и `sudo gospot backup`) создаёт ZIP с
 sudo gospot config show          # настройки радио, секреты замаскированы
 sudo gospot keys show            # какие ключи API заданы, без значений
 sudo ls -l /etc/gospot/wizard/   # владельцы и права
+stat -c '%n %U:%G %a' /etc/mmdvmhost /etc/dmrgateway   # владельцы и права INI радиочасти
 sudo gospot doctor               # хостфайлы, диск, часы, службы
 ```

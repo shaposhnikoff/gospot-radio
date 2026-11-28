@@ -3,11 +3,16 @@
 # target from its member of the Pi-Star default configuration zip (lines
 # "member target"), rewritten for the GoSpot layout by gospot-rebrand (next to
 # this script) with the resolved rename TABLE; existing files are never
-# changed. New files are 0644, like the Pi-Star image. A member the table
-# cannot rewrite is not installed and the script fails.
+# changed. A member the table cannot rewrite is not installed and the script
+# fails.
+#
+# New files (configurations and the marker) hold network passwords once
+# configured (SEC-01): with RADIO_CONFIG_GROUP set in the environment and
+# present, they are RADIO_CONFIG_MODE (default 0640) in that group; without
+# it 0644, like the Pi-Star image (the gospot postinst moves them later).
 #
 # With the two controller markers (MARKER_MMDVMHOST and MARKER_DSTARREPEATER)
-# a board that has neither gets MARKER, 0644, holding "[Modem]" with an
+# a board that has neither gets MARKER, holding "[Modem]" with an
 # empty "Hardware=": the MMDVMHost controller with no modem selected, as
 # Configuration > Control Software creates it. Without a marker Configuration
 # hides MMDVMHost Configuration and the mode sections (issue #28). An
@@ -17,10 +22,15 @@ set -eu
 seed=$1 zip=$2 table=$3 marker=${4:-} other=${5:-}
 rebrand=$(dirname "$0")/gospot-rebrand
 status=0
+group= mode=0644
+if [ -n "${RADIO_CONFIG_GROUP:-}" ] && getent group "$RADIO_CONFIG_GROUP" >/dev/null; then
+    group=$RADIO_CONFIG_GROUP mode=${RADIO_CONFIG_MODE:-0640}
+fi
+own() { if [ -n "$group" ]; then chgrp "$group" "$1"; fi; chmod "$mode" "$1"; }
 if [ -n "$marker" ] && [ -n "$other" ] && [ ! -e "$marker" ] && [ ! -L "$marker" ] && [ ! -e "$other" ] && [ ! -L "$other" ]; then
     tmp=$(mktemp "$(dirname "$marker")/.gospot-seed.XXXXXX")
     printf '[Modem]\nHardware=\n' >"$tmp"
-    chmod 0644 "$tmp"
+    own "$tmp"
     # ln, not mv: never replaces a marker that appeared in the meantime.
     if ln "$tmp" "$marker" 2>/dev/null; then
         echo "gospot-radio: created $marker (MMDVMHost controller, no modem selected)"
@@ -32,7 +42,7 @@ while read -r member target; do
     tmp=$(mktemp "$(dirname "$target")/.gospot-seed.XXXXXX")
     if unzip -p "$zip" "$member" >"$tmp.src" && [ -s "$tmp.src" ]; then
         if python3 -I "$rebrand" apply "$table" "$member" <"$tmp.src" >"$tmp"; then
-            chmod 0644 "$tmp"
+            own "$tmp"
             mv "$tmp" "$target"
             echo "gospot-radio: created $target from the Pi-Star compatible defaults"
         else

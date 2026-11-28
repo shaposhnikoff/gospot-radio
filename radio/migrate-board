@@ -15,7 +15,7 @@ ssh -T -o BatchMode=yes "$DEPLOY_HOST" "rm -rf $stage && mkdir -m700 $stage"
 scp -q -o BatchMode=yes "$deb" "$here/convert-config.py" "$DEPLOY_HOST:$stage/"
 remote_vars=$(declare -p DEPLOY_HOST GOSPOT_BIN_DIR GOSPOT_HOSTS_DIR GOSPOT_LOG_DIR MARKER_MMDVMHOST \
   CONF_MMDVMHOST CONF_DMRGATEWAY UNIT_MMDVMHOST UNIT_DMRGATEWAY MIGRATE_FROM_MMDVMHOST \
-  MIGRATE_FROM_DMRGATEWAY MIGRATE_FROM_DATA_DIR MIGRATION_BACKUP_DIR)
+  MIGRATE_FROM_DMRGATEWAY MIGRATE_FROM_DATA_DIR MIGRATION_BACKUP_DIR RADIO_CONFIG_GROUP RADIO_CONFIG_MODE)
 ssh -T -o BatchMode=yes "$DEPLOY_HOST" "stage=$stage deb=$(basename "$deb") bash -s" <<EOF
 $remote_vars
 $(cat <<'REMOTE'
@@ -61,6 +61,10 @@ sudo -n systemctl disable --now "$UNIT_MMDVMHOST" "$UNIT_DMRGATEWAY"
 sudo -n rm -f "/etc/systemd/system/$UNIT_MMDVMHOST" "/etc/systemd/system/$UNIT_DMRGATEWAY"
 sudo -n systemctl daemon-reload
 sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$stage/$deb"  # apt pulls missing dependencies
+# SEC-01: the converted configurations and the marker hold the network
+# passwords; the package's postinst has created RADIO_CONFIG_GROUP by now.
+sudo -n chgrp "$RADIO_CONFIG_GROUP" "$CONF_MMDVMHOST" "$CONF_DMRGATEWAY" "$MARKER_MMDVMHOST"
+sudo -n chmod "$RADIO_CONFIG_MODE" "$CONF_MMDVMHOST" "$CONF_DMRGATEWAY" "$MARKER_MMDVMHOST"
 for f in DMRIds.dat NXDN.csv RSSI.dat; do
   if [[ ! -e $GOSPOT_HOSTS_DIR/$f && -f $MIGRATE_FROM_DATA_DIR/$f ]]; then
     sudo -n cp -a "$MIGRATE_FROM_DATA_DIR/$f" "$GOSPOT_HOSTS_DIR/$f"

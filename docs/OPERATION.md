@@ -54,6 +54,14 @@ this setting listened on every interface; an upgrade adds the key with
 sets otherwise. For metrics alone, `METRICS_LISTEN=0.0.0.0:9101` opens only
 `/metrics` and keeps the panel on the loopback (section 15.1).
 
+The three services run as their own accounts (`gospot-stage`,
+`gospot-panel`, `gospot-wizard`) and read the radio INIs and the controller
+markers through the `gospot-radioconf` group (`SupplementaryGroups=` in
+their units, `RADIO_CONFIG_GROUP`): those files are root:`gospot-radioconf`
+`640`, closed to every other local account because they hold the network
+passwords (SEC-01, [FILES.md](FILES.md#radio)). The radio units carry the
+same group.
+
 ### Logging in to the admin dashboard
 
 The admin dashboard is HTTPS with HTTP Basic authentication.

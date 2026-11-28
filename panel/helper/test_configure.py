@@ -155,7 +155,8 @@ class ConfigureTest(unittest.TestCase):
         state = helper.read()
         helper.apply({"revision": state["revision"], "system": {"controller": "mmdvmhost"}}, run=lambda *a: None, is_loaded=lambda u: True)
         self.assertEqual(helper.MARKERS["mmdvmhost"].read_text(), "[Modem]\nHardware=\n")
-        self.assertEqual(stat.S_IMODE(helper.MARKERS["mmdvmhost"].stat().st_mode), 0o644)
+        # SEC-01: a new marker is RADIO_CONFIG_MODE (the running user's group in tests).
+        self.assertEqual(stat.S_IMODE(helper.MARKERS["mmdvmhost"].stat().st_mode), 0o640)
         self.assertFalse(helper.MARKERS["dstarrepeater"].exists())
         helper.MARKERS["mmdvmhost"].unlink()
 
@@ -270,9 +271,15 @@ class BackupTest(unittest.TestCase):
         helper.MARKERS["mmdvmhost"].unlink()
         helper.MARKERS["dstarrepeater"].write_text("")
         calls = []
+        os.chmod(helper.FILES["mmdvmhost"], 0o644)
         out = helper.restore(blob, run=lambda *a: calls.append(a), is_loaded=lambda u: u in ("mmdvmhost.service", "dmrgateway.service"))
         self.assertTrue(out["ok"], out)
         self.assertEqual(helper.FILES["mmdvmhost"].read_text(), HOST)
+        # SEC-01: restored radio configurations and markers are RADIO_CONFIG_MODE, the
+        # other files keep their classic modes.
+        for p in (helper.FILES["mmdvmhost"], helper.FILES["dmrgateway"], helper.MARKERS["mmdvmhost"]):
+            self.assertEqual(stat.S_IMODE(p.stat().st_mode), 0o640, p)
+        self.assertEqual(stat.S_IMODE(helper.HOSTNAME.stat().st_mode), 0o644)
         self.assertEqual(helper.MARKERS["mmdvmhost"].read_text(), "[Modem]\nHardware=zum\n")
         self.assertFalse(helper.MARKERS["dstarrepeater"].exists())
         self.assertEqual(calls, [("restart", "dmrgateway.service"), ("restart", "mmdvmhost.service")])
@@ -409,10 +416,12 @@ class FactoryResetTest(unittest.TestCase):
         self.assertEqual(helper.FILES["ysfgateway"].read_text(), "[General]\nCallsign=M1ABC\n")
         self.assertEqual(helper.FILES["gospot-remote"].read_text(), "# GoSpot Remote config file\n[enable]\nenabled=false\n")
         # Issue #28: the controller marker goes back to the fresh-install one:
-        # MMDVMHost, no modem selected, 0644; the CSS override is gone.
+        # MMDVMHost, no modem selected, RADIO_CONFIG_MODE (SEC-01); the CSS
+        # override is gone. A missing configuration is created the same way.
         marker = helper.MARKERS["mmdvmhost"]
         self.assertEqual(marker.read_text(), "[Modem]\nHardware=\n")
-        self.assertEqual(stat.S_IMODE(marker.stat().st_mode), 0o644)
+        self.assertEqual(stat.S_IMODE(marker.stat().st_mode), 0o640)
+        self.assertEqual(stat.S_IMODE(helper.FILES["ysfgateway"].stat().st_mode), 0o640)
         self.assertEqual((marker.stat().st_uid, marker.stat().st_gid), (os.geteuid(), os.getegid()))
         self.assertFalse(helper.MARKERS["dstarrepeater"].exists() or helper.CSS_FILE.exists())
         self.assertIn(f"Removed {marker}", out["output"])
@@ -496,6 +505,51 @@ class LogLevelsTest(unittest.TestCase):
         self.assertTrue(helper.LOG_LEVELS_DONE.exists())
 
 
+class RadioModesTest(unittest.TestCase):
+    """SEC-01: the one-time migration the gospot postinst runs."""
+
+    def setUp(self):
+        helper.RADIO_MODES_DONE.unlink(missing_ok=True)
+        for p in helper.RADIO_PATHS:
+            if p.is_symlink() or p.exists():
+                p.unlink()
+
+    def test_once_and_only_world_readable_own_files(self):
+        h = helper
+        files = {h.FILES["mmdvmhost"]: 0o644, h.FILES["dmrgateway"]: 0o604, h.MARKERS["mmdvmhost"]: 0o644,
+                 h.FILES["ysfgateway"]: 0o600, h.FILES["p25gateway"]: 0o640}
+        for p, mode in files.items():
+            p.write_text("[General]\nPassword=secret\n")
+            os.chmod(p, mode)
+        h.FILES["nxdngateway"].symlink_to(h.FILES["mmdvmhost"])
+        out = h.radio_modes()
+        for p in (h.FILES["mmdvmhost"], h.FILES["dmrgateway"], h.MARKERS["mmdvmhost"]):
+            self.assertEqual(stat.S_IMODE(p.stat().st_mode), 0o640, p)
+            self.assertIn(f"gospot: {p} {files[p]:04o} -> 0640 group {h.RADIO_GROUP}", out)
+            self.assertEqual(p.read_text(), "[General]\nPassword=secret\n")
+        self.assertEqual(stat.S_IMODE(h.FILES["ysfgateway"].stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(h.FILES["p25gateway"].stat().st_mode), 0o640)
+        self.assertIn(f"gospot: {h.FILES['nxdngateway']} is not a regular file; left as it is", out)
+        self.assertFalse(any("secret" in line for line in out))
+        self.assertEqual(stat.S_IMODE(h.RADIO_MODES_DONE.stat().st_mode), 0o600)
+        # Afterwards a world-readable file is the administrator's choice.
+        os.chmod(h.FILES["mmdvmhost"], 0o644)
+        self.assertEqual(h.radio_modes(), [])
+        self.assertEqual(stat.S_IMODE(h.FILES["mmdvmhost"].stat().st_mode), 0o644)
+        h.FILES["nxdngateway"].unlink()
+
+    def test_nothing_to_do_still_marks(self):
+        self.assertEqual(helper.radio_modes(), [])
+        self.assertEqual(helper.RADIO_MODES_DONE.read_text(), "no change\n")
+
+    def test_settings_cover_every_radio_file(self):
+        conf = {k for k in helper._SETTINGS if k.startswith("CONF_")}
+        self.assertEqual(len(conf), len({helper.setting_path(helper._SETTINGS, k) for k in conf}))
+        self.assertTrue(set(helper.FILES.values()) <= helper.RADIO_PATHS)
+        self.assertTrue(set(helper.MARKERS.values()) <= helper.RADIO_PATHS)
+        self.assertEqual(helper.RADIO_MODE, 0o640)
+
+
 def _settings_path(key):
     for line in settings.read_text().splitlines():
         if line.startswith(key + "="):
@@ -549,6 +603,12 @@ class FullEditTest(unittest.TestCase):
         self.calls = []
         helper.FILES["dmrgateway"].write_text("[General]\nId=1\n")
         os.chmod(helper.FILES["dmrgateway"], 0o640)
+
+    def test_new_radio_file_is_radio_mode(self):
+        helper.FILES["gospot-remote"].unlink(missing_ok=True)
+        rev = helper.full_read("gospot-remote")["revision"]
+        helper.full_write("gospot-remote", {"revision": rev, "text": "[enable]\nenabled=false\n"}, run=lambda *a: None)
+        self.assertEqual(stat.S_IMODE(helper.FILES["gospot-remote"].stat().st_mode), 0o640)
 
     def test_write_restarts_in_order_and_keeps_mode(self):
         rev = helper.full_read("dmrgateway")["revision"]

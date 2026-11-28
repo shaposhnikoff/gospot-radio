@@ -34,10 +34,11 @@ stub apt-cache 'for p in "${@:2}"; do printf "%s:\n  Installed: %s\n  Candidate:
 stub apt-get 'echo "apt-get $*" >>"$STUB_LOG"
 [ "$1" = update ] && exit 0
 [ -e "$STUB_BOARD/restart-radio" ] && echo changed >"$STUB_BOARD/invocation"
+[ -e "$STUB_BOARD/perms-new" ] && mv "$STUB_BOARD/perms-new" "$STUB_BOARD/perms"
 [ -e "$STUB_BOARD/no-upgrade" ] && exit 0
 for a; do case $a in gospot|gospot-radio) cp "$STUB_BOARD/candidate-$a" "$STUB_BOARD/installed-$a" ;; ./*.deb) echo "$a" >>"$STUB_BOARD/installed-files" ;; esac; done'
 stub systemctl 'case $1 in is-active) [ -e "$STUB_BOARD/inactive-$2" ] && { echo inactive; exit 3; }; echo active ;; show) for u in "${@:6}"; do echo "InvocationID=$(cat "$STUB_BOARD/invocation")-$u"; echo ActiveState=active; done ;; esac'
-stub stat 'for f in "${@:3}"; do echo "$f root:root 644"; done'
+stub stat 'm=$(cat "$STUB_BOARD/perms" 2>/dev/null || echo "root:root 644"); for f in "${@:3}"; do echo "$f $m"; done'
 stub sha256sum "case \$1 in -c) exec $real_sha256sum \"\$@\" ;; esac; for f; do echo \"0000  \$f\"; done"
 stub journalctl 'echo "journalctl $*" >>"$STUB_LOG"; echo "Nov 28 16:35:38.392129 gospot3 systemd[1]: Starting dmrgateway.service - GoSpot dmrgateway..."'
 stub cmp "if [ \"\$1\" = - ]; then exec $real_cmp - \"\$STUB_BOARD/index.html\"; fi; exec $real_cmp \"\$@\""
@@ -185,3 +186,13 @@ reset_board trixie
 if run "$tag"; then fail "a bookworm-only release installed on trixie"; fi
 grep -q "has no gospot-radio for trixie" "$t/out" && [[ ! -e $board/installed-files ]] || fail "expected a refusal"
 pass "release: a trixie board refuses a release without a trixie gospot-radio"
+
+# SEC-01: the gospot postinst moves world-readable radio INIs to the radio
+# group once; any other owner or mode change still fails.
+reset_board bookworm; echo "root:$RADIO_CONFIG_GROUP ${RADIO_CONFIG_MODE#0}" >"$board/perms-new"
+run --apt || fail "--apt failed on the SEC-01 move of the radio INIs"
+grep -qx "PASS both packages installed (apt): operator bytes match; both radio INIs, ownership, modes (moved to root:$RADIO_CONFIG_GROUP ${RADIO_CONFIG_MODE#0} once, SEC-01), unit states and InvocationIDs unchanged" "$t/out" || fail "no SEC-01 PASS line"
+reset_board bookworm; echo "root:root 600" >"$board/perms-new"
+if run --apt; then fail "--apt passed although the radio INI modes changed"; fi
+grep -qx -- "+$CONF_MMDVMHOST root:root 600" "$t/out" || fail "no before/after diff of the modes"
+pass "--apt accepts only the one-time SEC-01 move of the radio INIs to root:$RADIO_CONFIG_GROUP ${RADIO_CONFIG_MODE#0}; another mode change fails with its diff"

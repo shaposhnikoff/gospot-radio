@@ -19,6 +19,29 @@ the same version.
   backlog codes (PROF-01, ...) are described in
   [docs/BACKLOG.md](docs/BACKLOG.md).
 
+## Unreleased
+
+In `main`, not yet in a release.
+
+### Security
+
+- **Radio configurations closed to other accounts** (SEC-01, [#21](https://github.com/shaposhnikoff/gospot-radio/issues/21)):
+  the radio INIs and the controller markers hold the Hotspot Security and
+  other network passwords and were `644`, readable by any local account. They
+  are now root:`gospot-radioconf` `640` (`RADIO_CONFIG_GROUP`,
+  `RADIO_CONFIG_MODE`); the GoSpot services and the radio units read them
+  through that group. The upgrade moves world-readable root files once per
+  board and lists them in `/var/lib/gospot/radio-modes-migrated`; files with
+  another owner are left alone. New files (first install, Factory Reset,
+  Restore, a new marker) are created that way; edits keep the file's owner
+  and mode. See [docs/FILES.md](docs/FILES.md#radio).
+
+### Fixes
+
+- **YSF Link Manager on the Admin page** ([#39](https://github.com/shaposhnikoff/gospot-radio/issues/39)):
+  a reflector ID listed twice in the host files (`FCS00400`) no longer hides
+  the whole block; every link manager lists each target once.
+
 ## 0.12.8 — 2026-11-28
 
 Released 2026-11-28: [v0.12.8](https://github.com/shaposhnikoff/gospot-radio/releases/tag/v0.12.8).

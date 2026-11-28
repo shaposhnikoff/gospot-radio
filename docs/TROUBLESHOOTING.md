@@ -147,6 +147,31 @@ IDENTIFICATION HAS CHANGED!` and no prompt at all.
   ssh gospot@gospot.local
   ```
 
+### The dashboard shows "unknown" after a radio INI was edited by hand
+
+**What you see.** The master or a mode reads `unknown` on the dashboard,
+`gospot status` names `config: /etc/mmdvmhost`, or a gateway's link manager
+is missing, right after a radio INI was replaced by hand (an editor that
+writes a new file, `cp`, an old backup unpacked over it).
+
+**Why.** Since SEC-01 the radio INIs and the controller markers are
+root:`gospot-radioconf` `640`: other accounts cannot read the passwords in
+them, and the GoSpot services read them through that group. A file written
+by hand as `root:root 600` or `640` closes it to GoSpot too.
+
+**The check and the fix.**
+
+```sh
+stat -c '%n %U:%G %a' /etc/mmdvmhost /etc/dmrgateway /etc/ysfgateway /etc/dstar-radio.*
+systemctl show -p SupplementaryGroups gospot-panel gospot-wizard gospot-stage
+# give a file back to the group, without opening it to everyone
+sudo chgrp gospot-radioconf /etc/mmdvmhost && sudo chmod 640 /etc/mmdvmhost
+```
+
+Do not "fix" it with `644`: that hands the Hotspot Security password to every
+local account. Editing through Configuration, Expert or `sudo gospot config
+set` keeps the owner and mode; see [FILES.md](FILES.md#radio).
+
 ---
 
 ## 1. A service does not start — the M1ABC default-callsign guard

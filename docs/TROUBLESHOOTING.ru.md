@@ -148,6 +148,33 @@ CHANGED!` и никакого запроса пароля.
   ssh gospot@gospot.local
   ```
 
+### После ручной правки INI радиочасти дашборд показывает «unknown»
+
+**Что видно.** Мастер или режим на дашборде в состоянии `unknown`,
+`gospot status` называет `config: /etc/mmdvmhost`, или пропал менеджер
+линков шлюза — сразу после того, как INI радиочасти заменили вручную
+(редактор, который пишет новый файл, `cp`, распакованная поверх старая
+копия).
+
+**Почему.** После SEC-01 INI радиочасти и маркеры контроллера имеют права
+root:`gospot-radioconf` `640`: остальные учётные записи не читают пароли в
+них, а службы GoSpot читают их через эту группу. Файл, записанный вручную
+как `root:root 600` или `640`, закрыт и для GoSpot.
+
+**Проверка и исправление.**
+
+```sh
+stat -c '%n %U:%G %a' /etc/mmdvmhost /etc/dmrgateway /etc/ysfgateway /etc/dstar-radio.*
+systemctl show -p SupplementaryGroups gospot-panel gospot-wizard gospot-stage
+# вернуть файл группе, не открывая его всем
+sudo chgrp gospot-radioconf /etc/mmdvmhost && sudo chmod 640 /etc/mmdvmhost
+```
+
+Не «чините» правами `644`: так пароль Hotspot Security достанется любой
+локальной учётной записи. Правки через Configuration, Expert или
+`sudo gospot config set` сохраняют владельца и права; см.
+[FILES.ru.md](FILES.ru.md#радио).
+
 ---
 
 ## 1. Служба не запускается — защита от заводского позывного M1ABC

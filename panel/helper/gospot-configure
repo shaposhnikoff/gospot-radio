@@ -9,9 +9,15 @@ wifi-read, wifi-write, wifi-scan, wifi-action up|down|reset
 log-levels
        -> once per board (package postinst): file logging back on for the
           radio programs GoSpot reads; see "File logging" below
+radio-modes
+       -> once per board (package postinst): world-readable radio
+          configurations to root:RADIO_CONFIG_GROUP RADIO_CONFIG_MODE (SEC-01);
+          see "Radio configuration modes" below
 
 Only the configuration files named in gospot.conf are read or written; values
-are single-line strings; comments, ordering, ownership and modes are kept.
+are single-line strings; comments, ordering, ownership and modes are kept. A
+radio configuration or controller marker the helper creates is
+root:RADIO_CONFIG_GROUP with RADIO_CONFIG_MODE (SEC-01).
 Every change is written atomically and rolled back, together with the service
 restarts, if any step fails.
 """
@@ -86,6 +92,35 @@ FILES = {name: setting_path(_SETTINGS, "CONF_" + name.upper().replace("-", "_"))
 STATE = setting_path(_SETTINGS, "DASHBOARD_STATE_DIR")
 MARKERS = {"mmdvmhost": setting_path(_SETTINGS, "MARKER_MMDVMHOST"),
            "dstarrepeater": setting_path(_SETTINGS, "MARKER_DSTARREPEATER")}
+# SEC-01: the radio configurations and markers hold network passwords. Every
+# CONF_* of gospot.conf (also those this page never edits) and both markers.
+RADIO_PATHS = {setting_path(_SETTINGS, k) for k in _SETTINGS if k.startswith("CONF_")} | set(MARKERS.values())
+RADIO_GROUP = _SETTINGS.get("RADIO_CONFIG_GROUP", "")
+if not re.fullmatch(r"0?[0-7]{3}", _SETTINGS.get("RADIO_CONFIG_MODE", "")) or not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", RADIO_GROUP):
+    raise SystemExit("gospot.conf needs RADIO_CONFIG_GROUP and RADIO_CONFIG_MODE")
+RADIO_MODE = int(_SETTINGS["RADIO_CONFIG_MODE"], 8)
+if RADIO_MODE & 0o137 or RADIO_MODE & 0o440 != 0o440:
+    raise SystemExit("RADIO_CONFIG_MODE must let the owner and the group read, and no one else")
+
+
+def radio_owner():
+    """Owner and mode of a radio configuration or marker the helper creates:
+    root:RADIO_CONFIG_GROUP with RADIO_CONFIG_MODE. Without the group (a
+    gospot package that has not created it yet) a new file stays 0644, as
+    before SEC-01, so the services can still read it; unprivileged runs
+    (tests) keep the running user."""
+    uid, gid, mode = os.geteuid(), os.getegid(), RADIO_MODE
+    if os.geteuid() == 0:
+        import grp
+        uid = 0
+        try:
+            gid = grp.getgrnam(RADIO_GROUP).gr_gid
+        except KeyError:
+            gid, mode = 0, 0o644
+
+    class Radio:
+        st_uid, st_gid, st_mode = uid, gid, mode
+    return Radio
 # A new controller marker: the modem section with no modem selected, as the
 # gospot-radio postinst seeds it (issue #28); Configuration fills Hardware.
 NEW_MARKER = "[Modem]\nHardware=\n"
@@ -112,8 +147,9 @@ LIMIT = 1 << 20
 
 # Expert > Full Edit: file, mode for a new file, services restarted after a save.
 FULL = {
-    "dmrgateway": (FILES["dmrgateway"], 0o644, ["mmdvmhost.service", "dmrgateway.service"]),
-    "gospot-remote": (FILES["gospot-remote"], 0o644, ["gospot-remote.service"]),
+    # None: a radio configuration, created as radio_owner() (SEC-01).
+    "dmrgateway": (FILES["dmrgateway"], None, ["mmdvmhost.service", "dmrgateway.service"]),
+    "gospot-remote": (FILES["gospot-remote"], None, ["gospot-remote.service"]),
     "wpaconfig": (setting_path(_SETTINGS, "WPA_SUPPLICANT_CONF"), 0o600, []),
     "cron": (setting_path(_SETTINGS, "CRONTAB_FILE"), 0o644, []),
     "rssidat": (setting_path(_SETTINGS, "GOSPOT_HOSTS_DIR") / "RSSI.dat", 0o644, []),
@@ -198,8 +234,9 @@ def keys_write(request):
 
 
 # Backup/Restore (admin/config_backup.php backup_files()): archive name ->
-# (path, mode, owner). Owner None means root. Names follow classic Pi-Star
-# archives except the GoSpot-named files below.
+# (path, mode, owner). Owner None means root; mode None is a radio
+# configuration or marker, restored as radio_owner() (SEC-01). Names follow
+# classic Pi-Star archives except the GoSpot-named files below.
 def backup_files():
     s = _SETTINGS
     files = {
@@ -209,9 +246,9 @@ def backup_files():
     for name in ("ircddbgateway", "mmdvmhost", "dstarrepeater", "dapnetgateway", "p25gateway", "m17gateway",
                  "ysfgateway", "ysf2dmr", "dgidgateway", "nxdngateway", "dmrgateway", "starnetserver",
                  "timeserver", "gospot-remote"):
-        files[name] = (FILES[name], 0o644, None)
-    files["dstar-radio.mmdvmhost"] = (MARKERS["mmdvmhost"], 0o644, None)
-    files["dstar-radio.dstarrepeater"] = (MARKERS["dstarrepeater"], 0o644, None)
+        files[name] = (FILES[name], None, None)
+    files["dstar-radio.mmdvmhost"] = (MARKERS["mmdvmhost"], None, None)
+    files["dstar-radio.dstarrepeater"] = (MARKERS["dstarrepeater"], None, None)
     files["hosts"] = (HOSTS, 0o644, None)
     files["hostname"] = (HOSTNAME, 0o644, None)
     for name, key in (("bmapi.key", "bm"), ("dapnetapi.key", "dapnet"), ("tgifapi.key", "tgif")):
@@ -315,7 +352,7 @@ def restore(blob, run=None, is_loaded=None):
 
             class Target:
                 st_uid, st_gid, st_mode = uid, gid, mode
-            replace(path, text, Target)
+            replace(path, text, Target if mode is not None else radio_owner())
             written.append(name)
         out.append(f"Installed {len(contents)} file(s).")
         if timezone:
@@ -374,12 +411,12 @@ def full_write(name, request, run=None):
     old, st = read_file(path)
     if request["revision"] != hashlib.sha256((old or "\0missing").encode()).hexdigest():
         raise Stale("file changed since it was read")
-    if st is None:
+    if st is None and new_mode is not None:
         class New:  # root:root with the page's mode
             st_uid = st_gid = 0
             st_mode = new_mode
         st = New
-    replace(path, text, st)
+    replace(path, text, st)  # a new radio configuration: radio_owner()
     try:
         for unit in units:
             run("restart", unit)
@@ -485,20 +522,16 @@ def factory_reset(request, run=None, is_loaded=None):
                 continue
             text = z.read(name).decode()
             _, st = read_file(FILES[name])
-            if st is None:
-                class New:  # root:root under sudo; the running user in unprivileged tests
-                    st_uid, st_gid = (0, 0) if os.geteuid() == 0 else (os.geteuid(), os.getegid())
-                    st_mode = 0o644
-                st = New
-            replace(FILES[name], text, st)
+            replace(FILES[name], text, st)  # a missing one: radio_owner()
             output.append(f"Restored {FILES[name]}")
     for path in list(MARKERS.values()) + [CSS_FILE]:
         if path.exists():
             path.unlink()
             output.append(f"Removed {path}")
     # Issue #28: back to the state of a fresh install, the MMDVMHost controller
-    # with no modem selected (NEW_MARKER, 0644, as the gospot-radio postinst
-    # creates it); without a marker Configuration hides MMDVMHost Configuration.
+    # with no modem selected (NEW_MARKER, radio_owner(), as the gospot-radio
+    # postinst creates it); without a marker Configuration hides MMDVMHost
+    # Configuration.
     if not any(p.exists() or p.is_symlink() for p in MARKERS.values()):
         replace(MARKERS["mmdvmhost"], NEW_MARKER, None)
         output.append(f"Created {MARKERS['mmdvmhost']} (MMDVMHost, no modem selected)")
@@ -1177,6 +1210,11 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _./+-]{0,63}")
 
 
 def replace(path, text, st):
+    """Write path atomically with st's owner and mode: the old file's stat,
+    or a class standing for a new one. A new radio configuration or marker
+    (st None) is radio_owner(); any other new file the running user's 0644."""
+    if st is None and path in RADIO_PATHS:
+        st = radio_owner()
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".gospot-")
     try:
         with os.fdopen(fd, "wb") as f:
@@ -1528,6 +1566,50 @@ def log_levels(run=None, active=None):
     return out
 
 
+# Radio configuration modes (SEC-01): once per board, the package postinst
+# moves the radio configurations and controller markers that anyone may read
+# to root:RADIO_CONFIG_GROUP with RADIO_CONFIG_MODE. Only regular root-owned
+# files with permissions for others change; a file the administrator gave
+# another owner, or already closed to others, is left as it is and named.
+RADIO_MODES_DONE = STATE / "radio-modes-migrated"
+
+
+def radio_modes():
+    """The one-time migration; returns the lines to print. The contents of
+    the files are never read."""
+    if RADIO_MODES_DONE.exists():
+        return []
+    target = radio_owner()
+    if os.geteuid() == 0 and target.st_mode != RADIO_MODE:
+        # The group is missing: changing now would lock the services out.
+        return [f"gospot: group {RADIO_GROUP} is missing; radio configuration modes left unchanged"]
+    out = []
+    for path in sorted(RADIO_PATHS):
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            continue
+        mode = stat.S_IMODE(st.st_mode)
+        if not stat.S_ISREG(st.st_mode):
+            out.append(f"gospot: {path} is not a regular file; left as it is")
+        elif not mode & 0o007:
+            continue  # already closed to others
+        elif st.st_uid != (0 if os.geteuid() == 0 else os.geteuid()):
+            out.append(f"gospot: {path} has another owner (uid {st.st_uid}); left {mode:04o}, readable by others")
+        else:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            try:
+                os.fchown(fd, -1, target.st_gid)
+                os.fchmod(fd, target.st_mode)
+            finally:
+                os.close(fd)
+            out.append(f"gospot: {path} {mode:04o} -> {target.st_mode:04o} group {RADIO_GROUP}")
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    RADIO_MODES_DONE.write_text("".join(line + "\n" for line in out) or "no change\n")
+    os.chmod(RADIO_MODES_DONE, 0o600)
+    return out
+
+
 def read():
     texts, _, revision = snapshot()
     files = {name: Ini(text).data() for name, text in texts.items() if text is not None}
@@ -1572,6 +1654,13 @@ def main():
             raw = sys.stdin.buffer.read(LIMIT + 4097)
             require(len(raw) <= LIMIT + 4096, "request too large")
             print(json.dumps(full_write(sys.argv[2], json.loads(raw.decode()))))
+        return
+    if len(sys.argv) == 2 and sys.argv[1] == "radio-modes":
+        STATE.mkdir(mode=0o700, exist_ok=True)
+        with os.fdopen(os.open(STATE / "configure.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600), "r+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for line in radio_modes():
+                print(line)
         return
     if len(sys.argv) == 2 and sys.argv[1] == "log-levels":
         STATE.mkdir(mode=0o700, exist_ok=True)

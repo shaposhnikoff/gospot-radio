@@ -16,7 +16,7 @@ set -euo pipefail
 # shellcheck source=../dashboard/gospot.conf
 source "$1"
 root=$2
-for key in SYSTEMD_UNIT_DIR GOSPOT_SBIN_DIR GOSPOT_BIN_DIR RADIO_SHARE_DIR RADIO_USER GOSPOT_LOG_DIR RADIO_RUNTIME_DIR \
+for key in SYSTEMD_UNIT_DIR GOSPOT_SBIN_DIR GOSPOT_BIN_DIR RADIO_SHARE_DIR RADIO_USER RADIO_CONFIG_GROUP GOSPOT_LOG_DIR RADIO_RUNTIME_DIR \
     RADIO_START_CHECK_SECONDS UNIT_GOSPOT_WATCHDOG UNIT_GOSPOT_REMOTE; do
   [[ -n ${!key:-} ]] || { echo "$1 has no $key" >&2; exit 1; }
 done
@@ -94,6 +94,9 @@ radio_unit() { # radio_unit UNIT TYPE NICE CONDITION EXECSTART [WANTS...]
     [[ -z $post ]] || printf '%s\n' "$post"
     [[ $nice == 0 ]] || printf 'Nice=%s\n' "$nice"
     [[ $radio_user_units != *" $unit "* ]] || printf 'User=%s\nGroup=%s\n' "$RADIO_USER" "$RADIO_USER"
+    # SEC-01: the radio configurations are readable by RADIO_CONFIG_GROUP only;
+    # a daemon that drops root to RADIO_USER keeps the group.
+    printf 'SupplementaryGroups=%s\n' "$RADIO_CONFIG_GROUP"
     printf 'Restart=on-failure\nRestartSec=5\nTimeoutStartSec=60\n\n[Install]\nWantedBy=multi-user.target\n'
   } >"$root$SYSTEMD_UNIT_DIR/$unit"
 }

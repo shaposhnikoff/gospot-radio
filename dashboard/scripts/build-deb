@@ -33,6 +33,7 @@ for script in postinst prerm postrm; do
   sed -e "s|@DASHBOARD_LIB_DIR@|$lib|g" -e "s|@WIZARD_SECRETS_HELPER@|$WIZARD_SECRETS_HELPER|g" \
     -e "s|@DASHBOARD_BM_STATE_DIR@|$DASHBOARD_BM_STATE_DIR|g" \
     -e "s|@APT_SOURCE_FILE@|$APT_SOURCE_FILE|g" -e "s|@APT_SOURCE_STATE@|$APT_SOURCE_STATE|g" \
+    -e "s|@RADIO_CONFIG_GROUP@|$RADIO_CONFIG_GROUP|g" \
     "debian/$script" >"$p/DEBIAN/$script"
   if grep -q @ "$p/DEBIAN/$script"; then echo "unresolved $script placeholder" >&2; exit 1; fi
   chmod 755 "$p/DEBIAN/$script"
@@ -77,7 +78,10 @@ for unit in gospot-stage gospot-panel gospot-wizard; do
   if grep -q '@' "$p$units/$unit.service"; then echo "unresolved placeholder in $unit.service" >&2; exit 1; fi
   # Existing pilot units are administrator files in /etc: retain them for removal.
   install -d "$p$units/$unit.service.d"
-  printf '[Service]\nExecStart=\nExecStart=%s\n' "$cmd" >"$p$units/$unit.service.d/50-gospot.conf"
+  # SEC-01: the radio configurations and markers are readable by
+  # RADIO_CONFIG_GROUP only; every GoSpot service reads them.
+  [[ $RADIO_CONFIG_GROUP =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "RADIO_CONFIG_GROUP must be a group name" >&2; exit 1; }
+  printf '[Service]\nExecStart=\nExecStart=%s\nSupplementaryGroups=%s\n' "$cmd" "$RADIO_CONFIG_GROUP" >"$p$units/$unit.service.d/50-gospot.conf"
   if [[ $unit == gospot-wizard ]]; then
     printf 'LoadCredential=\nLoadCredential=admin-password:%s/admin-password\nLoadCredential=tls-key:%s/tls-key.pem\nStateDirectory=%s\nStateDirectoryMode=0700\n' \
       "$wizard" "$wizard" "$bm_state $profiles_state" >>"$p$units/$unit.service.d/50-gospot.conf"

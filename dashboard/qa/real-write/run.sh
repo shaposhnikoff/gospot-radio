@@ -172,11 +172,24 @@ docker cp "$work/server" "$name:/usr/local/bin/gospot-wizard"
 docker cp "$fixture/systemctl-client" "$name:/usr/bin/systemctl"
 docker cp "$work/sudoers" "$name:/etc/sudoers.d/gospot-wizard"
 for f in admin-password key.pem cert.pem; do docker cp "$work/$f" "$name:/run/credentials/$f"; done
+# SEC-01: the radio configurations are root:RADIO_CONFIG_GROUP RADIO_CONFIG_MODE
+# as on a board; the stand's services run as gospot-wizard, a member of the
+# group here (SupplementaryGroups= of the units on a board).
+radio_group=$(sed -n 's/^RADIO_CONFIG_GROUP=//p' gospot.conf)
+radio_mode=$(sed -n 's/^RADIO_CONFIG_MODE=//p' gospot.conf)
+[[ -n $radio_group && -n $radio_mode ]]
+docker exec "$name" sh -eu -c '
+  groupadd --system "$1"; usermod -aG "$1" gospot-wizard
+  chown root:"$1" /etc/DMRGateway.ini /etc/MMDVM-Host.ini
+  chmod "$2" /etc/DMRGateway.ini /etc/MMDVM-Host.ini' sh "$radio_group" "$radio_mode"
+docker exec --user gospot-wizard "$name" id -Gn | grep -qw "$radio_group"
+for f in /etc/DMRGateway.ini /etc/MMDVM-Host.ini; do
+  if docker exec --user nobody "$name" cat "$f" >/dev/null 2>&1; then echo "nobody can read $f" >&2; exit 1; fi
+  docker exec --user gospot-wizard "$name" cat "$f" >/dev/null
+done
 docker exec "$name" sh -eu -c '
   chmod 755 /usr/local/bin/gospot-wizard /usr/bin/systemctl /usr/local/libexec/gospot-*
   chmod -R a+rX /usr/local/share/gospot-native-ui
-  chown mmdvm:mmdvm /etc/DMRGateway.ini /etc/MMDVM-Host.ini
-  chmod 600 /etc/DMRGateway.ini; chmod 640 /etc/MMDVM-Host.ini
   chown -R gospot-wizard:gospot-wizard /run/credentials; chmod -R go-rwx /run/credentials
   chown root:root /etc/sudoers.d/gospot-wizard /usr/local/libexec/gospot-* /usr/bin/systemctl /etc/gospot/gospot.conf
   chmod 644 /etc/gospot/gospot.conf
@@ -188,9 +201,6 @@ if $tgif; then
   docker cp "$fixture/fake_tgif.py" "$name:/usr/local/libexec/fake_tgif.py"
   docker exec "$name" sh -eu -c '
     printf "[GoSpot]\nVersion=4.3.9\n" >/etc/gospot-release
-    # Pi-Star keeps the radio configs world-readable (classic restore writes 0644);
-    # the admin page reads them to find the TGIF master and ID.
-    chmod 644 /etc/DMRGateway.ini /etc/MMDVM-Host.ini
   '
   docker exec -d "$name" python3 -I /usr/local/libexec/fake_tgif.py --settings /etc/gospot/gospot.conf \
     --cert /run/credentials/cert.pem --key /run/credentials/key.pem --log /run/gospot-qa/tgif-requests --delay 1.5
@@ -221,8 +231,6 @@ if $monitor; then
   # YSF on, with a YSFGateway stand-in (a copy of sleep: /proc/*/comm is its name).
   docker exec "$name" sh -eu -c '
     printf "\n[System Fusion]\nEnable=1\n\n[System Fusion Network]\nEnable=1\n" >>/etc/MMDVM-Host.ini
-    # World-readable as on a Pi-Star board, so the services can read the modes.
-    chmod 644 /etc/MMDVM-Host.ini
     cp /bin/sleep /usr/local/bin/YSFGateway
   '
   docker exec -d "$name" /usr/local/bin/YSFGateway infinity

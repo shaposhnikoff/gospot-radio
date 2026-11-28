@@ -127,7 +127,10 @@ bash scripts/test-deb-entry build/release-<id>/gospot_<версия>_armhf.deb
 старого файла ключа BrandMeister в postinst на временной копии) и
 `debian/test-postinst-log-levels.sh` (однократная миграция уровней журналов
 радиопрограмм в postinst, упакованным помощником на временных
-конфигурациях), а затем
+конфигурациях) и `debian/test-postinst-radio-modes.sh` (SEC-01: группа
+`RADIO_CONFIG_GROUP` создаётся до однократного перевода доступных всем
+конфигураций радиочасти на `RADIO_CONFIG_MODE`, и `SupplementaryGroups=` у
+трёх юнитов), а затем
 `scripts/test-native-runtime.mjs`, который
 проверяет, что упакованный `/etc/gospot/gospot.conf` побайтово совпадает с
 репозиторной копией, и **запускает настоящий ARM-бинарник под

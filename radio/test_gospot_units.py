@@ -117,6 +117,14 @@ class Units(unittest.TestCase):
         wants = self.read(root, "mmdvmhost.service")["Unit"]["Wants"][0].split()
         self.assertIn("dmrgateway.service", wants)
 
+    def test_every_unit_reads_the_radio_configurations_through_the_group(self):
+        # SEC-01: CONF_* and the markers are root:RADIO_CONFIG_GROUP, not world-readable.
+        r, root = self.generate()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for name in ("mmdvmhost",) + FORKING + SIMPLE + ("gospot-watchdog", "gospot-remote"):
+            svc = self.read(root, name + ".service")["Service"]
+            self.assertEqual(svc["SupplementaryGroups"], [S["RADIO_CONFIG_GROUP"]], name)
+
     def test_refuses_bad_settings(self):
         base = SETTINGS.read_text()
         for key, value, why in (("RADIO_START_CHECK_SECONDS", "0", "1-99 seconds"),

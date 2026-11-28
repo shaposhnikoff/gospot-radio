@@ -58,6 +58,14 @@ gospot-wizard   /usr/lib/gospot/panel -admin-listen :8788 \
 `METRICS_LISTEN=0.0.0.0:9101`: он открывает лишь `/metrics`, а панель
 остаётся на loopback (раздел 15.1).
 
+Три службы работают от своих учётных записей (`gospot-stage`,
+`gospot-panel`, `gospot-wizard`) и читают INI радиочасти и маркеры
+контроллера через группу `gospot-radioconf` (`SupplementaryGroups=` в их
+юнитах, `RADIO_CONFIG_GROUP`): у этих файлов права root:`gospot-radioconf`
+`640`, они закрыты для любой другой локальной учётной записи, потому что в
+них пароли сетей (SEC-01, [FILES.ru.md](FILES.ru.md#радио)). Юниты радио
+получают ту же группу.
+
 ### Вход в админку
 
 Админка работает по HTTPS с базовой HTTP-авторизацией.

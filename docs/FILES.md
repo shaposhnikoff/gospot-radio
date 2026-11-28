@@ -44,7 +44,11 @@ value, the password of the board's Linux user (`GOSPOT_LINUX_USER`, `gospot`). F
 ## Radio
 
 The radio programs keep their classic INI files, so a classic configuration
-backup restores into GoSpot.
+backup restores into GoSpot. They and the two controller markers hold network
+passwords, so they are **root:`gospot-radioconf`, `640`**
+(`RADIO_CONFIG_GROUP`, `RADIO_CONFIG_MODE`, SEC-01): the GoSpot services
+and the radio units read them through that group (`SupplementaryGroups=`),
+other local accounts cannot.
 
 | What | Path |
 |---|---|
@@ -61,9 +65,23 @@ backup restores into GoSpot.
 (not your BrandMeister account password) is `Password=` in the
 `[DMR Network N]` section of `/etc/dmrgateway`, or in `[DMR Network]` of
 `/etc/mmdvmhost` when MMDVMHost connects to the master directly
-(`Type=Direct`). These INI files are `644`: the radio programs read them as
-their own user, as on classic boards. Anyone with a shell on the board can
-read that password; keep shell accounts to people you trust.
+(`Type=Direct`). Since SEC-01 only root and the `gospot-radioconf` group read
+these files (`sudo -u nobody cat /etc/dmrgateway` is refused).
+
+How the modes come about:
+
+- **Upgrade.** Once per board the `gospot` package moves every radio INI and
+  marker that is root-owned and readable by others (the classic `644`) to
+  root:`gospot-radioconf` `640`, and lists what it changed in
+  `/var/lib/gospot/radio-modes-migrated` (`DASHBOARD_STATE_DIR`, root `600`).
+  A file with another owner, or already closed to others, is left as it is.
+  After that a mode you set yourself stays.
+- **New files** (first install, Factory Reset, Restore, a new controller
+  marker, Expert Full Edit of a missing file) are created root:`gospot-radioconf`
+  `640`. Restore writes the radio files that way even though classic Pi-Star
+  restores wrote `644`.
+- **Edits** (Configuration, Expert, profiles, Calibration) keep the owner,
+  group and mode a file has.
 
 ## API keys
 
@@ -114,5 +132,6 @@ a password.
 sudo gospot config show          # radio settings, secrets masked
 sudo gospot keys show            # which API keys are set, not their values
 sudo ls -l /etc/gospot/wizard/   # owners and modes
+stat -c '%n %U:%G %a' /etc/mmdvmhost /etc/dmrgateway   # radio INI owners and modes
 sudo gospot doctor               # host files, disk, clock, services
 ```

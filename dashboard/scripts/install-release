@@ -14,7 +14,9 @@
 # Both refuse any board but DEPLOY_HOST, keep the board's gospot.conf, and
 # compare both radio INIs (SHA-256, owner, mode) and the radio units'
 # ActiveState and InvocationID before and after; GoSpot must answer on the
-# operator and management ports afterwards. No source sync or rebuild.
+# operator and management ports afterwards. The one change allowed is the
+# gospot postinst's one-time move of a radio INI to root:RADIO_CONFIG_GROUP
+# RADIO_CONFIG_MODE (SEC-01). No source sync or rebuild.
 set -euo pipefail
 # Target board, ports and paths come from gospot.conf (see AGENTS.md).
 # shellcheck source=../gospot.conf
@@ -70,9 +72,10 @@ remote="set -eu
   test \"\$(dpkg --print-architecture)\" = armhf
   codename=\$(sed -n 's/^VERSION_CODENAME=//p' $OS_RELEASE_FILE | tr -d '\"')
   echo \"board $DEPLOY_HOST: \$codename\"
-  state() { sudo -n sha256sum $CONF_MMDVMHOST $CONF_DMRGATEWAY; stat -c '%n %U:%G %a' $CONF_MMDVMHOST $CONF_DMRGATEWAY; systemctl show -p InvocationID -p ActiveState $UNIT_MMDVMHOST $UNIT_DMRGATEWAY; }
+  state() { sudo -n sha256sum $CONF_MMDVMHOST $CONF_DMRGATEWAY; systemctl show -p InvocationID -p ActiveState $UNIT_MMDVMHOST $UNIT_DMRGATEWAY; }
+  perms() { stat -c '%n %U:%G %a' $CONF_MMDVMHOST $CONF_DMRGATEWAY; }
   since=\$(date +%s)
-  before=\$(state)
+  before=\$(state) perms_before=\$(perms)
   # apt, not dpkg -i, so a dependency missing on the board comes from the
   # archive. The board's gospot.conf is kept (postinst merges new keys into
   # it), as the Update page does.
@@ -134,7 +137,20 @@ remote+="
   for unit in gospot-stage gospot-wizard gospot-panel gospot-hostfiles.timer; do check \"unit \$unit\" systemctl is-active \"\$unit\"; done
   ready 'management listener (HTTPS 401 on $MANAGEMENT_PORT)' management
   ready 'operator page (bytes of index.html on $OPERATOR_PORT)' operator
-  after=\$(state)
+  after=\$(state) perms_after=\$(perms)
+  # SEC-01: a changed owner or mode must be the one-time move to the radio group.
+  sec01=
+  if [ \"\$perms_before\" != \"\$perms_after\" ]; then
+    if printf '%s\\n' \"\$perms_after\" | while read -r f o m; do
+         printf '%s\\n' \"\$perms_before\" | grep -qxF \"\$f \$o \$m\" || [ \"\$o \$m\" = 'root:$RADIO_CONFIG_GROUP ${RADIO_CONFIG_MODE#0}' ] || exit 1
+       done; then
+      sec01=' (moved to root:$RADIO_CONFIG_GROUP ${RADIO_CONFIG_MODE#0} once, SEC-01)'
+    else
+      before=\"\$before
+\$perms_before\" after=\"\$after
+\$perms_after\"
+    fi
+  fi
   if [ \"\$before\" != \"\$after\" ]; then
     echo 'FAIL radio state: the radio INIs or units changed during the install (- before, + after)' >&2
     b=\$(mktemp) a=\$(mktemp)
@@ -145,7 +161,7 @@ remote+="
     journalctl --no-pager -o short-precise --since \"@\$since\" -u $UNIT_MMDVMHOST -u $UNIT_DMRGATEWAY >&2 || :
     exit 1
   fi
-  echo 'PASS both packages installed ($mode): operator bytes match; both radio INIs, ownership, modes, unit states and InvocationIDs unchanged'
+  echo \"PASS both packages installed ($mode): operator bytes match; both radio INIs, ownership, modes\$sec01, unit states and InvocationIDs unchanged\"
 "
 ssh=(ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "$remote")
 if [[ $mode == release ]]; then

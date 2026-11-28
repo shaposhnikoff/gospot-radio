@@ -57,3 +57,14 @@ rm -f "$ds"; ln -s "$t/nowhere" "$ds"
 seed_markers >out6
 [[ ! -e $mm && -L $ds && ! -s out6 ]]
 echo "PASS seed-configs markers: no marker -> $mm with [Modem] Hardware= (0644, no modem selected); existing marker (0600, modem and password) untouched; DStarRepeater marker (or a symlink in its place) -> no MMDVMHost marker"
+
+# SEC-01: with RADIO_CONFIG_GROUP (here the running user's group) new files
+# and the marker are RADIO_CONFIG_MODE in that group; an unknown group keeps 0644.
+rm -rf etc; mkdir etc
+grp=$(id -gn)
+RADIO_CONFIG_GROUP=$grp RADIO_CONFIG_MODE=0640 "$here/seed-configs" seed defaults.zip table "$mm" "$ds" >out7 2>/dev/null
+[[ $(stat -c '%G %a' etc/ysfgateway) == "$grp 640" && $(stat -c '%G %a' "$mm") == "$grp 640" ]]
+rm -rf etc; mkdir etc
+RADIO_CONFIG_GROUP=no-such-group-sec01 "$here/seed-configs" seed defaults.zip table "$mm" "$ds" >out8 2>/dev/null
+[[ $(stat -c %a etc/ysfgateway) == 644 && $(stat -c %a "$mm") == 644 ]]
+echo "PASS seed-configs modes: with RADIO_CONFIG_GROUP new configurations and the marker are RADIO_CONFIG_MODE in that group; without the group 0644"
