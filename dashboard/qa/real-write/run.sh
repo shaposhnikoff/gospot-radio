@@ -40,6 +40,9 @@ if [[ ${1:-} == --profiles ]]; then scenario+=(--profiles); shift; fi
 # --cli: CLI-01, the gospot command line inside the container next to the page.
 cli=false
 if [[ ${1:-} == --cli ]]; then scenario+=(--cli); cli=true; shift; fi
+# --setup: WIZ-01 Quick Setup on a fresh state, with the factory admin password.
+setup=false
+if [[ ${1:-} == --setup ]]; then scenario+=(--setup); setup=true; shift; fi
 if (($#)); then
   [[ $# == 2 && $1 == --dist ]] || { echo "Usage: $0 [--dist build/release-.../ui]" >&2; exit 2; }
   dist=$(realpath -e "$2")
@@ -83,6 +86,7 @@ sed -e 's/^Callsign=NOCALL$/Callsign=DEMO1/' -e 's/^Id=1$/Id=10001/' "$template/
 sed -e 's/^Address=master.invalid$/Address=192.0.2.11/' -e 's/^Id=1$/Id=10001/' \
     -e 's/^Password=$/Password=test-only/' "$template/DMRGateway.ini" >"$work/DMRGateway.ini"
 openssl rand -hex 20 >"$work/admin-password"
+if $setup; then printf 'raspberry\n' >"$work/admin-password"; fi
 openssl req -x509 -nodes -newkey rsa:2048 -days 1 -keyout "$work/key.pem" -out "$work/cert.pem" \
   -subj /CN=127.0.0.1 -addext 'subjectAltName=IP:127.0.0.1' 2>/dev/null
 sed 's|@DASHBOARD_LIB_DIR@|/usr/local/libexec|g' debian/sudoers >"$work/sudoers"
