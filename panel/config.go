@@ -239,6 +239,8 @@ func applySettings(s settings) error {
 	}
 	prof, profErrs := parseProfileSettings(s)
 	errs = append(errs, profErrs...)
+	setupCalls, setupErrs := parseSetupSettings(s)
+	errs = append(errs, setupErrs...)
 	if len(errs) > 0 {
 		return fmt.Errorf("invalid settings: %s", strings.Join(errs, "; "))
 	}
@@ -268,6 +270,7 @@ func applySettings(s settings) error {
 	cfgPanelAddress = panelAddr
 	monitorCfg = mon
 	profileCfg = prof
+	setupFactoryCallsigns = setupCalls
 	metricsCfg = met
 	return nil
 }

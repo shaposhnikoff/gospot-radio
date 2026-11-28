@@ -532,6 +532,30 @@ func captureProfile(c *cfgContext) map[string]string {
 	return out
 }
 
+// captureProfileForm is what "save" stores for a form the Configuration page
+// would post, without applying it (Quick Setup's new profile): the listed
+// controls the page shows for that form, its mode switches revealing their
+// sections, with the posted values. A form the page's Apply would refuse is
+// refused the same way.
+func captureProfileForm(c *cfgContext, form cfgForm) (map[string]string, error) {
+	if _, err := planCfgApply(c, c.St.Revision, form); err != nil {
+		return nil, err
+	}
+	shown := cfgConfigValues(buildCfgPage(cfgEffective(c, form)))
+	out := map[string]string{}
+	for _, k := range profileCfg.controls {
+		v, ok := shown[k]
+		if !ok {
+			continue
+		}
+		if fv, posted := form[k]; posted {
+			v = fv
+		}
+		out[k] = v
+	}
+	return out, nil
+}
+
 // profileForm is the form the Configuration page posts after the operator
 // types the profile's values: every shown control, the profile's values over
 // them, and the controls its mode switches reveal (as the page's preview
@@ -820,6 +844,9 @@ func serveProfiles(w http.ResponseWriter, r *http.Request, run configHelperFunc,
 			Revision    string         `json:"revision"`
 			Pinned      *bool          `json:"pinned"`
 			Profile     *profileExport `json:"profile"`
+			// Form: "save" stores what this Configuration form would set
+			// instead of the current settings (Quick Setup, WIZ-01).
+			Form cfgForm `json:"form"`
 		}
 		if !profileDecode(w, r, &in) {
 			return
@@ -833,7 +860,14 @@ func serveProfiles(w http.ResponseWriter, r *http.Request, run configHelperFunc,
 				http.Error(w, "Не удалось прочитать конфигурацию", 502)
 				return
 			}
-			values := captureProfile(&cfgContext{St: state, Now: now()})
+			c := &cfgContext{St: state, Now: now()}
+			values := captureProfile(c)
+			if in.Form != nil {
+				if values, err = captureProfileForm(c, in.Form); err != nil {
+					profileFailure(w, err)
+					return
+				}
+			}
 			p, err := createProfile(in.Name, in.Description, values, now())
 			if err != nil {
 				profileFailure(w, err)

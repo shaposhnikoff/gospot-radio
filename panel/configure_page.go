@@ -571,6 +571,10 @@ func serveConfigure(w http.ResponseWriter, r *http.Request, run configHelperFunc
 			// Preview: the sections this form's mode switches would show;
 			// nothing is written (CFG-01).
 			Preview bool `json:"preview"`
+			// Plan: what this Apply would write, "was -> will be" with
+			// secrets masked, or the refusal it would get; nothing is
+			// written (Quick Setup, WIZ-01).
+			Plan bool `json:"plan"`
 		}
 		if !maintenancePost(w, r, &in) {
 			return
@@ -586,6 +590,10 @@ func serveConfigure(w http.ResponseWriter, r *http.Request, run configHelperFunc
 			return
 		} else if err != nil {
 			http.Error(w, "Apply failed", 500)
+			return
+		}
+		if in.Plan {
+			writeJSON(w, 200, cfgPlanReply(c, req))
 			return
 		}
 		if req.Changes == nil && req.System == nil {
@@ -605,6 +613,9 @@ func serveConfigure(w http.ResponseWriter, r *http.Request, run configHelperFunc
 			}
 			http.Error(w, e.Error, 422)
 		default:
+			if req.System["password"] != nil {
+				adminPasswordChanged.Store(true)
+			}
 			writeJSON(w, 200, cfgApplyReply(c, req, out))
 		}
 	default:
@@ -646,6 +657,24 @@ func cfgApplyReply(c *cfgContext, req configChange, helperOut []byte) map[string
 	sort.Strings(system)
 	reply["system"] = system
 	return reply
+}
+
+// cfgPlanReply is the answer to a plan request: the changes an Apply of the
+// same form would make, as its summary card lists them (secret values masked,
+// system settings by name only), whether it restarts the radio and the units
+// it would enable at boot. Nothing is written.
+func cfgPlanReply(c *cfgContext, req configChange) map[string]any {
+	system := []string{}
+	for op := range req.System {
+		system = append(system, op)
+	}
+	sort.Strings(system)
+	enable := req.Enable
+	if enable == nil {
+		enable = []string{}
+	}
+	return map[string]any{"revision": c.St.Revision, "changes": profileKeyChanges(c, req), "system": system,
+		"restart": len(req.Restart) > 0, "enable": enable}
 }
 
 // Helpers shared by the section files.

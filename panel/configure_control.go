@@ -44,7 +44,7 @@ func init() {
 	registerCfgSection(cfgSectionImpl{ID: "hardware-info", Order: 10, Build: buildCtlHardwareInfo})
 	registerCfgSection(cfgSectionImpl{ID: "control-software", Order: 20, Build: buildCtlControl})
 	registerCfgSection(cfgSectionImpl{ID: "mmdvmhost", Order: 30, Build: buildCtlMMDVM})
-	registerCfgSection(cfgSectionImpl{ID: "general", Order: 40, Build: buildCtlGeneral, Apply: applyCtl})
+	registerCfgSection(cfgSectionImpl{ID: "general", Order: 40, Build: buildCtlGeneral, Apply: applyCtl, Reveal: revealCtlTRX})
 }
 
 // Environment probes, replaceable in tests.
@@ -323,8 +323,8 @@ func buildCtlControl(c *cfgContext) *cfgSection {
 			}},
 			{ID: "trxMode", Cells: []cfgCell{
 				ctlLabel("Controller Mode:", "TRX Mode", "Choose the mode type Simplex node or Duplex repeater."),
-				ctlSpan(td(ctlRadio("trxMode", ctlTRXValue(c),
-					linkOption{"SIMPLEX", "Simplex Node "}, linkOption{"DUPLEX", "Duplex Repeater (or Half-Duplex on Hotspots)"}))),
+				ctlSpan(td(ctlReveal(ctlRadio("trxMode", ctlTRXValue(c),
+					linkOption{"SIMPLEX", "Simplex Node "}, linkOption{"DUPLEX", "Duplex Repeater (or Half-Duplex on Hotspots)"})))),
 			}},
 		},
 	}
@@ -1080,9 +1080,11 @@ var (
 // order (spec 7.2).
 func applyCtl(c *cfgContext, f cfgForm, p *cfgPlan) error {
 	w := ctlWriter{c, p}
+	// Deviation: the IDs follow the mode switches (ctlApplyIDs), so that a
+	// DMR ID typed into the row a switched-on mode revealed is saved with it.
 	steps := []func(ctlWriter, cfgForm) error{
 		ctlApplyController, ctlApplyLocation, ctlApplyAPRSHost, ctlApplyFrequency, ctlApplyCallsign,
-		ctlApplyTRX, ctlApplyIDs, ctlApplyHangTimes, ctlApplyHardware, ctlApplyModes, ctlApplyDisplay,
+		ctlApplyTRX, ctlApplyHangTimes, ctlApplyHardware, ctlApplyModes, ctlApplyIDs, ctlApplyDisplay,
 		ctlApplyNode, ctlApplySystem,
 	}
 	for _, step := range steps {
@@ -1418,9 +1420,35 @@ func ctlApplyTRX(w ctlWriter, f cfgForm) error {
 	return nil
 }
 
-// dmrId (l.1468-1479) and nxdnId (l.1505-1510).
+// revealCtlTRX stages the RX frequency the Controller Mode leaves (as
+// ctlApplyTRX does) when the form switches between Simplex and Duplex, so
+// the page shows the RX and TX rows of a duplex choice, or the single
+// frequency row of a simplex one, before anything is saved (CFG-01).
+func revealCtlTRX(c *cfgContext, f cfgForm, p *cfgPlan) {
+	mode := ctlPost(f, "trxMode")
+	if !c.has(ctlMM) || (mode != "SIMPLEX" && mode != "DUPLEX") || mode == ctlTRXValue(c) {
+		return
+	}
+	rx, tx := c.get(ctlMM, "Info", "RXFrequency"), c.get(ctlMM, "Info", "TXFrequency")
+	switch {
+	case mode == "DUPLEX" && rx == tx:
+		if n, err := strconv.ParseInt(tx, 10, 64); err == nil {
+			p.set(ctlMM, "Info", "RXFrequency", strconv.FormatInt(n-1, 10))
+		}
+	case mode == "SIMPLEX" && rx != tx:
+		p.set(ctlMM, "Info", "RXFrequency", tx)
+	}
+}
+
+// dmrId (l.1468-1479) and nxdnId (l.1505-1510). The rows are shown for the
+// modes the form switches on (CFG-01: the preview shows them at once), so
+// they are read when the mode is on after this Apply, not only when it was
+// on before it; the switches are staged by ctlApplyModes, which runs first.
 func ctlApplyIDs(w ctlWriter, f cfgForm) error {
-	if v := ctlPost(f, "dmrId"); v != "" && ctlDMRIdVisible(w.c) {
+	on := func(section string) bool { return w.p.value(ctlMM, section, "Enable") == "1" }
+	dmrShown := ctlMMDVMVisible(w.c) && (on("DMR") || on("P25") || on("System Fusion"))
+	nxdnShown := ctlMMDVMVisible(w.c) && on("NXDN")
+	if v := ctlPost(f, "dmrId"); v != "" && dmrShown {
 		// Deviation: the reference truncates the ID to 7 digits although
 		// the field accepts 9 (l.1471); the full ID is kept here.
 		if !ctlDigitsRe.MatchString(v) || len(v) > 9 {
@@ -1434,7 +1462,7 @@ func ctlApplyIDs(w ctlWriter, f cfgForm) error {
 		w.set("dmr2nxdn", "DMR Network", "Id", v)
 		w.set("dgidgateway", "General", "Id", v)
 	}
-	if v := ctlPost(f, "nxdnId"); v != "" && ctlNXDNIdVisible(w.c) {
+	if v := ctlPost(f, "nxdnId"); v != "" && nxdnShown {
 		// Deviation: an ID above 65535 is refused; the reference removed
 		// the key from the file instead.
 		n, err := strconv.Atoi(v)
