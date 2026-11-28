@@ -1,12 +1,61 @@
-# GoSpot
+<p align="center">
+  <img src="docs/brand/icon.svg" alt="Логотип GoSpot" width="128" height="128">
+</p>
 
-Панель и радиостек цифрового голосового хотспота на Raspberry Pi: раскладка
-файлов совместима с Pi-Star, PHP в системе нет.
+<h1 align="center">GoSpot</h1>
 
-English version: [README.md](README.md) · Установка:
-[docs/INSTALL.ru.md](docs/INSTALL.ru.md)
+<p align="center">
+  <b>Панель и радиостек цифрового голосового хотспота на Raspberry Pi —<br>
+  раскладка файлов совместима с Pi-Star, PHP в системе нет.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/shaposhnikoff/gospot-radio/actions/workflows/deb-release.yml"><img src="https://img.shields.io/github/actions/workflow/status/shaposhnikoff/gospot-radio/deb-release.yml?branch=main&amp;label=build" alt="Состояние сборки"></a>
+  <a href="https://github.com/shaposhnikoff/gospot-radio/releases/latest"><img src="https://img.shields.io/github/v/release/shaposhnikoff/gospot-radio?label=release" alt="Последний релиз"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue" alt="Лицензия: GPL-2.0-or-later"></a>
+  <a href="docs/INSTALL.ru.md"><img src="https://img.shields.io/badge/platform-Raspberry%20Pi%20%C2%B7%20armhf%20%C2%B7%20Debian%20bookworm%2Ftrixie-c51a4a" alt="Платформа: Raspberry Pi, armhf, Debian bookworm/trixie"></a>
+  <a href="https://shaposhnikoff.github.io/gospot-repo/"><img src="https://img.shields.io/website?url=https%3A%2F%2Fshaposhnikoff.github.io%2Fgospot-repo%2F&amp;label=apt%20repo" alt="apt-репозиторий"></a>
+  <a href="https://github.com/shaposhnikoff/gospot-radio/discussions"><img src="https://img.shields.io/github/discussions/shaposhnikoff/gospot-radio?label=discussions" alt="Обсуждения"></a>
+</p>
+
+<p align="center">
+  <a href="README.md">EN</a> | <b>RU</b>
+  &nbsp;·&nbsp; <a href="docs/INSTALL.ru.md">Установка</a>
+  &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/wiki">Wiki</a>
+  &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/discussions">Обсуждения</a>
+  &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/releases">Релизы</a>
+</p>
 
 ![Панель оператора GoSpot на живой плате](docs/screenshots/dashboard.png)
+
+## Почему GoSpot
+
+- **Быстро и легко.** Один бинарник на Go отдаёт операторскую панель,
+  админку и API; интерфейс — заранее собранный бандл Svelte. Ни PHP, ни
+  PHP-FPM, ни nginx — на каждой загрузке страницы ничего не интерпретируется.
+- **Совместимость с Pi-Star.** Те же файлы конфигурации радиочасти на тех же
+  местах: готовая настройка продолжает работать, классическая резервная копия
+  восстанавливается.
+- **Безопасная запись.** Каждое изменение проверяется, сверяется с ревизией
+  формы и откатывается, если служба не поднялась.
+- **По-дебиановски.** Два пакета из подписанного
+  [apt-репозитория](https://shaposhnikoff.github.io/gospot-repo/), обновление
+  через `apt` и готовый образ Raspberry Pi OS Trixie.
+- **Автоматизируется.** Командная строка `gospot` делает то же, что и
+  страницы, с `--json`, поверх описанного [HTTP API](docs/API.ru.md).
+- **Проверено.** Юнит-тесты, 19 сценариев в браузере с настоящим бэкендом,
+  81 офлайн-проверка образа и 23 проверки загруженной системы.
+
+## Содержание
+
+- [Что такое GoSpot](#что-такое-gospot) · [Чем GoSpot не является](#чем-gospot-не-является)
+  · [Совместимость с Pi-Star](#совместимость-с-pi-star)
+- [Что уже работает](#что-уже-работает) · [Поддерживаемое оборудование и ОС](#поддерживаемое-оборудование-и-ос)
+  · [Быстрый старт](#быстрый-старт)
+- [Структура репозитория](#структура-репозитория) · [Как это проверено](#как-это-проверено)
+- [Поддержка и участие](#поддержка-и-участие) ·
+  [Лицензии и авторство](#лицензии-и-авторство) · [Что запланировано](#что-запланировано)
+  · [Семейство GoSpot](#семейство-gospot)
 
 ## Что такое GoSpot
 
@@ -163,11 +212,18 @@ OS. Оба пути, включая переход с существующей �
   `chroot` и qemu-user, первая загрузка, три службы и все слушатели; см.
   [docs/IMAGE-TESTING.ru.md](docs/IMAGE-TESTING.ru.md).
 
-## Куда сообщать о проблемах
+## Поддержка и участие
 
-Ошибки, вопросы и пожелания — <https://github.com/shaposhnikoff/gospot-radio/issues>;
-релизы (оба пакета `.deb`, образ, контрольные суммы) —
-<https://github.com/shaposhnikoff/gospot-radio/releases>.
+- **Вопросы и идеи:** [Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions);
+  руководства — в [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki).
+  Подробнее — [SUPPORT.ru.md](.github/SUPPORT.ru.md).
+- **Ошибки и пожелания:** [Issues](https://github.com/shaposhnikoff/gospot-radio/issues/new/choose),
+  формы спрашивают плату, ОС, `gospot version` и `gospot doctor`.
+- **Уязвимости:** приватно, как описано в [SECURITY.ru.md](.github/SECURITY.ru.md).
+- **Код и документация:** см. [CONTRIBUTING.ru.md](.github/CONTRIBUTING.ru.md);
+  все участники следуют [Кодексу поведения](.github/CODE_OF_CONDUCT.ru.md).
+- **Релизы** (оба пакета `.deb`, образ, контрольные суммы):
+  <https://github.com/shaposhnikoff/gospot-radio/releases>.
 
 ## Лицензии и авторство
 
@@ -180,7 +236,12 @@ DStarRepeater, MMDVMCal и межрежимные мосты. Они остаю�
 раскладку системы, формат конфигураций и поведение панели. GoSpot —
 независимый проект: это не Pi-Star и это не одобрено Pi-Star.
 
-Собственный код GoSpot пока без файла лицензии.
+Собственный код GoSpot — свободное программное обеспечение: его можно
+распространять и изменять на условиях GNU General Public License, как она
+опубликована Free Software Foundation, версии 2 или (по вашему выбору) любой
+более поздней версии (SPDX: `GPL-2.0-or-later`). Он распространяется в
+надежде, что будет полезен, но БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ; полный текст — в
+[LICENSE](LICENSE).
 
 ## Что запланировано
 
@@ -191,12 +252,13 @@ BrandMeister, профили как в openSPOT,
 [GitHub Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions),
 руководства — [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki).
 
-## Репозитории GoSpot
+## Семейство GoSpot
 
-- gospot-radio (этот) — дашборд, радиопакеты, образ ОС и документация.
-- [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) —
-  справочники и базы ID из первоисточников на GitHub Pages и клиент
-  `HostFilesUpdate.sh`, который ставит `gospot-radio`.
-- [gospot-repo](https://github.com/shaposhnikoff/gospot-repo) — подписанный
-  apt-репозиторий для `gospot` и `gospot-radio`:
-  <https://shaposhnikoff.github.io/gospot-repo/>.
+| Репозиторий | Что это |
+| --- | --- |
+| **gospot-radio** (этот) | Дашборд, радиопакеты, образ ОС и документация |
+| [gospot-repo](https://github.com/shaposhnikoff/gospot-repo) | Подписанный apt-репозиторий для `gospot` и `gospot-radio`: <https://shaposhnikoff.github.io/gospot-repo/> |
+| [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) | Справочники и базы ID из первоисточников: <https://shaposhnikoff.github.io/gospot-hostfiles/>, и клиент `HostFilesUpdate.sh`, который ставит `gospot-radio` |
+
+Руководства — [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki),
+вопросы и идеи — [Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions).

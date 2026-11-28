@@ -1,0 +1,48 @@
+name: Feature request / Пожелание
+description: Suggest a new feature or a change in behaviour. / Предложить новую функцию или изменение поведения.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the [issues](https://github.com/shaposhnikoff/gospot-radio/issues?q=is%3Aissue) and [docs/BACKLOG.md](https://github.com/shaposhnikoff/gospot-radio/blob/main/docs/BACKLOG.md) first; open ideas are welcome in [Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions).
+
+        Сначала проверьте [issues](https://github.com/shaposhnikoff/gospot-radio/issues?q=is%3Aissue) и [docs/BACKLOG.md](https://github.com/shaposhnikoff/gospot-radio/blob/main/docs/BACKLOG.md); сырые идеи — в [Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions). Писать можно по-русски.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Задача
+      description: What do you want to do that GoSpot does not let you do today? / Что вы хотите сделать, а GoSpot сейчас не даёт?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution / Как это могло бы работать
+      description: Page, setting or command, and what it should do. / Страница, настройка или команда и что она должна делать.
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: In the classic dashboard? / Есть ли в классической панели?
+      description: If the classic dashboard GoSpot follows has this, say where (menu, page, field). / Если это есть в классической панели, укажите где (меню, страница, поле).
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives / Альтернативы
+      description: Workarounds you use now, or other ways to solve it. / Чем обходитесь сейчас или как ещё можно решить.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / Где
+      multiple: true
+      options:
+        - Operator panel / Панель оператора
+        - Administration / Админка
+        - Kiosk
+        - Command line / Командная строка
+        - Radio services / Радиослужбы
+        - Image / Образ
+        - Packages, apt / Пакеты, apt
+        - Documentation / Документация
