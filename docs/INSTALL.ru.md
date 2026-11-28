@@ -194,6 +194,29 @@ sudo apt install gospot gospot-radio
 `gospot.conf` и конфигурации радиослужб сохраняются, как при любом
 обновлении.
 
+**После обновления панель состояния слушает только loopback.** У
+`gospot-panel` (`PANEL_PORT`, 8787: `/api/dashboard`, `/api/status`,
+`/metrics`) нет входа. Выпуски до `PANEL_LISTEN_ADDRESS` слушали все
+интерфейсы; обновление дописывает в ваш `gospot.conf`
+`PANEL_LISTEN_ADDRESS=127.0.0.1` (неизменённый файл заменяется новым с тем же
+значением), так что после него панель отвечает только на самой плате.
+Панель оператора и админка продолжают работать: они читают панель на плате.
+Если Prometheus опрашивает `http://<плата>:8787/metrics`, откройте доступ
+снова — либо только к метрикам на отдельном порту, либо ко всей панели, как
+раньше:
+
+```sh
+sudo sed -i 's/^METRICS_LISTEN=.*/METRICS_LISTEN=0.0.0.0:9101/' /etc/gospot/gospot.conf      # опрашивать <плата>:9101
+# или: sudo sed -i 's/^PANEL_LISTEN_ADDRESS=.*/PANEL_LISTEN_ADDRESS=0.0.0.0/' /etc/gospot/gospot.conf
+sudo systemctl restart gospot-panel
+```
+
+См. [OPERATION.ru.md, раздел 15](OPERATION.ru.md#15-метрики-prometheus-и-grafana).
+
+Обновление также удаляет файл ключа BrandMeister, который прежние выпуски
+держали в `/var/lib/gospot-bm/api-key` (`DASHBOARD_BM_STATE_DIR`); рабочий
+ключ — `BM_API_KEY_FILE` (`/etc/bmapi.key`), он остаётся.
+
 #### Источник, который ведёт пакет `gospot`
 
 Пакет `gospot` ставит ключ подписи в `/usr/share/keyrings/gospot.gpg`

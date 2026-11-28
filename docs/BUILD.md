@@ -113,15 +113,19 @@ bash scripts/test-deb-entry build/release-<id>/gospot_<version>_armhf.deb
 ```
 
 That unpacks the package with `dpkg-deb -R`, re-runs `audit-native.mjs`, runs
-`debian/test-apt-package.sh` (the apt key, helper and maintainer scripts), and
-then runs `scripts/test-native-runtime.mjs`, which asserts the packaged
+`debian/test-apt-package.sh` (the apt key, helper and maintainer scripts) and
+`debian/test-postinst-bm-key.sh` (the postinst removal of the old
+BrandMeister key file on a scratch copy), and then runs
+`scripts/test-native-runtime.mjs`, which asserts the packaged
 `/etc/gospot/gospot.conf` is byte-identical to the repository copy and **starts
 the real ARM binary under `qemu-arm-static`** to check the operator HTML and
 assets byte for byte, `/runtime.json`, `404` for `/not-installed.php`, `405`
 for `POST /`, the `/admin/configure.php` → `https://…:8788/manage/#configuration`
 redirect, and the HTTPS management listener (anonymous `401`, Basic
-`gospot:<password>` `200` with byte-identical HTML and assets). Set
-`NATIVE_BROWSER=1` for an extra browser pass.
+`gospot:<password>` `200` with byte-identical HTML and assets), and that the
+`gospot-panel` unit passes no `-listen` and the status panel binds
+`127.0.0.1` only with the packaged `PANEL_LISTEN_ADDRESS` (every interface
+with `0.0.0.0`). Set `NATIVE_BROWSER=1` for an extra browser pass.
 
 ## 3. The radio package (`gospot-radio`)
 

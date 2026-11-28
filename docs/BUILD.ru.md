@@ -117,7 +117,9 @@ bash scripts/test-deb-entry build/release-<id>/gospot_<версия>_armhf.deb
 
 Этот скрипт распаковывает пакет через `dpkg-deb -R`, снова запускает
 `audit-native.mjs`, запускает `debian/test-apt-package.sh` (ключ apt,
-помощник и maintainer-скрипты), а затем `scripts/test-native-runtime.mjs`, который
+помощник и maintainer-скрипты) и `debian/test-postinst-bm-key.sh` (удаление
+старого файла ключа BrandMeister в postinst на временной копии), а затем
+`scripts/test-native-runtime.mjs`, который
 проверяет, что упакованный `/etc/gospot/gospot.conf` побайтово совпадает с
 репозиторной копией, и **запускает настоящий ARM-бинарник под
 `qemu-arm-static`**, сверяя побайтово HTML и ресурсы панели оператора,
@@ -125,8 +127,10 @@ bash scripts/test-deb-entry build/release-<id>/gospot_<версия>_armhf.deb
 перенаправление `/admin/configure.php` →
 `https://…:8788/manage/#configuration` и HTTPS-слушатель управления
 (анонимно `401`, с Basic `gospot:<пароль>` — `200` с побайтово совпадающими
-HTML и ресурсами). Переменная `NATIVE_BROWSER=1` добавляет проход через
-браузер.
+HTML и ресурсами), а также что юнит `gospot-panel` не передаёт `-listen`, а
+панель состояния слушает только `127.0.0.1` с упакованным
+`PANEL_LISTEN_ADDRESS` (все интерфейсы — с `0.0.0.0`). Переменная
+`NATIVE_BROWSER=1` добавляет проход через браузер.
 
 ## 3. Пакет радиоплатформы (`gospot-radio`)
 

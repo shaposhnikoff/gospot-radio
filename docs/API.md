@@ -33,15 +33,17 @@ Contents:
 
 | Listener | Unit and flag | Port (`gospot.conf`) | Transport | Login | Methods |
 | --- | --- | --- | --- | --- | --- |
-| Status panel | `gospot-panel`, `-listen :PANEL_PORT` | `PANEL_PORT=8787` (and `METRICS_LISTEN`) | HTTP | none | GET, HEAD |
+| Status panel | `gospot-panel`, no flag: `PANEL_LISTEN_ADDRESS:PANEL_PORT` | `PANEL_LISTEN_ADDRESS=127.0.0.1`, `PANEL_PORT=8787` (and `METRICS_LISTEN`) | HTTP | none | GET, HEAD |
 | Operator page | `gospot-stage`, `-operator-listen :OPERATOR_PORT` | `OPERATOR_PORT=8789` | HTTP | none | GET and HEAD only; anything else is `405` |
 | Management | `gospot-wizard`, `-admin-listen :MANAGEMENT_PORT` | `MANAGEMENT_PORT=8788` | HTTPS (the board's own certificate) | HTTP Basic, user `gospot` | GET, HEAD (pages), POST (changes, with a CSRF token) |
 
 * **Status panel** (`panel/main.go`). The data collector: it follows the
-  radio logs, builds the dashboard document and serves it. The unit binds
-  every interface (`-listen :8787`), but GoSpot treats it as internal: the
+  radio logs, builds the dashboard document and serves it. It has no login,
+  so it listens on the loopback only (`PANEL_LISTEN_ADDRESS=127.0.0.1`): the
   other two listeners reach it on `http://127.0.0.1:PANEL_PORT`. From another
-  machine read the same documents through the operator page. With
+  machine read the same documents through the operator page, or open the
+  panel with `PANEL_LISTEN_ADDRESS=0.0.0.0` (or `::`, or a board address) in
+  `gospot.conf` and restart `gospot-panel`. With
   `METRICS_ENABLE=1` it also serves the Prometheus `/metrics`, the one route
   only this listener has.
 * **Operator page** (`panel/operator.go`). The public, read-only dashboard
@@ -184,10 +186,6 @@ dmr
 firewall
 adminpass
 ```
-
-The station wizard form (`POST /` on the management port) is the one
-exception: it takes the token as a form field, see
-[the station wizard](#get-post--management-get-manageapiconfig).
 
 ---
 
@@ -338,9 +336,11 @@ refreshing itself every 15 seconds. Any other path on this listener is `404`.
 Prometheus metrics (`panel/metrics.go`, MET-01), **off by default**: only with
 `METRICS_ENABLE=1` in `gospot.conf`; with `0` the route does not exist
 (`404`) and nothing is collected. `METRICS_LISTEN=panel` (the default) serves
-it here on `PANEL_PORT`; `METRICS_LISTEN=<[IP]:port>` (for example
-`127.0.0.1:9101`) serves it on a listener of its own that has only
-`/metrics`, and the panel port then answers `404`. The operator port never
+it here on `PANEL_PORT`, at the panel's `PANEL_LISTEN_ADDRESS` (loopback by
+default); `METRICS_LISTEN=<[IP]:port>` (for example `0.0.0.0:9101` for a
+Prometheus on the LAN, or `127.0.0.1:9101`) serves it on a listener of its
+own that has only `/metrics`, at that address, and the panel port then
+answers `404`. The operator port never
 serves or proxies it. No password; no secrets, addresses or callsigns in the
 labels. `GET` and `HEAD`, `Content-Type: text/plain; version=0.0.4`; the
 document is rebuilt at most once a second.
@@ -454,7 +454,7 @@ Old Pi-Star bookmarks get `302`:
 | `/admin/live_modem_log.php` | `https://<host>:8788/manage/#logs` |
 | `/admin/config_backup.php` | `https://<host>:8788/manage/#backup` |
 | `/admin/sysinfo.php` | `https://<host>:8788/manage/#system` |
-| `/admin/download_modem_log.php` | `https://<host>:8788/manage/api/log/download` |
+| `/admin/download_modem_log.php` | `https://<host>:8788/manage/api/livelog/download` (today's log of the controller, MMDVMHost or DStarRepeater, as the classic page) |
 
 `<host>` is the name the request used, with `MANAGEMENT_PORT`.
 
@@ -588,24 +588,6 @@ journal entries of a unit (`<unit>-<date>.log`, at most 8 MiB). Parameters
 `source` and `day`; `offset` and `cursor` are `400`. `404` when the file does
 not exist.
 
-### `GET /manage/api/log`, `GET /manage/api/log/download`
-
-The radio log view (`panel/logview.go`): up to 64 recent journal records of
-the current boot from the MMDVMHost and DMRGateway units, reduced to a fixed
-set of events (modem open/close and errors, network login state, DMR call
-start/end with duration and BER). No parameters. Newest first.
-
-```json
-{"rows": [{"at": "2026-11-27T23:34:03.12Z", "source": "DMRGateway", "level": "message",
-           "message": "Logged into the master successfully"}]}
-```
-
-`level`: `debug`, `message`, `info`, `warning`, `error`, `fatal` or a journal
-priority name. `download` returns the same rows as tab-separated text
-(`gospot-radio-log.txt`). `503` when busy or journald is unreadable. Boards
-that log to files (`RADIO_LOG_SOURCE=files`) show few or no rows here; use
-`/manage/api/livelog`.
-
 ### `GET /manage/api/hoseline/groups`, `GET /manage/api/hoseline`
 
 The Hoseline player on the admin page: as
@@ -622,12 +604,15 @@ without login (it holds only the port).
 The admin single-page app (`/manage` redirects to `/manage/` with `301`) and
 its bundle (`.js`, `.css`, `.png`). Any other path under `/manage/` is `404`.
 
-### `GET POST /` (management), `GET /manage/api/config`
+### `GET /` (management), `GET POST /manage/api/config`
 
-The first-run station wizard (`panel/wizard.go`), used by the Station
-Settings form. Internal.
+`GET /` on the management port redirects (`302`) to `/manage/`; other
+methods are `405`. (The built-in HTML station form that used to answer there
+is gone.)
 
-`GET /manage/api/config` reads the station settings through the root helper:
+`/manage/api/config` is the Station Settings page of the admin app
+(`panel/wizard.go`, `#settings`). Internal. `GET` reads the station settings
+through the root helper:
 
 ```json
 {"config": {"callsign": "M1ABC", "radio_id": 1234567, "frequency": 435000000, "uart": "/dev/ttyAMA0",
@@ -635,14 +620,13 @@ Settings form. Internal.
  "csrf": "<64 hex characters>"}
 ```
 
-`GET /` is the same as an HTML form. `POST /` takes
-`application/x-www-form-urlencoded` (at most 8 KiB) with the `csrf` **form
-field** (not the header), the CSRF cookie and the `Origin`, and
-`action=apply` (with `callsign`, `radio_id`, `frequency`, `uart`, `claim`,
-`master`, `port`, `password`; an empty `password` keeps the current one) or
-`action=rollback` (restore the settings before the last apply). It answers
-`303` to `/?done=<action>`. Errors: `400` bad fields, `403` token or origin,
-`413`, `415`, `502` helper failure, `503` busy.
+`POST` takes JSON (at most 8 KiB) with the CSRF cookie, `X-GoSpot-CSRF` and
+`Origin` like every other editor (section 4): `{"action": "apply"}` with
+exactly `callsign`, `radio_id`, `frequency`, `uart`, `claim`, `master`,
+`port` and `password` (an empty `password` keeps the current one), or
+`{"action": "rollback"}` alone (restore the settings before the last apply).
+It answers `204`. Errors: `400` bad or extra fields, `403` token or origin,
+`413`, `415` not JSON, `502` helper failure, `503` busy.
 
 ---
 
@@ -1123,7 +1107,8 @@ BM 2341 United Kingdom (234123401): static TG91; dynamic TG9990
 ```
 
 **What is not well, from the metrics** (`METRICS_ENABLE=1`; no password, from
-the board itself or wherever the panel port is reachable):
+the board itself, or from where `PANEL_LISTEN_ADDRESS` or `METRICS_LISTEN`
+lets you reach it):
 
 ```sh
 curl -fsS http://$GOSPOT:8787/metrics | grep -E '^gospot_(network_state|monitor_down)\{' | grep -v ' 0$'
@@ -1170,7 +1155,7 @@ but no page uses them; use `/api/dashboard` (or `/metrics`) in new scripts.
 
 **Internal**: everything else, in particular every `POST`, the editors'
 `GET` replies (their shape follows the admin page), `/runtime.json`, the
-Hoseline WebSocket, the station wizard (`/`, `/manage/api/config`), the
+Hoseline WebSocket, the Station Settings API (`/manage/api/config`), the
 profile list and actions (`GET POST /manage/api/profiles`) and the UI files. They work and are documented so you can see what the admin page
 does, but they change with the admin page without notice. A script that
 writes should do what the page does: read, send back the `revision`, check
@@ -1206,3 +1191,13 @@ the status code.
   (list, `save`, `rename`, `delete`, `preview`, `apply`, `import`) and
   `GET /manage/api/profiles/export`; `/api/dashboard` gains the `Profile`
   field (`Name`, `AppliedAt`, `Modified`).
+* 2026-11-28 — #17: the status panel listens on `PANEL_LISTEN_ADDRESS`
+  (`127.0.0.1` by default, also after an upgrade) instead of every
+  interface; `METRICS_LISTEN=panel` follows it. #18:
+  `/admin/download_modem_log.php` redirects to `/manage/api/livelog/download`.
+* 2026-11-28 — #19: `GET /manage/api/log` and `GET /manage/api/log/download`
+  (the journald event summary of the removed workspace log page) are gone;
+  use `/manage/api/livelog`. The HTML station form at `/` on the management
+  port is gone (`/` redirects to `/manage/`); `POST /manage/api/config` takes
+  JSON with the `X-GoSpot-CSRF` header and answers `204` instead of the form
+  `POST /` with a `csrf` field and `303`.

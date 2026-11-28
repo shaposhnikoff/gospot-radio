@@ -31,6 +31,7 @@ dpkg --validate-version "$version"
 sed "s/^Version: .*/Version: $version/" debian/control >"$p/DEBIAN/control"
 for script in postinst prerm postrm; do
   sed -e "s|@DASHBOARD_LIB_DIR@|$lib|g" -e "s|@WIZARD_SECRETS_HELPER@|$WIZARD_SECRETS_HELPER|g" \
+    -e "s|@DASHBOARD_BM_STATE_DIR@|$DASHBOARD_BM_STATE_DIR|g" \
     -e "s|@APT_SOURCE_FILE@|$APT_SOURCE_FILE|g" -e "s|@APT_SOURCE_STATE@|$APT_SOURCE_STATE|g" \
     "debian/$script" >"$p/DEBIAN/$script"
   if grep -q @ "$p/DEBIAN/$script"; then echo "unresolved $script placeholder" >&2; exit 1; fi
@@ -62,7 +63,9 @@ printf '%s\n' "$release" >"$p$share/RELEASE"
 for unit in gospot-stage gospot-panel gospot-wizard; do
   case $unit in
     gospot-stage) src=staging/$unit.service; cmd="$lib/panel -operator-listen :$OPERATOR_PORT" ;;
-    gospot-panel) src=debian/$unit.service; cmd="$lib/panel -listen :$PANEL_PORT" ;;
+    # No -listen: the panel reads PANEL_LISTEN_ADDRESS and PANEL_PORT from the
+    # board's gospot.conf at start (loopback by default, it has no login).
+    gospot-panel) src=debian/$unit.service; cmd="$lib/panel" ;;
     gospot-wizard) src=debian/$unit.service; cmd="$lib/panel -admin-listen :$MANAGEMENT_PORT -tls-cert $wizard/tls-cert.pem -tls-key %d/tls-key" ;;
   esac
   sed "s|^ExecStart=.*|ExecStart=$cmd|" "$src" >"$p$units/$unit.service"

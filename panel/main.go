@@ -14,7 +14,7 @@ import (
 
 func main() {
 	config := flag.String("config", settingsPath, "dashboard settings file (gospot.conf)")
-	listen := flag.String("listen", "", "HTTP status listen address (default :PANEL_PORT)")
+	listen := flag.String("listen", "", "HTTP status listen address (default PANEL_LISTEN_ADDRESS:PANEL_PORT)")
 	admin := flag.String("admin-listen", "", "serve only the HTTPS settings wizard at this address")
 	operator := flag.String("operator-listen", "", "serve the native operator UI at this address")
 	cert := flag.String("tls-cert", "", "wizard TLS certificate")
@@ -24,11 +24,10 @@ func main() {
 		log.Fatalf("Settings %s: %v", *config, err)
 	}
 	if *listen == "" {
-		*listen = fmt.Sprintf(":%d", cfgPanelPort)
+		*listen = panelListenAddress()
 	}
 	if *operator != "" {
-		upstream := fmt.Sprintf("http://127.0.0.1:%d", cfgPanelPort)
-		server := &http.Server{Addr: *operator, Handler: operatorHandler(operatorAssets, upstream, cfgManagementPort),
+		server := &http.Server{Addr: *operator, Handler: operatorHandler(operatorAssets, panelURL(), cfgManagementPort),
 			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 			WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
 		log.Fatal(server.ListenAndServe())

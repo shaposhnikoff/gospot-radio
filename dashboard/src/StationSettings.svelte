@@ -123,21 +123,21 @@
   async function submit(action: 'apply' | 'rollback') {
     if (!ready || preview || (action === 'rollback' && !confirmRollback)) return;
     error = ''; notice = '';
-    const body = new URLSearchParams({ action, csrf });
+    const body: Record<string, string | number> = { action };
     let expected: Config | undefined;
     if (action === 'apply') {
       try { expected = fromDraft(draft); } catch (e) { error = (e as Error).message; return; }
       if (password.length > 128 || /[^ -~]/.test(password)) { error = 'Пароль сети: до 128 печатных символов ASCII.'; return; }
-      for (const k of keys) body.set(k, String(expected[k]));
-      body.set('password', password);
+      for (const k of keys) body[k] = expected[k];
+      body.password = password;
     }
     busy = true; confirmRollback = false; password = '';
     notice = action === 'apply' ? 'Применяем параметры…' : 'Восстанавливаем предыдущие настройки…';
     let acknowledged = false;
     try {
-      const r = await fetch('/', { ...request, method: 'POST', redirect: 'manual',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
-      if (r.type !== 'opaqueredirect' && !(r.status === 303 && r.headers.get('Location') === `/?done=${action}`)) {
+      const r = await fetch('/manage/api/config', { ...request, method: 'POST', redirect: 'error',
+        headers: { 'Content-Type': 'application/json', 'X-GoSpot-CSRF': csrf }, body: JSON.stringify(body) });
+      if (r.status !== 204) {
         if (!r.ok) throw new WizardError(r.status);
         throw new Error();
       }
@@ -195,7 +195,7 @@
     {#if !csrf && !busy}<button type="button" data-testid="settings-reload" onclick={load}>Прочитать настройки заново</button>{/if}
   </div>
   {#if saved}
-    <form bind:this={form} method="post" action="/" autocomplete="off" onsubmit={(e) => { e.preventDefault(); void submit('apply'); }}>
+    <form bind:this={form} autocomplete="off" onsubmit={(e) => { e.preventDefault(); void submit('apply'); }}>
       {#each ['Радиостанция', 'Сеть DMR'] as group, i}
         <fieldset disabled={!ready || !!preview || confirmRollback}><legend>{group}</legend>
           <div class="grid">

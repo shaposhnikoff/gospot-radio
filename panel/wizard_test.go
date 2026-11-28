@@ -72,73 +72,27 @@ func TestWizardAuthentication(t *testing.T) {
 	}
 }
 
-func TestWizardForms(t *testing.T) {
+// The built-in HTML wizard form at / is gone (#19): / sends the browser to
+// the admin app and accepts no writes.
+func TestWizardRootRedirectsToAdmin(t *testing.T) {
 	wizardSetup(t)
-	calls := 0
-	var action string
-	var data []byte
-	fail := false
-	handle := wizardTestMux(func(_ context.Context, op string, input []byte) ([]byte, error) {
-		calls++
-		action, data = op, input
-		if fail {
-			return input, errors.New("network-secret")
-		}
-		return []byte(`{"callsign":"\"><script>","password":"network-secret"}`), nil
-	}, t.TempDir()).ServeHTTP
-	get := httptest.NewRequest("GET", "https://node/?action=rollback", nil)
-	get.SetBasicAuth(wizardUser, "admin-secret")
-	w := httptest.NewRecorder()
-	handle(w, get)
-	if w.Code != 200 || action != "read" || strings.Contains(w.Body.String(), "<script>") || strings.Contains(w.Body.String(), "secret") {
-		t.Fatal("unexpected GET response or helper action")
-	}
-	cookies := w.Result().Cookies()
-	if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode || !strings.Contains(w.Body.String(), cookies[0].Value) {
-		t.Fatal("missing protected form token")
-	}
-	post := func(origin, body string, cookie bool) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "https://node/", strings.NewReader(body))
-		r.SetBasicAuth(wizardUser, "admin-secret")
-		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		r.Header.Set("Origin", origin)
-		if cookie {
-			r.AddCookie(cookies[0])
-		}
+	mux := wizardTestMux(func(context.Context, string, []byte) ([]byte, error) {
+		t.Fatal("/ called the helper")
+		return nil, nil
+	}, t.TempDir())
+	for _, method := range []string{"GET", "HEAD"} {
 		w := httptest.NewRecorder()
-		handle(w, r)
-		return w
-	}
-	body := "csrf=" + cookies[0].Value + "&action=rollback"
-	for _, tc := range []struct {
-		origin, body string
-		cookie       bool
-		code         int
-	}{
-		{"https://other", body, true, 403},
-		{"", body, true, 403},
-		{"https://node", body, false, 403},
-		{"https://node", "csrf=fake&action=rollback", true, 403},
-		{"https://node", body + "&q=" + strings.Repeat("a", 8192), true, 413},
-	} {
-		if got := post(tc.origin, tc.body, tc.cookie).Code; got != tc.code || calls != 1 {
-			t.Fatalf("rejected POST: status %d, calls %d", got, calls)
+		mux.ServeHTTP(w, wizardRequest(method, "/?action=rollback", nil, "", nil))
+		if w.Code != 302 || w.Header().Get("Location") != "/manage/" || len(w.Result().Cookies()) != 0 {
+			t.Fatalf("%s /: %d %q", method, w.Code, w.Header().Get("Location"))
 		}
 	}
-	if w := post("https://node", body, true); w.Code != 303 || action != "rollback" || string(data) != "{}" {
-		t.Fatal("rollback failed")
-	}
-	form := url.Values{"action": {"apply"}, "csrf": {cookies[0].Value}, "callsign": {"R1ABC"}, "radio_id": {"1234567"}, "frequency": {"433500000"}, "uart": {"/dev/ttyAMA0"}, "claim": {"1234567"}, "master": {"node.local"}, "port": {"62031"}, "password": {""}}
-	w = post("https://node", form.Encode(), true)
-	var m map[string]any
-	if w.Code != 303 || action != "apply" || json.Unmarshal(data, &m) != nil || len(m) != 8 || m["password"] != "" || m["frequency"] != float64(433500000) || m["port"] != float64(62031) || m["radio_id"] != float64(1234567) || m["claim"] != float64(1234567) {
-		t.Fatal("apply JSON does not match helper contract")
-	}
-	fail = true
-	form.Set("password", "network-secret")
-	w = post("https://node", form.Encode(), true)
-	if w.Code != 502 || strings.Contains(w.Body.String(), "secret") {
-		t.Fatal("unsafe helper error response")
+	cookie := &http.Cookie{Name: wizardCookie, Value: strings.Repeat("ab", 32)}
+	form := url.Values{"csrf": {cookie.Value}, "action": {"rollback"}}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, wizardRequest("POST", "/", form, "https://node", cookie))
+	if w.Code != 405 || w.Header().Get("Allow") != "GET, HEAD" {
+		t.Fatalf("POST /: %d", w.Code)
 	}
 }
 
@@ -157,13 +111,31 @@ func wizardRequest(method, path string, form url.Values, origin string, cookie *
 	return r
 }
 
+func stationRequest(body, origin string, cookie *http.Cookie, token string) *http.Request {
+	r := httptest.NewRequest("POST", "https://node/manage/api/config", strings.NewReader(body))
+	r.SetBasicAuth(wizardUser, "admin-secret")
+	r.Header.Set("Content-Type", "application/json")
+	if origin != "" {
+		r.Header.Set("Origin", origin)
+	}
+	if cookie != nil {
+		r.AddCookie(cookie)
+	}
+	if token != "" {
+		r.Header.Set("X-GoSpot-CSRF", token)
+	}
+	return r
+}
+
 func TestWizardConfigAPI(t *testing.T) {
 	wizardSetup(t)
 	var ops []string
+	var data []byte
+	fail := false
 	mux := wizardTestMux(func(_ context.Context, op string, input []byte) ([]byte, error) {
-		ops = append(ops, op)
-		if string(input) != "{}" {
-			t.Fatalf("unexpected helper input for %s", op)
+		ops, data = append(ops, op), input
+		if fail {
+			return input, errors.New("network-secret")
 		}
 		return []byte(`{"callsign":"R1ABC","radio_id":1234567,"frequency":433500000,"uart":"/dev/ttyAMA0","claim":1234567,"master":"node.local","port":62031,"password":"network-secret","private":{"key":"private-key"}}`), nil
 	}, filepath.Join(t.TempDir(), "absent"))
@@ -192,32 +164,73 @@ func TestWizardConfigAPI(t *testing.T) {
 	if json.Unmarshal(w.Body.Bytes(), &got) != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal("JSON must contain only the public config and matching CSRF token")
 	}
-	for _, path := range []string{"/", "/manage/api/config"} {
-		w = do(wizardRequest("GET", path, nil, "", cookie))
-		if w.Code != 200 || len(w.Result().Cookies()) != 0 || !strings.Contains(w.Body.String(), cookie.Value) {
-			t.Fatalf("%s did not reuse existing token", path)
+	if w = do(wizardRequest("GET", "/manage/api/config", nil, "", cookie)); w.Code != 200 || len(w.Result().Cookies()) != 0 || !strings.Contains(w.Body.String(), cookie.Value) {
+		t.Fatal("config read did not reuse the existing token")
+	}
+	if w = do(wizardRequest("GET", "/manage/api/config", nil, "", nil)); w.Code != 200 || strings.Contains(w.Body.String(), cookie.Value) {
+		t.Fatal("independent request did not get a fresh token")
+	}
+	apply := `{"action":"apply","callsign":"R1ABC","radio_id":1234567,"frequency":433500000,"uart":"/dev/ttyAMA0","claim":1234567,"master":"node.local","port":62031,"password":""}`
+	rollback := `{"action":"rollback"}`
+	token := cookie.Value
+	reads := len(ops)
+	for _, tc := range []struct {
+		name, body, origin string
+		cookie             bool
+		token              string
+		code               int
+	}{
+		{"cross-origin", rollback, "https://other", true, token, 403},
+		{"no origin", rollback, "", true, token, 403},
+		{"no cookie", rollback, "https://node", false, token, 403},
+		{"no header", rollback, "https://node", true, "", 403},
+		{"wrong header", rollback, "https://node", true, strings.Repeat("0", 64), 403},
+		{"too large", `{"action":"rollback","x":"` + strings.Repeat("a", 8192) + `"}`, "https://node", true, token, 413},
+		{"not JSON", "action=rollback", "https://node", true, token, 400},
+		{"unknown action", `{"action":"read"}`, "https://node", true, token, 400},
+		{"rollback with values", `{"action":"rollback","callsign":"R1ABC"}`, "https://node", true, token, 400},
+		{"missing password", strings.Replace(apply, `,"password":""`, "", 1), "https://node", true, token, 400},
+		{"extra field", strings.Replace(apply, `"password":""`, `"password":"","private":1`, 1), "https://node", true, token, 400},
+		{"empty callsign", strings.Replace(apply, `"R1ABC"`, `""`, 1), "https://node", true, token, 400},
+		{"newline", strings.Replace(apply, `"node.local"`, `"node.local\nX=1"`, 1), "https://node", true, token, 400},
+		{"zero id", strings.Replace(apply, `1234567,"freq`, `0,"freq`, 1), "https://node", true, token, 400},
+		{"port range", strings.Replace(apply, `62031`, `70000`, 1), "https://node", true, token, 400},
+		{"string number", strings.Replace(apply, `433500000`, `"433500000"`, 1), "https://node", true, token, 400},
+		{"fraction", strings.Replace(apply, `433500000`, `433500000.5`, 1), "https://node", true, token, 400},
+	} {
+		var c *http.Cookie
+		if tc.cookie {
+			c = cookie
+		}
+		if w = do(stationRequest(tc.body, tc.origin, c, tc.token)); w.Code != tc.code || len(ops) != reads {
+			t.Errorf("%s: status %d (want %d), helper calls %v", tc.name, w.Code, tc.code, ops[reads:])
 		}
 	}
-	form := url.Values{"csrf": {cookie.Value}, "action": {"rollback"}}
-	for _, path := range []string{"/manage/api/config", "/manage/", "/manage/index.html", "/manage/assets/app.js"} {
-		if w = do(wizardRequest("POST", path, form, "https://node", cookie)); w.Code != 405 {
+	form := stationRequest("csrf="+token+"&action=rollback", "https://node", cookie, token)
+	form.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if w = do(form); w.Code != 415 || len(ops) != reads {
+		t.Fatalf("form-encoded POST: %d", w.Code)
+	}
+	if w = do(stationRequest(rollback, "https://node", cookie, token)); w.Code != 204 || ops[len(ops)-1] != "rollback" || string(data) != "{}" {
+		t.Fatalf("rollback: %d %v %s", w.Code, ops, data)
+	}
+	w = do(stationRequest(apply, "https://node", cookie, token))
+	var m map[string]any
+	if w.Code != 204 || ops[len(ops)-1] != "apply" || json.Unmarshal(data, &m) != nil || len(m) != 8 || m["password"] != "" || m["callsign"] != "R1ABC" ||
+		m["frequency"] != float64(433500000) || m["port"] != float64(62031) || m["radio_id"] != float64(1234567) || m["claim"] != float64(1234567) {
+		t.Fatalf("apply JSON does not match helper contract: %d %s", w.Code, data)
+	}
+	fail = true
+	if w = do(stationRequest(strings.Replace(apply, `"password":""`, `"password":"network-secret"`, 1), "https://node", cookie, token)); w.Code != 502 || strings.Contains(w.Body.String(), "secret") {
+		t.Fatal("unsafe helper error response")
+	}
+	for _, path := range []string{"/manage/", "/manage/index.html", "/manage/assets/app.js"} {
+		if w = do(wizardRequest("POST", path, url.Values{"action": {"rollback"}}, "https://node", cookie)); w.Code != 405 {
 			t.Fatalf("POST %s: %d", path, w.Code)
 		}
 	}
-	if w = do(wizardRequest("GET", "/", nil, "", nil)); w.Code != 200 || strings.Contains(w.Body.String(), cookie.Value) {
-		t.Fatal("independent wizard request did not get a fresh token")
-	}
-	if w = do(wizardRequest("POST", "/", form, "https://other", cookie)); w.Code != 403 {
-		t.Fatal("root accepted a cross-origin write with API token")
-	}
-	if w = do(wizardRequest("POST", "/", form, "https://node", nil)); w.Code != 403 {
-		t.Fatal("root accepted API token without cookie")
-	}
-	if w = do(wizardRequest("POST", "/", form, "https://node", cookie)); w.Code != 303 || w.Header().Get("Location") != "/?done=rollback" {
-		t.Fatal("root did not accept valid API token")
-	}
-	if !reflect.DeepEqual(ops, []string{"read", "read", "read", "read", "rollback"}) {
-		t.Fatalf("unexpected helper operations: %v", ops)
+	if w = do(wizardRequest("PUT", "/manage/api/config", nil, "", cookie)); w.Code != 405 || w.Header().Get("Allow") != "GET, POST" {
+		t.Fatalf("PUT: %d", w.Code)
 	}
 }
 

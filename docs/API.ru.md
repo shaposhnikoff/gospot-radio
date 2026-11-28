@@ -33,15 +33,17 @@ HTTP-слушателя. Каждая страница панели собран
 
 | Слушатель | Юнит и флаг | Порт (`gospot.conf`) | Транспорт | Вход | Методы |
 | --- | --- | --- | --- | --- | --- |
-| Панель состояния | `gospot-panel`, `-listen :PANEL_PORT` | `PANEL_PORT=8787` (и `METRICS_LISTEN`) | HTTP | нет | GET, HEAD |
+| Панель состояния | `gospot-panel`, без флага: `PANEL_LISTEN_ADDRESS:PANEL_PORT` | `PANEL_LISTEN_ADDRESS=127.0.0.1`, `PANEL_PORT=8787` (и `METRICS_LISTEN`) | HTTP | нет | GET, HEAD |
 | Страница оператора | `gospot-stage`, `-operator-listen :OPERATOR_PORT` | `OPERATOR_PORT=8789` | HTTP | нет | только GET и HEAD; остальное — `405` |
 | Управление | `gospot-wizard`, `-admin-listen :MANAGEMENT_PORT` | `MANAGEMENT_PORT=8788` | HTTPS (собственный сертификат платы) | HTTP Basic, пользователь `gospot` | GET, HEAD (страницы), POST (изменения, с CSRF-токеном) |
 
 * **Панель состояния** (`panel/main.go`). Сборщик данных: следит за журналами
-  радиослужб, строит документ панели и отдаёт его. Юнит слушает все
-  интерфейсы (`-listen :8787`), но GoSpot считает его внутренним: два других
+  радиослужб, строит документ панели и отдаёт его. Входа у него нет, поэтому
+  он слушает только loopback (`PANEL_LISTEN_ADDRESS=127.0.0.1`): два других
   слушателя обращаются к нему по `http://127.0.0.1:PANEL_PORT`. С другой
-  машины читайте те же документы через страницу оператора. При
+  машины читайте те же документы через страницу оператора или откройте
+  панель: `PANEL_LISTEN_ADDRESS=0.0.0.0` (или `::`, или адрес платы) в
+  `gospot.conf` и перезапуск `gospot-panel`. При
   `METRICS_ENABLE=1` он же отдаёт `/metrics` для Prometheus — единственный
   путь, который есть только у этого слушателя.
 * **Страница оператора** (`panel/operator.go`). Публичная панель только для
@@ -187,10 +189,6 @@ dmr
 firewall
 adminpass
 ```
-
-Единственное исключение — форма мастера станции (`POST /` на порту
-управления): она берёт токен из поля формы, см.
-[мастер станции](#get-post--управление-get-manageapiconfig).
 
 ---
 
@@ -342,9 +340,11 @@ adminpass
 Метрики Prometheus (`panel/metrics.go`, MET-01), **по умолчанию выключены**:
 только при `METRICS_ENABLE=1` в `gospot.conf`; при `0` пути нет (`404`) и
 ничего не собирается. `METRICS_LISTEN=panel` (по умолчанию) отдаёт их здесь,
-на `PANEL_PORT`; `METRICS_LISTEN=<[IP]:порт>` (например, `127.0.0.1:9101`) —
-на отдельном слушателе, у которого есть только `/metrics`, а порт панели тогда
-отвечает `404`. Порт оператора их не отдаёт и не проксирует. Пароля нет;
+на `PANEL_PORT`, по адресу панели `PANEL_LISTEN_ADDRESS` (по умолчанию
+loopback); `METRICS_LISTEN=<[IP]:порт>` (например, `0.0.0.0:9101` для
+Prometheus в локальной сети или `127.0.0.1:9101`) — на отдельном слушателе по
+этому адресу, у которого есть только `/metrics`, а порт панели тогда отвечает
+`404`. Порт оператора их не отдаёт и не проксирует. Пароля нет;
 секретов, адресов и позывных в метках нет. `GET` и `HEAD`,
 `Content-Type: text/plain; version=0.0.4`; документ пересобирается не чаще
 раза в секунду.
@@ -459,7 +459,7 @@ watchdog и балансировщиков.
 | `/admin/live_modem_log.php` | `https://<host>:8788/manage/#logs` |
 | `/admin/config_backup.php` | `https://<host>:8788/manage/#backup` |
 | `/admin/sysinfo.php` | `https://<host>:8788/manage/#system` |
-| `/admin/download_modem_log.php` | `https://<host>:8788/manage/api/log/download` |
+| `/admin/download_modem_log.php` | `https://<host>:8788/manage/api/livelog/download` (журнал контроллера, MMDVMHost или DStarRepeater, за сегодня, как на классической странице) |
 
 `<host>` — имя из запроса, порт — `MANAGEMENT_PORT`.
 
@@ -595,24 +595,6 @@ D-Star, DMR, M17, NXDN, P25, YSF, POCSAG: `state` (цвет Network Status: `on`
 юнита (`<unit>-<date>.log`, не больше 8 МиБ). Параметры `source` и `day`;
 `offset` и `cursor` — `400`. `404`, если файла нет.
 
-### `GET /manage/api/log`, `GET /manage/api/log/download`
-
-Журнал радио (`panel/logview.go`): до 64 последних записей journald текущей
-загрузки от юнитов MMDVMHost и DMRGateway, сведённых к фиксированному набору
-событий (открытие/закрытие модема и ошибки, вход в сеть, начало и конец вызова
-DMR с длительностью и BER). Без параметров. Новые первыми.
-
-```json
-{"rows": [{"at": "2026-11-27T23:34:03.12Z", "source": "DMRGateway", "level": "message",
-           "message": "Logged into the master successfully"}]}
-```
-
-`level`: `debug`, `message`, `info`, `warning`, `error`, `fatal` или имя
-приоритета journald. `download` отдаёт те же строки текстом через табуляцию
-(`gospot-radio-log.txt`). `503`, если занято или journald не читается. На
-платах с файловыми журналами (`RADIO_LOG_SOURCE=files`) строк здесь мало или
-нет; используйте `/manage/api/livelog`.
-
 ### `GET /manage/api/hoseline/groups`, `GET /manage/api/hoseline`
 
 Плеер Hoseline на странице админки: как
@@ -630,12 +612,15 @@ DMR с длительностью и BER). Без параметров. Новы
 с `301`) и его сборка (`.js`, `.css`, `.png`). Любой другой путь под
 `/manage/` — `404`.
 
-### `GET POST /` (управление), `GET /manage/api/config`
+### `GET /` (управление), `GET POST /manage/api/config`
 
-Мастер первой настройки станции (`panel/wizard.go`), его использует форма
-Station Settings. Внутренний.
+`GET /` на порту управления перенаправляет (`302`) на `/manage/`; другие
+методы — `405`. (Встроенной HTML-формы станции, которая отвечала здесь раньше,
+больше нет.)
 
-`GET /manage/api/config` читает настройки станции через root-помощник:
+`/manage/api/config` — страница Station Settings приложения админки
+(`panel/wizard.go`, `#settings`). Внутренний. `GET` читает настройки станции
+через root-помощник:
 
 ```json
 {"config": {"callsign": "M1ABC", "radio_id": 1234567, "frequency": 435000000, "uart": "/dev/ttyAMA0",
@@ -643,14 +628,13 @@ Station Settings. Внутренний.
  "csrf": "<64 шестнадцатеричных символа>"}
 ```
 
-`GET /` — то же в виде HTML-формы. `POST /` принимает
-`application/x-www-form-urlencoded` (не больше 8 КиБ) с **полем формы**
-`csrf` (не заголовком), CSRF-cookie и `Origin`, и `action=apply` (с
-`callsign`, `radio_id`, `frequency`, `uart`, `claim`, `master`, `port`,
-`password`; пустой `password` оставляет текущий) или `action=rollback`
-(вернуть настройки до последнего apply). Отвечает `303` на
-`/?done=<action>`. Ошибки: `400` неверные поля, `403` токен или Origin,
-`413`, `415`, `502` сбой помощника, `503` занято.
+`POST` принимает JSON (не больше 8 КиБ) с CSRF-cookie, `X-GoSpot-CSRF` и
+`Origin`, как любой другой редактор (раздел 4): `{"action": "apply"}` ровно с
+`callsign`, `radio_id`, `frequency`, `uart`, `claim`, `master`, `port` и
+`password` (пустой `password` оставляет текущий) или один
+`{"action": "rollback"}` (вернуть настройки до последнего apply). Отвечает
+`204`. Ошибки: `400` неверные или лишние поля, `403` токен или Origin, `413`,
+`415` не JSON, `502` сбой помощника, `503` занято.
 
 ---
 
@@ -1132,7 +1116,8 @@ BM 2341 United Kingdom (234123401): static TG91; dynamic TG9990
 ```
 
 **Что не в порядке, по метрикам** (`METRICS_ENABLE=1`; без пароля, с самой
-платы или откуда доступен порт панели):
+платы или оттуда, куда её открывают `PANEL_LISTEN_ADDRESS` или
+`METRICS_LISTEN`):
 
 ```sh
 curl -fsS http://$GOSPOT:8787/metrics | grep -E '^gospot_(network_state|monitor_down)\{' | grep -v ' 0$'
@@ -1180,7 +1165,7 @@ gospot_monitor_down{mode="DMR"} 1
 
 **Внутренние** — всё остальное, в частности каждый `POST`, ответы `GET`
 редакторов (их форма следует странице админки), `/runtime.json`, WebSocket
-Hoseline, мастер станции (`/`, `/manage/api/config`), список и действия
+Hoseline, API страницы Station Settings (`/manage/api/config`), список и действия
 профилей (`GET POST /manage/api/profiles`) и файлы интерфейса. Они
 работают и описаны, чтобы было видно, что делает админка, но меняются вместе
 с ней без предупреждения. Скрипт, который пишет, должен делать то же, что
@@ -1217,3 +1202,14 @@ Hoseline, мастер станции (`/`, `/manage/api/config`), список 
   (список, `save`, `rename`, `delete`, `preview`, `apply`, `import`) и
   `GET /manage/api/profiles/export`; в `/api/dashboard` добавлено поле
   `Profile` (`Name`, `AppliedAt`, `Modified`).
+* 2026-11-28 — #17: панель состояния слушает `PANEL_LISTEN_ADDRESS`
+  (по умолчанию `127.0.0.1`, в том числе после обновления), а не все
+  интерфейсы; `METRICS_LISTEN=panel` следует за ним. #18:
+  `/admin/download_modem_log.php` перенаправляет на
+  `/manage/api/livelog/download`.
+* 2026-11-28 — #19: `GET /manage/api/log` и `GET /manage/api/log/download`
+  (сводка событий journald для удалённой страницы журнала рабочего места)
+  удалены; используйте `/manage/api/livelog`. HTML-формы станции на `/` порта
+  управления больше нет (`/` перенаправляет на `/manage/`);
+  `POST /manage/api/config` принимает JSON с заголовком `X-GoSpot-CSRF` и
+  отвечает `204` вместо формы `POST /` с полем `csrf` и `303`.

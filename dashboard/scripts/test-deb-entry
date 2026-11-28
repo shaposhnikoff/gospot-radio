@@ -5,4 +5,5 @@ dpkg-deb -R "${1:?path to .deb}" "$d"
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 node "$here/audit-native.mjs" "$d"
 bash "$here/../debian/test-apt-package.sh" "$d"
+bash "$here/../debian/test-postinst-bm-key.sh" "$d"
 node "$here/test-native-runtime.mjs" "$d"

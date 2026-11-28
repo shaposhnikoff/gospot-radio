@@ -14,17 +14,10 @@ import re
 import ssl
 import subprocess
 from threading import Thread
-from urllib.parse import parse_qs
 from zipfile import ZipFile, ZipInfo
 
 
 CONFIG = "/manage/api/config"
-LOG = "/manage/api/log"
-ROWS = [
-    dict(at="2026-01-22T12:34:56Z", source="MMDVMHost", level="message", message="Opening the MMDVM"),
-    dict(at="2026-01-22T12:34:55Z", source="DMRGateway", level="warning", message="Master is closing down"),
-]
-LOG_TEXT = "".join("\t".join(row[k] for k in ("at", "source", "level", "message")) + "\n" for row in ROWS)
 INITIAL = dict(callsign="QA7INIT", radio_id=1234555, frequency=435125000,
                uart="/dev/ttyAMA0", claim=91234, master="master.qa.invalid", port=62031)
 ADMIN_PASS = "qa-admin-browser-only"
@@ -58,7 +51,6 @@ class State:
         self.previous = None
         self.read_fault = None
         self.write_fault = None
-        self.log_fault = None
         self.restore_actions = []
         self.restore_fault = None
         self.archive_changed = True
@@ -116,13 +108,6 @@ def serve(dist, tmp):
                     cfg["radio_id"] = "not-an-integer"
                 return self.json(dict(config=cfg, csrf=TOKEN), [
                     ("Set-Cookie", COOKIE + "; Secure; HttpOnly; Path=/; SameSite=Strict")])
-            if self.path == LOG:
-                if state.log_fault:
-                    return self.reply(state.log_fault)
-                return self.json({"rows": ROWS})
-            if self.path == LOG + "/download":
-                return self.reply(200, LOG_TEXT.encode(), "text/plain; charset=utf-8", [
-                    ("Content-Disposition", 'attachment; filename="gospot-radio-log.txt"')])
             if self.path == "/manage/api/backup":
                 return self.reply(200, ZIP, "application/zip", [
                     ("Content-Disposition", 'attachment; filename="GoSpot-PRIVATE.zip"')])
@@ -158,24 +143,24 @@ def serve(dist, tmp):
                     return self.json(dict(receipt=RECEIPT, changed=["DMRGateway.ini"] if state.archive_changed else []))
                 state.archive_changed = False
                 return self.json({"ok": True})
-            if (self.path != "/" or self.headers.get("Origin") != origin
-                    or self.headers.get("Content-Type") != "application/x-www-form-urlencoded"
+            if (self.path != CONFIG or self.headers.get("Origin") != origin
+                    or self.headers.get("Content-Type") != "application/json"
+                    or self.headers.get("X-GoSpot-CSRF") != TOKEN
                     or COOKIE not in self.headers.get("Cookie", "").split("; ")):
-                state.violations.append("unexpected POST path/origin/content-type/cookie")
+                state.violations.append("unexpected POST path/origin/content-type/cookie/CSRF header")
                 return self.reply(403)
             length = int(self.headers.get("Content-Length", 0))
             if not 0 < length <= 8192:
                 return self.reply(400)
-            form = parse_qs(self.rfile.read(length).decode(), keep_blank_values=True)
-            action = form.get("action", [None])[0]
-            keys = {"action", "csrf"}
+            form = json.loads(self.rfile.read(length))
+            action = form.get("action")
+            keys = {"action"}
             if action == "apply":
                 keys.update([*INITIAL, "password"])
-            if (set(form) != keys or any(len(v) != 1 for v in form.values())
-                    or form.get("csrf") != [TOKEN] or action not in ("apply", "rollback")):
-                state.violations.append("unexpected form shape or CSRF")
+            if (set(form) != keys or action not in ("apply", "rollback")
+                    or any(type(form[k]) is not type(v) for k, v in INITIAL.items() if k in form)):
+                state.violations.append("unexpected JSON shape")
                 return self.reply(400)
-            form = {k: v[0] for k, v in form.items()}
             state.writes.append(form)
             fault, state.write_fault = state.write_fault, None
             if fault == "forbidden":
@@ -189,7 +174,7 @@ def serve(dist, tmp):
                 state.config, state.previous = state.previous, None
             else:
                 return self.reply(400)
-            self.reply(303, headers=[("Location", "/?done=" + action)])
+            self.reply(204)
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         origin = f"https://127.0.0.1:{server.server_port}"

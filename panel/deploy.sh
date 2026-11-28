@@ -16,7 +16,7 @@ Description=GoSpot status panel
 After=network.target
 
 [Service]
-ExecStart=/usr/local/bin/gospot-panel -listen :8787
+ExecStart=/usr/local/bin/gospot-panel
 User=gospot-panel
 SupplementaryGroups=systemd-journal
 NoNewPrivileges=yes

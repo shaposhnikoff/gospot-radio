@@ -80,3 +80,47 @@ func TestBMAPIURLSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The status panel has no login: it listens on the loopback unless
+// PANEL_LISTEN_ADDRESS opens it, and the other two listeners follow it.
+func TestPanelListenAddress(t *testing.T) {
+	if cfgPanelAddress != "127.0.0.1" || panelListenAddress() != "127.0.0.1:8787" || panelURL() != "http://127.0.0.1:8787" {
+		t.Fatalf("shipped default: %q %q %q", cfgPanelAddress, panelListenAddress(), panelURL())
+	}
+	defer func() {
+		if err := loadSettings(shippedSettings); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	for addr, want := range map[string][2]string{
+		"0.0.0.0":        {"0.0.0.0:8787", "http://127.0.0.1:8787"},
+		"::":             {"[::]:8787", "http://[::1]:8787"},
+		"192.168.1.50":   {"192.168.1.50:8787", "http://192.168.1.50:8787"},
+		"::1":            {"[::1]:8787", "http://[::1]:8787"},
+		"127.0.0.1":      {"127.0.0.1:8787", "http://127.0.0.1:8787"},
+		"fd00::12:34:56": {"[fd00::12:34:56]:8787", "http://[fd00::12:34:56]:8787"},
+	} {
+		s, _ := readSettings(shippedSettings)
+		s["PANEL_LISTEN_ADDRESS"] = addr
+		if err := applySettings(s); err != nil {
+			t.Fatalf("%s: %v", addr, err)
+		}
+		if panelListenAddress() != want[0] || panelURL() != want[1] {
+			t.Errorf("%s: listen %q, upstream %q; want %v", addr, panelListenAddress(), panelURL(), want)
+		}
+	}
+	for _, bad := range []string{"", "localhost", "0.0.0.0:8787", "*", "192.168.1", "fe80::1%eth0", "[::1]"} {
+		s, _ := readSettings(shippedSettings)
+		s["PANEL_LISTEN_ADDRESS"] = bad
+		if err := applySettings(s); err == nil || !strings.Contains(err.Error(), "PANEL_LISTEN_ADDRESS") {
+			t.Errorf("%q accepted: %v", bad, err)
+		}
+	}
+	// A settings file from before the key (never on a board: postinst merges
+	// the packaged default in) is refused rather than opened.
+	s, _ := readSettings(shippedSettings)
+	delete(s, "PANEL_LISTEN_ADDRESS")
+	if err := applySettings(s); err == nil || !strings.Contains(err.Error(), "PANEL_LISTEN_ADDRESS") {
+		t.Errorf("missing PANEL_LISTEN_ADDRESS accepted: %v", err)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -438,6 +439,32 @@ func TestLiveLogDownloadSources(t *testing.T) {
 		if w := st.get(t, target); w.Code != 404 {
 			t.Errorf("%s: %d", target, w.Code)
 		}
+	}
+}
+
+// Issue #18: the classic /admin/download_modem_log.php bookmark lands on the
+// MMDVMHost log of the day (LOG-01), not on the journald event summary,
+// which is almost empty with RADIO_LOG_SOURCE=files (the shipped default).
+func TestClassicModemLogDownload(t *testing.T) {
+	if radioLogSource != "files" {
+		t.Fatalf("shipped RADIO_LOG_SOURCE: %q", radioLogSource)
+	}
+	st := newLiveLogStand(t)
+	redirect := httptest.NewRecorder()
+	operatorHandler(t.TempDir(), "http://127.0.0.1:1", 8788).ServeHTTP(redirect,
+		httptest.NewRequest("GET", "http://station.example:8789/admin/download_modem_log.php", nil))
+	location := redirect.Header().Get("Location")
+	if redirect.Code != 302 || location != "https://station.example:8788/manage/api/livelog/download" {
+		t.Fatalf("redirect: %d %q", redirect.Code, location)
+	}
+	u, err := url.Parse(location)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := st.get(t, u.RequestURI())
+	if w.Code != 200 || w.Header().Get("Content-Disposition") != `attachment; filename="GoSpot_gospot3_MMDVM-2026-11-27.log"` ||
+		w.Body.String() != "M: 2026-11-27 08:00:00.000 MMDVMHost-today\nM: 2026-11-27 08:00:01.000 Password=<hidden>\n" {
+		t.Fatalf("download: %d %s %q", w.Code, w.Header().Get("Content-Disposition"), w.Body.String())
 	}
 }
 

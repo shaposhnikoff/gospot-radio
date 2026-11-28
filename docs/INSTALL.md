@@ -191,6 +191,28 @@ purpose: its D-Star daemons do not match Trixie's 64-bit `time_t` libraries.
 Your `gospot.conf` and the radio configuration files are kept, as with any
 upgrade.
 
+**The status panel is loopback-only after an upgrade.** `gospot-panel`
+(`PANEL_PORT`, 8787: `/api/dashboard`, `/api/status`, `/metrics`) has no
+login. Releases before `PANEL_LISTEN_ADDRESS` listened on every interface;
+the upgrade adds `PANEL_LISTEN_ADDRESS=127.0.0.1` to your `gospot.conf` (an
+unedited file is replaced by the new one with the same value), so after it
+the panel answers only on the board. The operator page and the admin
+dashboard keep working: they read the panel on the board. If a Prometheus
+scrapes `http://<board>:8787/metrics`, open it again — either only the
+metrics on their own port, or the whole panel as before:
+
+```sh
+sudo sed -i 's/^METRICS_LISTEN=.*/METRICS_LISTEN=0.0.0.0:9101/' /etc/gospot/gospot.conf      # scrape <board>:9101
+# or: sudo sed -i 's/^PANEL_LISTEN_ADDRESS=.*/PANEL_LISTEN_ADDRESS=0.0.0.0/' /etc/gospot/gospot.conf
+sudo systemctl restart gospot-panel
+```
+
+See [OPERATION.md section 15](OPERATION.md#15-metrics-prometheus-and-grafana).
+
+An upgrade also deletes the BrandMeister key file earlier releases kept in
+`/var/lib/gospot-bm/api-key` (`DASHBOARD_BM_STATE_DIR`); the key in use is
+`BM_API_KEY_FILE` (`/etc/bmapi.key`), which stays.
+
 #### The source the `gospot` package keeps
 
 The `gospot` package ships the signing key as `/usr/share/keyrings/gospot.gpg`

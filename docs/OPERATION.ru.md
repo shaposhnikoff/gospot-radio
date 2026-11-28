@@ -29,7 +29,7 @@ GoSpot — это совместимый с Pi-Star дашборд хотспо�
 
 ```
 gospot-stage    /usr/lib/gospot/panel -operator-listen :8789
-gospot-panel    /usr/lib/gospot/panel -listen :8787
+gospot-panel    /usr/lib/gospot/panel            (127.0.0.1:8787, из gospot.conf)
 gospot-wizard   /usr/lib/gospot/panel -admin-listen :8788 \
                   -tls-cert /etc/gospot/wizard/tls-cert.pem -tls-key %d/tls-key
 ```
@@ -42,6 +42,19 @@ gospot-wizard   /usr/lib/gospot/panel -admin-listen :8788 \
 При `METRICS_ENABLE=1` порт панели отдаёт ещё и метрики Prometheus по
 `/metrics` ([раздел 15](#15-метрики-prometheus-и-grafana)); порт оператора —
 никогда.
+
+У панели состояния нет входа, поэтому она слушает **только loopback**:
+`PANEL_LISTEN_ADDRESS=127.0.0.1` в `gospot.conf`. Панель оператора и админка
+читают её там; с других машин используйте панель оператора. Чтобы открыть
+её в сеть (например, для Prometheus, который опрашивает `/metrics` на 8787),
+задайте `PANEL_LISTEN_ADDRESS=0.0.0.0` (все интерфейсы, `::` — и IPv6) или
+один из собственных адресов платы и перезапустите `gospot-panel`; адрес
+платы должен оставаться назначенным, иначе панель не запустится. Выпуски до
+этой настройки слушали все интерфейсы; обновление дописывает ключ со
+значением `127.0.0.1`, так что обновлённая плата слушает только loopback,
+пока администратор не задаст другое. Только для метрик подходит
+`METRICS_LISTEN=0.0.0.0:9101`: он открывает лишь `/metrics`, а панель
+остаётся на loopback (раздел 15.1).
 
 ### Вход в админку
 
@@ -79,7 +92,7 @@ openssl x509 -in host.crt -noout -fingerprint -sha256 -dates -ext subjectAltName
 | `/admin/live_modem_log.php` | `/manage/#logs` |
 | `/admin/config_backup.php` | `/manage/#backup` |
 | `/admin/sysinfo.php` | `/manage/#system` |
-| `/admin/download_modem_log.php` | `/manage/api/log/download` |
+| `/admin/download_modem_log.php` | `/manage/api/livelog/download` (журнал контроллера, MMDVMHost или DStarRepeater, за сегодня, как Live Logs → Download) |
 
 ---
 
@@ -1096,8 +1109,10 @@ DAPNET и TGIF не трогаются, файл остаётся `0600` `gospot
 возвращается — страница знает только `set` / `not set`, — и в журналы не
 пишется. На `BM_API_URL` он уходит заголовком `Authorization: Bearer …`
 только при изменении подписок; профиль читается без ключа. (До 0.3.x API
-страницы хранил второй файл ключа в `DASHBOARD_BM_STATE_DIR`; этот файл
-больше не читается и не пишется.)
+страницы хранил второй файл ключа, `DASHBOARD_BM_STATE_DIR/api-key`; этот
+файл больше не читается и не пишется, а обновление пакета один раз удаляет
+его — только этот обычный файл и только если `BM_API_KEY_FILE` не указывает
+на него. Если ключ был только там, сохраните его снова на этой странице.)
 
 **`BrandMeister Master`** — `Find master` сужает список мастеров
 BrandMeister из `DMR_Hosts.txt` по ID, стране или адресу (`2341`,
@@ -1786,13 +1801,28 @@ curl -s http://127.0.0.1:8787/metrics | head
 `METRICS_LISTEN` задаёт, где отдаётся `/metrics`:
 
 * `panel` (по умолчанию) — на самой панели состояния,
-  `http://<плата>:PANEL_PORT/metrics` (8787). `gospot-panel` слушает все
-  интерфейсы (`-listen :8787`).
-* `[IP]:порт`, например `127.0.0.1:9101` или `:9101`, — отдельный слушатель в
-  `gospot-panel`, который отдаёт только `/metrics`; порт панели тогда отвечает
-  `404`. Порт должен отличаться от `PANEL_PORT`, `MANAGEMENT_PORT` и
-  `OPERATOR_PORT`; иначе `gospot-panel` не запустится и назовёт ключ в
-  журнале.
+  `http://<PANEL_LISTEN_ADDRESS>:PANEL_PORT/metrics`. Метрики следуют за
+  адресом панели, а он по умолчанию `127.0.0.1`: опрашивать их может только
+  сама плата, пока панель не открыта (`PANEL_LISTEN_ADDRESS=0.0.0.0`).
+* `[IP]:порт`, например `0.0.0.0:9101`, `:9101` (все интерфейсы) или
+  `127.0.0.1:9101`, — отдельный слушатель в `gospot-panel`, который отдаёт
+  только `/metrics`, на своём адресе независимо от `PANEL_LISTEN_ADDRESS`;
+  порт панели тогда отвечает `404`. Порт должен отличаться от `PANEL_PORT`,
+  `MANAGEMENT_PORT` и `OPERATOR_PORT`; иначе `gospot-panel` не запустится и
+  назовёт ключ в журнале.
+
+Для Prometheus на другой машине выберите одно из двух:
+
+```sh
+# В сеть только /metrics (порт 9101), панель остаётся на loopback:
+sudo sed -i 's/^METRICS_LISTEN=.*/METRICS_LISTEN=0.0.0.0:9101/' /etc/gospot/gospot.conf
+# или вся панель состояния вместе с /metrics на 8787, как раньше:
+sudo sed -i 's/^PANEL_LISTEN_ADDRESS=.*/PANEL_LISTEN_ADDRESS=0.0.0.0/' /etc/gospot/gospot.conf
+sudo systemctl restart gospot-panel
+```
+
+Первый вариант не открывает ничего, кроме метрик; второй открывает без входа
+ещё и `/api/dashboard`, `/api/status` и страницу состояния (`/`).
 
 Порт оператора (8789) `/metrics` не отдаёт и не проксирует никогда. Пароля у
 эндпоинта нет: он только читает и не содержит секретов — ни паролей, ни
@@ -1846,7 +1876,7 @@ scrape_configs:
   - job_name: gospot
     scrape_interval: 15s
     static_configs:
-      - targets: ['192.168.1.50:8787']   # плата, PANEL_PORT или METRICS_LISTEN
+      - targets: ['192.168.1.50:9101']   # плата: METRICS_LISTEN или PANEL_PORT при открытом PANEL_LISTEN_ADDRESS
         labels:
           board: gospot
 ```

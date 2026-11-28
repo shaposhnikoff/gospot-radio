@@ -88,11 +88,19 @@ units whose `ExecStart` lines differ:
 
 | Unit | Flag | Port | Transport | Who may reach it |
 | --- | --- | --- | --- | --- |
-| `gospot-panel.service` | `-listen :PANEL_PORT` | `8787` | HTTP | the other two listeners, loopback |
+| `gospot-panel.service` | none (`PANEL_LISTEN_ADDRESS:PANEL_PORT` from `gospot.conf`) | `127.0.0.1:8787` | HTTP | the other two listeners, loopback |
 | `gospot-stage.service` | `-operator-listen :OPERATOR_PORT` | `8789` | HTTP | anyone on the LAN (read-only operator view) |
 | `gospot-wizard.service` | `-admin-listen :MANAGEMENT_PORT -tls-cert … -tls-key %d/tls-key` | `8788` | HTTPS | administrators, Basic auth |
 
 ### 3.1 The status listener (`:8787`)
+
+It has no login, so it binds `PANEL_LISTEN_ADDRESS` (`127.0.0.1` by default)
+and the unit passes no `-listen`: the panel reads the address and
+`PANEL_PORT` from `gospot.conf` when it starts, so an administrator can open
+it (`0.0.0.0`, `::` or a board address) and restart `gospot-panel`. The
+operator and management listeners reach it at `panelURL()` — that address,
+or the loopback when it is a wildcard. `-listen` remains as an override for
+test stands.
 
 This is the only part that talks to the radio stack's data. It starts one
 long-running log follower (`journalctl -f` or the daily log files, by
@@ -127,9 +135,12 @@ every second. It serves:
 With `METRICS_ENABLE=0`, the shipped default, no collector exists: no
 handler, nothing hooked into the log follower. `METRICS_ENABLE=1` creates one
 collector before the follower starts and serves the Prometheus text format
-(0.0.4, standard library only, no client library) on this listener, or with
-`METRICS_LISTEN=[IP]:port` on a second listener in the same process that
-serves nothing but `/metrics`. One scrape renders from:
+(0.0.4, standard library only, no client library) on this listener (and so at
+its `PANEL_LISTEN_ADDRESS`), or with `METRICS_LISTEN=[IP]:port` on a second
+listener in the same process that serves nothing but `/metrics`, at its own
+address. There is deliberately no third address setting: the metrics either
+follow the panel or name their own `[IP]:port`, which is how a Prometheus on
+the LAN reaches them while the panel stays on the loopback. One scrape renders from:
 
 * the shared 500 ms dashboard snapshot — `gospot_info`, `gospot_heard_ready`,
   `gospot_mode_enabled` and `gospot_network_state` (the Modes and Network
@@ -262,10 +273,9 @@ over HTTPS, for the exact host, with `Path=/` — it cannot be set by a
 subdomain or over plain HTTP. `maintenancePost` wraps the check for every JSON
 API: CSRF, then `Content-Type: application/json`, then a bounded decode.
 
-The small built-in HTML wizard form (`GET /` on the management port) uses the
-same token as a hidden `csrf` form field with
-`Content-Type: application/x-www-form-urlencoded`, an 8 KiB body cap, and the
-same single-`Origin` check.
+The Station Settings API (`POST /manage/api/config`) uses the same check
+(`archiveCSRF`, JSON, an 8 KiB body cap); there is no form-encoded write left.
+`GET /` on the management port only redirects to `/manage/`.
 
 ### 3.5 Request paths
 
@@ -698,7 +708,9 @@ The master is saved through the Configuration apply path (`POST
 needs no root command of its own. There is one BrandMeister key:
 `BM_API_KEY_FILE`, used by the admin BrandMeister Manager and this page; it is
 sent only on changes. The earlier second key file under
-`DASHBOARD_BM_STATE_DIR` and the `gospot-config bm-peer` command are gone.
+`DASHBOARD_BM_STATE_DIR` and the `gospot-config bm-peer` command are gone;
+`postinst` deletes that file (`api-key`, a regular file not named by
+`BM_API_KEY_FILE`) once on upgrade.
 
 `panel/tgif.go` is the native port of the classic TGIF panels. Two different
 TGIF services are involved, and the settings keep them apart:
@@ -800,10 +812,6 @@ the current end" as the classic pages do) and hands Live Logs to
 * One filter, `maskSecrets`, replaces values after `password`, `apikey`,
   `token`, `secret`, `psk`, `authorization` and similar keys, and URL
   passwords, with `<hidden>` in the page data and in every download.
-
-`panel/logview.go` serves `/manage/api/log`, a fixed vocabulary of MMDVMHost
-and DMRGateway journald events for the workspace log page; that page is no
-longer reachable from the menu (`#logs` is the classic page).
 
 
 ### The network status monitor
