@@ -257,7 +257,9 @@ func cliConfigSet(c *cli, args []string) error {
 		c.printJSON(reply)
 		return nil
 	}
-	if len(reply.Changed) == 0 {
+	// A system-only change (such as the controller marker, issue #28) writes
+	// no configuration file but restarts the radio units.
+	if len(reply.Changed) == 0 && len(reply.Restarted) == 0 {
 		c.printf("No change: the configuration already has these values\n")
 		return nil
 	}

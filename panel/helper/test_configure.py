@@ -113,6 +113,13 @@ class ConfigureTest(unittest.TestCase):
         self.assertFalse(helper.MARKERS["mmdvmhost"].exists())
         self.assertEqual(helper.MARKERS["dstarrepeater"].read_text(), "[Modem]\nHardware=zumspotusb\n")
         helper.MARKERS["dstarrepeater"].unlink()
+        # No marker at all (issue #28): the chosen one is created with no modem.
+        state = helper.read()
+        helper.apply({"revision": state["revision"], "system": {"controller": "mmdvmhost"}}, run=lambda *a: None, is_loaded=lambda u: True)
+        self.assertEqual(helper.MARKERS["mmdvmhost"].read_text(), "[Modem]\nHardware=\n")
+        self.assertEqual(stat.S_IMODE(helper.MARKERS["mmdvmhost"].stat().st_mode), 0o644)
+        self.assertFalse(helper.MARKERS["dstarrepeater"].exists())
+        helper.MARKERS["mmdvmhost"].unlink()
 
 
 class SystemOpsTest(unittest.TestCase):
@@ -363,9 +370,26 @@ class FactoryResetTest(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(helper.FILES["mmdvmhost"].stat().st_mode), 0o640)
         self.assertEqual(helper.FILES["ysfgateway"].read_text(), "[General]\nCallsign=M1ABC\n")
         self.assertEqual(helper.FILES["gospot-remote"].read_text(), "# GoSpot Remote config file\n[enable]\nenabled=false\n")
-        self.assertFalse(helper.MARKERS["mmdvmhost"].exists() or helper.CSS_FILE.exists())
+        # Issue #28: the controller marker goes back to the fresh-install one:
+        # MMDVMHost, no modem selected, 0644; the CSS override is gone.
+        marker = helper.MARKERS["mmdvmhost"]
+        self.assertEqual(marker.read_text(), "[Modem]\nHardware=\n")
+        self.assertEqual(stat.S_IMODE(marker.stat().st_mode), 0o644)
+        self.assertEqual((marker.stat().st_uid, marker.stat().st_gid), (os.geteuid(), os.getegid()))
+        self.assertFalse(helper.MARKERS["dstarrepeater"].exists() or helper.CSS_FILE.exists())
+        self.assertIn(f"Removed {marker}", out["output"])
+        self.assertIn(f"Created {marker} (MMDVMHost, no modem selected)", out["output"])
         self.assertFalse((TMP / "not-a-config").exists())
         self.assertEqual(calls, [("restart", "dmrgateway.service"), ("restart", "mmdvmhost.service")])
+        # The DStarRepeater controller (or no marker at all) ends the same way.
+        for before in ("dstarrepeater", None):
+            for m in helper.MARKERS.values():
+                m.unlink(missing_ok=True)
+            if before:
+                helper.MARKERS[before].write_text("[Modem]\nHardware=dvap\n")
+            self.assertTrue(helper.factory_reset({"confirm": "RESET"}, run=lambda *a: None, is_loaded=lambda u: False)["ok"])
+            self.assertEqual(marker.read_text(), "[Modem]\nHardware=\n")
+            self.assertFalse(helper.MARKERS["dstarrepeater"].exists())
 
 
 class LogLevelsTest(unittest.TestCase):

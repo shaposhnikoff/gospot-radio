@@ -39,6 +39,40 @@ sudo tail -n 50 /var/log/gospot/MMDVM-$(date -u +%F).log
    следующий раздел. Нулевой код возврата `systemctl start` не доказывает,
    что демон работает.
 
+### В Configuration нет раздела MMDVMHost
+
+**Что видно.** Configuration показывает только Gateway Hardware Information,
+Control Software, General Configuration, Firewall и Remote Access Password:
+нет **MMDVMHost Configuration**, переключателей режимов, **Radio/Modem Type**
+и разделов DMR/YSF/...; дашборд может писать `No Mode Defined...`.
+
+**Почему.** Нет ни одного маркера контроллера. Страница показывает разделы
+MMDVMHost, только пока существует `/etc/dstar-radio.mmdvmhost`, как и
+классическая. Образы и пакеты до исправления issue #28 (GoSpot 0.12.6 и
+старше) его не создавали.
+
+**Проверка.**
+
+```sh
+ls -l /etc/dstar-radio.*     # "No such file or directory" — маркера нет
+```
+
+Не выводите через `cat` маркер, созданный не вами: в нём может быть пароль
+хотспота BrandMeister.
+
+**Исправление.** Любой из способов:
+
+- установить или обновить `gospot-radio` с исправлением (`sudo apt install
+  gospot-radio`): его postinst создаёт маркер MMDVMHost, если нет ни одного;
+- в Configuration оставить **Control Software** на MMDVMHost и нажать
+  *Apply Changes*: это создаст маркер;
+- вручную: `printf '[Modem]\nHardware=\n' | sudo install -m 0644 -o root -g
+  root /dev/stdin /etc/dstar-radio.mmdvmhost` (только если нет ни одного
+  маркера).
+
+Затем перезагрузите Configuration, выберите **Radio/Modem Type** и режимы и
+примените.
+
 ---
 
 ## 1. Служба не запускается — защита от заводского позывного M1ABC
@@ -1049,15 +1083,15 @@ Configuration умеет записывать, она умеет записыв�
 
 **Configuration → Factory Reset**, как последнее средство. Он возвращает
 все файлы радиоконфигурации к заводским значениям, удаляет оба маркера
-контроллера и файл оформления и перезапускает радиослужбы. Он сохраняет
+контроллера и файл оформления, создаёт маркер MMDVMHost чистой установки (модем
+не выбран) и перезапускает радиослужбы. Он сохраняет
 Wi-Fi (чтобы вы не потеряли доступ к плате), Auto AP, имя узла, часовой
 пояс, `/etc/crontab`, ключи API, `RSSI.dat`,
 `/etc/gospot/gospot.conf`, пароль админки, TLS-сертификат и пароль
 Linux-учётной записи `gospot`. Перезагрузки он не делает.
 
-После него дашборд показывает `No Mode Defined...` до тех пор, пока вы не
-выберете контроллер в **Control Software** и не нажмёте Apply — это
-ожидаемо, потому что маркеры были удалены.
+После него контроллер — MMDVMHost с **Radio/Modem Type** `--` и без пароля
+хотспота BrandMeister: снова выберите модем и примените.
 
 ### Откатить вручную
 

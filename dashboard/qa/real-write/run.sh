@@ -153,6 +153,13 @@ bins=$(sed -n 's/^REFERENCE_BINARIES_BIN_DIR=//p' gospot.conf)
 ../radio/gospot-clean-zip "$work/rename.table" "$(sed -n 's/^GOSPOT_LOG_DIR=//p' gospot.conf)" "$bins/config_clean.zip" "$work/config_clean.zip"
 docker exec "$name" mkdir -p "$radio_share"
 docker cp "$work/config_clean.zip" "$name:$radio_share/config_clean.zip"
+# The seeding tool of the gospot-radio postinst and what it reads, where the
+# package installs them (--configure runs it on a fresh state, issue #28).
+docker cp ../radio/seed-configs "$name:$radio_share/seed-configs"
+docker cp ../radio/gospot-rebrand "$name:$radio_share/gospot-rebrand"
+docker cp "$work/rename.table" "$name:$radio_share/rename.table"
+docker exec "$name" sh -eu -c 'cd "$1"; chown root:root seed-configs gospot-rebrand rename.table config_clean.zip
+  chmod 755 seed-configs gospot-rebrand; chmod 644 rename.table config_clean.zip' sh "$radio_share"
 for h in gospot-config gospot-configure gospot-calibrate gospot-jitter gospot-monitor; do
   docker cp "../panel/helper/$h" "$name:/usr/local/libexec/$h"
   test "$(sha256sum "../panel/helper/$h"|cut -d' ' -f1)" = "$(docker exec "$name" sha256sum "/usr/local/libexec/$h"|cut -d' ' -f1)"

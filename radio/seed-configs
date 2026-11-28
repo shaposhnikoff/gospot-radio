@@ -1,14 +1,32 @@
 #!/bin/sh
-# seed-configs SEED_LIST ZIP TABLE: create each missing target from its member
-# of the Pi-Star default configuration zip (lines "member target"), rewritten
-# for the GoSpot layout by gospot-rebrand (next to this script) with the
-# resolved rename TABLE; existing files are never changed. New files are 0644,
-# like the Pi-Star image. A member the table cannot rewrite is not installed
-# and the script fails.
+# seed-configs SEED_LIST ZIP TABLE [MARKER OTHER_MARKER]: create each missing
+# target from its member of the Pi-Star default configuration zip (lines
+# "member target"), rewritten for the GoSpot layout by gospot-rebrand (next to
+# this script) with the resolved rename TABLE; existing files are never
+# changed. New files are 0644, like the Pi-Star image. A member the table
+# cannot rewrite is not installed and the script fails.
+#
+# With the two controller markers (MARKER_MMDVMHOST and MARKER_DSTARREPEATER)
+# a board that has neither gets MARKER, 0644, holding "[Modem]" with an
+# empty "Hardware=": the MMDVMHost controller with no modem selected, as
+# Configuration > Control Software creates it. Without a marker Configuration
+# hides MMDVMHost Configuration and the mode sections (issue #28). An
+# existing marker holds the modem choice and the BrandMeister password and is
+# never touched.
 set -eu
-seed=$1 zip=$2 table=$3
+seed=$1 zip=$2 table=$3 marker=${4:-} other=${5:-}
 rebrand=$(dirname "$0")/gospot-rebrand
 status=0
+if [ -n "$marker" ] && [ -n "$other" ] && [ ! -e "$marker" ] && [ ! -L "$marker" ] && [ ! -e "$other" ] && [ ! -L "$other" ]; then
+    tmp=$(mktemp "$(dirname "$marker")/.gospot-seed.XXXXXX")
+    printf '[Modem]\nHardware=\n' >"$tmp"
+    chmod 0644 "$tmp"
+    # ln, not mv: never replaces a marker that appeared in the meantime.
+    if ln "$tmp" "$marker" 2>/dev/null; then
+        echo "gospot-radio: created $marker (MMDVMHost controller, no modem selected)"
+    fi
+    rm -f "$tmp"
+fi
 while read -r member target; do
     [ -n "$member" ] && [ ! -e "$target" ] || continue
     tmp=$(mktemp "$(dirname "$target")/.gospot-seed.XXXXXX")

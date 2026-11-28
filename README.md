@@ -42,7 +42,7 @@
   with `apt`, and a ready Raspberry Pi OS Trixie image.
 - **Scriptable.** The `gospot` command line does what the pages do, with
   `--json`, on top of a documented [HTTP API](docs/API.md).
-- **Tested.** Unit tests, 19 browser scenarios against the real backend, 81
+- **Tested.** Unit tests, 19 browser scenarios against the real backend, 84
   offline checks of the image and 23 checks of the booted system.
 
 ## Contents
@@ -198,7 +198,7 @@ hard-codes a path.
   `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`, `--cli`)
   and `qa/kiosk_screens.py`. Each opens the page, writes, re-reads, compares
   the files on disk byte for byte and checks the rollback.
-- 83 offline checks on the finished image (`image/verify-artifact.sh`):
+- 84 offline checks on the finished image (`image/verify-artifact.sh`):
   packages and files, enabled and disabled units, absence of PHP/nginx/php-fpm
   and of per-board secrets, the packaged settings file against the repository
   copy, `visudo -c`, the Pi-Star layout, library resolution, UART settings.

@@ -39,6 +39,39 @@ Three facts explain most "nothing works" reports:
    next section. `systemctl start` returning 0 is not proof that the daemon
    is running.
 
+### Configuration shows no MMDVMHost section
+
+**What you see.** Configuration lists only Gateway Hardware Information,
+Control Software, General Configuration, Firewall and Remote Access Password:
+no **MMDVMHost Configuration**, no mode switches, no **Radio/Modem Type**, no
+DMR/YSF/... sections; the dashboard may say `No Mode Defined...`.
+
+**Why.** Neither controller marker exists. The page shows the MMDVMHost
+sections only while `/etc/dstar-radio.mmdvmhost` exists, as the classic page
+does. Images and packages before the fix of issue #28 (GoSpot 0.12.6 and
+older) did not create it.
+
+**The check.**
+
+```sh
+ls -l /etc/dstar-radio.*     # "No such file or directory": no marker
+```
+
+Do not `cat` a marker you did not create: it can hold the BrandMeister hotspot
+password.
+
+**The fix.** Any of these:
+
+- install or upgrade `gospot-radio` with the fix (`sudo apt install
+  gospot-radio`): its postinst creates the MMDVMHost marker when neither exists;
+- in Configuration, leave **Control Software** at MMDVMHost and press *Apply
+  Changes*: that creates the marker;
+- by hand: `printf '[Modem]\nHardware=\n' | sudo install -m 0644 -o root -g
+  root /dev/stdin /etc/dstar-radio.mmdvmhost` (only when neither marker
+  exists).
+
+Then reload Configuration, pick **Radio/Modem Type** and the modes, and apply.
+
 ---
 
 ## 1. A service does not start — the M1ABC default-callsign guard
@@ -1034,15 +1067,15 @@ writes it can also write back.
 
 **Configuration → Factory Reset**, as a last resort. It returns every radio
 configuration file to the stock defaults, removes both controller markers
-and the theme file, and restarts the radio services. It keeps Wi-Fi (so you
+and the theme file, creates the fresh-install MMDVMHost marker (no modem
+selected), and restarts the radio services. It keeps Wi-Fi (so you
 do not lose access to the board), Auto AP, the hostname, the time zone,
 `/etc/crontab`, the API keys, `RSSI.dat`, `/etc/gospot/gospot.conf`, the
 admin password, the TLS certificate and the `gospot` Linux password. It does
 not reboot.
 
-Afterwards the dashboard shows `No Mode Defined...` until you pick a
-controller in **Control Software** and apply — that is expected, because the
-markers were removed.
+Afterwards the controller is MMDVMHost with **Radio/Modem Type** at `--`
+and no BrandMeister hotspot password: pick the modem again and apply.
 
 ### Roll back by hand
 

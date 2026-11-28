@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -772,6 +773,83 @@ func TestCtlMMDVMBuild(t *testing.T) {
 	}
 	if ctlSection(t, &cfgContext{St: ctlState(files, map[string]*string{"dstarrepeater": ctlMarker("dvap")})}, "mmdvmhost") != nil {
 		t.Fatal("MMDVMHost section needs /etc/dstar-radio.mmdvmhost")
+	}
+}
+
+// Issue #28: a fresh install has the MMDVMHost marker the gospot-radio
+// postinst creates, with no modem selected. The page shows MMDVMHost
+// Configuration and Radio/Modem Type at "--"; an untouched Apply changes
+// nothing; choosing a modem and a mode writes both and restarts the radio
+// units. Without any marker (the v0.12.4 image) both are hidden.
+func TestCtlFreshInstallShowsMMDVMHost(t *testing.T) {
+	all := cfgSections
+	ctlEnv(t)
+	mine := cfgSections
+	// The seeded marker: "[Modem]\nHardware=\n" (radio/seed-configs).
+	fresh := ctlState(ctlBaseFiles(), map[string]*string{"mmdvmhost": ctlMarker(""), "dstarrepeater": nil})
+	bare := ctlState(ctlBaseFiles(), map[string]*string{"mmdvmhost": nil, "dstarrepeater": nil})
+	titles := func(st configState) []string {
+		cfgSections = all
+		defer func() { cfgSections = mine }()
+		var out []string
+		for _, s := range buildCfgPage(&cfgContext{St: st}) {
+			out = append(out, s.Title)
+		}
+		return out
+	}
+	got := titles(fresh)
+	for _, want := range []string{"Control Software", "MMDVMHost Configuration", "General Configuration", "DMR Configuration"} {
+		if !slices.Contains(got, want) {
+			t.Fatalf("fresh install: no %q in %q", want, got)
+		}
+	}
+	if got := titles(bare); slices.Contains(got, "MMDVMHost Configuration") || slices.Contains(got, "DMR Configuration") {
+		t.Fatalf("no marker: %q", got)
+	}
+	c := &cfgContext{St: fresh}
+	hw := ctlControl(ctlSection(t, c, "general"), "confHardware")
+	if hw == nil || hw.Value != "" || len(hw.Options) < 2 || hw.Options[0] != (linkOption{"", "--"}) {
+		t.Fatalf("Radio/Modem Type on a fresh install: %+v", hw)
+	}
+	if ctlControl(ctlSection(t, c, "control-software"), "controllerSoft").Value != "MMDVM" {
+		t.Fatal("controller is not MMDVMHost")
+	}
+	if ctlControl(ctlSection(t, &cfgContext{St: bare}, "general"), "confHardware") != nil {
+		t.Fatal("Radio/Modem Type without a marker")
+	}
+	ch, err := ctlRun(fresh, nil)
+	ctlCheck(t, "untouched fresh install", ch, err, nil)
+	ch, err = ctlRun(fresh, map[string]string{"confHardware": "zumspotgpio", "MMDVMModeFUSION": "ON"})
+	if err != nil || !ctlHas(ch, "system:modem=map[Hardware:zumspotgpio]") || !ctlHas(ch, "mmdvmhost|System Fusion|Enable=1") ||
+		ctlHas(ch, "system:controller") || !reflect.DeepEqual(ch.Restart, cfgRadioUnits) {
+		t.Fatalf("first Apply: %v %v restart %v", err, ctlList(ch), ch.Restart)
+	}
+	after := &cfgContext{St: ctlApplyState(fresh, ch)}
+	if v := ctlControl(ctlSection(t, after, "general"), "confHardware").Value; v != "zumspotgpio" {
+		t.Fatalf("modem after the first Apply: %q", v)
+	}
+	if v := ctlControl(ctlSection(t, after, "mmdvmhost"), "MMDVMModeFUSION").Value; v != "ON" {
+		t.Fatalf("YSF after the first Apply: %q", v)
+	}
+	// The page's own planning (planCfgApply drops what an untouched form also
+	// plans): on a board without any marker, Apply with Control Software at
+	// its shown MMDVMHost default still creates the marker, as the reference
+	// does; with the seeded marker an untouched Apply stays a no-op.
+	for _, tc := range []struct {
+		name string
+		st   configState
+		want []string
+	}{
+		{"no marker", bare, []string{"system:controller=mmdvmhost"}},
+		{"seeded marker", fresh, nil},
+	} {
+		c := &cfgContext{St: tc.st}
+		ch, err := planCfgApply(c, tc.st.Revision, ctlForm(c))
+		ctlCheck(t, "untouched page Apply, "+tc.name, ch, err, tc.want)
+	}
+	created := ctlApplyState(bare, configChange{System: map[string]any{"controller": "mmdvmhost"}})
+	if ctlSection(t, &cfgContext{St: created}, "mmdvmhost") == nil {
+		t.Fatal("no MMDVMHost Configuration after Control Software created the marker")
 	}
 }
 

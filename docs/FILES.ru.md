@@ -54,7 +54,7 @@ Configuration → Remote Access Password задаёт его и тем же зн
 | Шлюзы | `/etc/ysfgateway`, `/etc/dgidgateway`, `/etc/p25gateway`, `/etc/nxdngateway`, `/etc/m17gateway`, `/etc/dapnetgateway`, `/etc/aprsgateway`, `/etc/ircddbgateway` (`CONF_*`) |
 | Мосты между режимами | `/etc/ysf2dmr`, `/etc/ysf2nxdn`, `/etc/ysf2p25`, `/etc/dmr2ysf`, `/etc/dmr2nxdn`, `/etc/nxdn2dmr` |
 | D-Star | `/etc/dstarrepeater`, `/etc/ircddbgateway`, `/etc/timeserver`, `/etc/starnetserver` |
-| Какой контроллер работает (MMDVMHost или DStarRepeater) | `/etc/dstar-radio.mmdvmhost`, `/etc/dstar-radio.dstarrepeater` (`MARKER_*`) |
+| Какой контроллер работает (MMDVMHost или DStarRepeater), тип модема (`[Modem] Hardware`) и пароль хотспота BrandMeister | `/etc/dstar-radio.mmdvmhost`, `/etc/dstar-radio.dstarrepeater` (`MARKER_*`); `gospot-radio` создаёт маркер MMDVMHost без выбранного модема, если нет ни одного, и никогда не меняет существующий |
 | Удалённое управление по эфиру | `/etc/gospot-remote` (`CONF_GOSPOT_REMOTE`) |
 | Списки хостов и базы ID | `/usr/local/etc/` (`GOSPOT_HOSTS_DIR`), обновляет `gospot-hostfiles.timer` из [gospot-hostfiles](https://github.com/shaposhnikoff/gospot-hostfiles) |
 
