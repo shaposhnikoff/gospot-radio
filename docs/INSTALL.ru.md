@@ -245,7 +245,7 @@ sudo apt install --allow-downgrades gospot=0.3.3-1+ci.9 gospot-radio=0.3.3-1+ci.
 
 ```sh
 sudo apt update
-sudo apt install ./gospot_0.9.0-1_armhf.deb ./gospot-radio_0.9.0-1_armhf.deb
+sudo apt install ./gospot_0.10.0-1_armhf.deb ./gospot-radio_0.10.0-1_armhf.deb
 ```
 
 Именно одной командой: `gospot-radio` создаёт раскладку, которую настраивает
