@@ -26,7 +26,7 @@ command-line flag set in each unit:
 
 ```
 gospot-stage    /usr/lib/gospot/panel -operator-listen :8789
-gospot-panel    /usr/lib/gospot/panel -listen :8787
+gospot-panel    /usr/lib/gospot/panel            (127.0.0.1:8787, from gospot.conf)
 gospot-wizard   /usr/lib/gospot/panel -admin-listen :8788 \
                   -tls-cert /etc/gospot/wizard/tls-cert.pem -tls-key %d/tls-key
 ```
@@ -39,6 +39,18 @@ change the node.
 With `METRICS_ENABLE=1` the panel port also serves Prometheus metrics at
 `/metrics` ([section 15](#15-metrics-prometheus-and-grafana)); the operator
 port never does.
+
+The status panel has no login, so it listens on the **loopback only**:
+`PANEL_LISTEN_ADDRESS=127.0.0.1` in `gospot.conf`. The operator page and the
+admin dashboard read it there; other machines use the operator page. To open
+it to the network (for example for a Prometheus that scrapes `/metrics` on
+8787), set `PANEL_LISTEN_ADDRESS=0.0.0.0` (every interface, `::` for IPv6
+too) or one of the board's own addresses, and restart `gospot-panel`; a
+board address must stay assigned, or the panel cannot start. Releases before
+this setting listened on every interface; an upgrade adds the key with
+`127.0.0.1`, so an upgraded board is loopback-only until the administrator
+sets otherwise. For metrics alone, `METRICS_LISTEN=0.0.0.0:9101` opens only
+`/metrics` and keeps the panel on the loopback (section 15.1).
 
 ### Logging in to the admin dashboard
 
@@ -1754,13 +1766,28 @@ curl -s http://127.0.0.1:8787/metrics | head
 `METRICS_LISTEN` says where `/metrics` is served:
 
 * `panel` (the default) — on the status panel itself,
-  `http://<board>:PANEL_PORT/metrics` (8787). `gospot-panel` listens on all
-  interfaces (`-listen :8787`).
-* `[IP]:port`, e.g. `127.0.0.1:9101` or `:9101` — a separate listener in
-  `gospot-panel` that serves only `/metrics`; the panel port then answers
-  `404`. The port must differ from `PANEL_PORT`, `MANAGEMENT_PORT` and
-  `OPERATOR_PORT`; `gospot-panel` refuses to start otherwise and names the
-  key in its journal.
+  `http://<PANEL_LISTEN_ADDRESS>:PANEL_PORT/metrics`. The metrics follow the
+  panel's address, which is `127.0.0.1` by default: only the board itself
+  can scrape them until you open the panel (`PANEL_LISTEN_ADDRESS=0.0.0.0`).
+* `[IP]:port`, e.g. `0.0.0.0:9101`, `:9101` (every interface) or
+  `127.0.0.1:9101` — a separate listener in `gospot-panel` that serves only
+  `/metrics`, at its own address whatever `PANEL_LISTEN_ADDRESS` is; the
+  panel port then answers `404`. The port must differ from `PANEL_PORT`,
+  `MANAGEMENT_PORT` and `OPERATOR_PORT`; `gospot-panel` refuses to start
+  otherwise and names the key in its journal.
+
+For a Prometheus on another machine choose one of the two:
+
+```sh
+# Only /metrics on the network (port 9101), the panel stays on the loopback:
+sudo sed -i 's/^METRICS_LISTEN=.*/METRICS_LISTEN=0.0.0.0:9101/' /etc/gospot/gospot.conf
+# or the whole status panel, /metrics included, on 8787 as before:
+sudo sed -i 's/^PANEL_LISTEN_ADDRESS=.*/PANEL_LISTEN_ADDRESS=0.0.0.0/' /etc/gospot/gospot.conf
+sudo systemctl restart gospot-panel
+```
+
+The first exposes nothing but the metrics; the second also opens
+`/api/dashboard`, `/api/status` and the status page (`/`) without a login.
 
 The operator port (8789) never serves or proxies `/metrics`. The endpoint has
 no password: it is read-only and carries no secrets — no passwords, keys,
@@ -1815,7 +1842,7 @@ scrape_configs:
   - job_name: gospot
     scrape_interval: 15s
     static_configs:
-      - targets: ['192.168.1.50:8787']   # the board, PANEL_PORT or METRICS_LISTEN
+      - targets: ['192.168.1.50:9101']   # the board: METRICS_LISTEN, or PANEL_PORT with PANEL_LISTEN_ADDRESS opened
         labels:
           board: gospot
 ```

@@ -62,7 +62,9 @@ printf '%s\n' "$release" >"$p$share/RELEASE"
 for unit in gospot-stage gospot-panel gospot-wizard; do
   case $unit in
     gospot-stage) src=staging/$unit.service; cmd="$lib/panel -operator-listen :$OPERATOR_PORT" ;;
-    gospot-panel) src=debian/$unit.service; cmd="$lib/panel -listen :$PANEL_PORT" ;;
+    # No -listen: the panel reads PANEL_LISTEN_ADDRESS and PANEL_PORT from the
+    # board's gospot.conf at start (loopback by default, it has no login).
+    gospot-panel) src=debian/$unit.service; cmd="$lib/panel" ;;
     gospot-wizard) src=debian/$unit.service; cmd="$lib/panel -admin-listen :$MANAGEMENT_PORT -tls-cert $wizard/tls-cert.pem -tls-key %d/tls-key" ;;
   esac
   sed "s|^ExecStart=.*|ExecStart=$cmd|" "$src" >"$p$units/$unit.service"

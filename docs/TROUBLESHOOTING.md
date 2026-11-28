@@ -679,8 +679,15 @@ keeps the last good data on screen. If you suspect it is frozen, compare the
 time in the header with the clock, or open `/kiosk`, which states
 `Connection lost` explicitly.
 
+`http://<host>:8787/` from another machine gives `Connection refused`: the
+status panel listens on the loopback only (`PANEL_LISTEN_ADDRESS=127.0.0.1`,
+also after an upgrade). Use the operator page, `curl` on the board, or open it
+for the network with `PANEL_LISTEN_ADDRESS=0.0.0.0` (or only the metrics with
+`METRICS_LISTEN=0.0.0.0:9101`) and `systemctl restart gospot-panel`
+([OPERATION.md section 15.1](OPERATION.md#151-turning-them-on)).
+
 Also note that the modem/master indicators on the legacy status page at
-`http://<host>:8787/` only recognise a DMR network literally named
+`http://127.0.0.1:8787/` only recognise a DMR network literally named
 `GoDMRServer`; on any other network name they stay `unknown`. Use the
 dashboard's **Network Status** cells and the log instead.
 

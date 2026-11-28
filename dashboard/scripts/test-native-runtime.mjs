@@ -50,6 +50,20 @@ function start(args, env = process.env) {
   };
 }
 
+// The local addresses LISTENing on TCP port (from /proc/net/tcp and tcp6, hex).
+function listeners(port) {
+  const hex = port.toString(16).toUpperCase().padStart(4, '0');
+  return ['tcp', 'tcp6'].flatMap(table => readFileSync(`/proc/net/${table}`, 'utf8').split('\n').slice(1)
+    .map(line => line.trim().split(/\s+/)).filter(f => f.length > 3 && f[3] === '0A' && f[1].endsWith(':' + hex))
+    .map(f => f[1].split(':')[0]));
+}
+
+async function stop(child) {
+  children.splice(children.indexOf(child), 1);
+  if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
+  await new Promise(done => { child.once('exit', done); child.kill('SIGTERM'); });
+}
+
 async function ready(probe, check) {
   for (let attempt = 0; attempt < 100; attempt++) {
     check();
@@ -112,6 +126,32 @@ try {
     assert.deepEqual(result.body, readFileSync(join(ui, resource)));
   }
   console.log('PASS exact ARM binary: authenticated HTTPS management HTML/assets match package; anonymous request rejected; no PHP process or radio command used');
+
+  // The status panel has no login (issue #17): the packaged unit passes no
+  // -listen, so the board's gospot.conf decides, and the default is loopback.
+  const lib = settings.DASHBOARD_LIB_DIR;
+  for (const unit of ['lib/systemd/system/gospot-panel.service', 'lib/systemd/system/gospot-panel.service.d/50-gospot.conf']) {
+    const exec = readFileSync(join(root, unit), 'utf8').split('\n').filter(l => l.startsWith('ExecStart=') && l !== 'ExecStart=');
+    assert.deepEqual(exec, [`ExecStart=${lib}/panel`], unit);
+  }
+  assert.equal(settings.PANEL_LISTEN_ADDRESS, '127.0.0.1');
+  const loopback = '0100007F';
+  for (const [address, expected] of [['127.0.0.1', [loopback]], ['0.0.0.0', null]]) {
+    const panelPort = await freePort();
+    const panelSettings = join(work, `panel-${address}.conf`);
+    writeFileSync(panelSettings, readFileSync(testSettings, 'utf8')
+      .replace(/^PANEL_PORT=.*$/m, 'PANEL_PORT=' + panelPort)
+      .replace(/^PANEL_LISTEN_ADDRESS=.*$/m, 'PANEL_LISTEN_ADDRESS=' + address));
+    const checkPanel = start(['-config', panelSettings]);
+    const child = children[children.length - 1];
+    const reply = await ready(() => fetch(`http://127.0.0.1:${panelPort}/api/status`), checkPanel);
+    assert.equal(reply.status, 200);
+    const bound = listeners(panelPort);
+    if (expected) assert.deepEqual(bound, expected, `PANEL_LISTEN_ADDRESS=${address}`);
+    else assert(bound.length === 1 && /^0+$/.test(bound[0]), `PANEL_LISTEN_ADDRESS=${address}: ${bound}`);
+    await stop(child);
+  }
+  console.log('PASS exact ARM binary: gospot-panel unit runs the panel without -listen; it binds 127.0.0.1 only with the packaged PANEL_LISTEN_ADDRESS and every interface with PANEL_LISTEN_ADDRESS=0.0.0.0');
   if (process.env.NATIVE_BROWSER === '1') {
     const { checkOperator } = await import('../qa/native_package_browser.mjs');
     await checkOperator(origin, work);

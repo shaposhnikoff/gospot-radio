@@ -33,15 +33,17 @@ Contents:
 
 | Listener | Unit and flag | Port (`gospot.conf`) | Transport | Login | Methods |
 | --- | --- | --- | --- | --- | --- |
-| Status panel | `gospot-panel`, `-listen :PANEL_PORT` | `PANEL_PORT=8787` (and `METRICS_LISTEN`) | HTTP | none | GET, HEAD |
+| Status panel | `gospot-panel`, no flag: `PANEL_LISTEN_ADDRESS:PANEL_PORT` | `PANEL_LISTEN_ADDRESS=127.0.0.1`, `PANEL_PORT=8787` (and `METRICS_LISTEN`) | HTTP | none | GET, HEAD |
 | Operator page | `gospot-stage`, `-operator-listen :OPERATOR_PORT` | `OPERATOR_PORT=8789` | HTTP | none | GET and HEAD only; anything else is `405` |
 | Management | `gospot-wizard`, `-admin-listen :MANAGEMENT_PORT` | `MANAGEMENT_PORT=8788` | HTTPS (the board's own certificate) | HTTP Basic, user `gospot` | GET, HEAD (pages), POST (changes, with a CSRF token) |
 
 * **Status panel** (`panel/main.go`). The data collector: it follows the
-  radio logs, builds the dashboard document and serves it. The unit binds
-  every interface (`-listen :8787`), but GoSpot treats it as internal: the
+  radio logs, builds the dashboard document and serves it. It has no login,
+  so it listens on the loopback only (`PANEL_LISTEN_ADDRESS=127.0.0.1`): the
   other two listeners reach it on `http://127.0.0.1:PANEL_PORT`. From another
-  machine read the same documents through the operator page. With
+  machine read the same documents through the operator page, or open the
+  panel with `PANEL_LISTEN_ADDRESS=0.0.0.0` (or `::`, or a board address) in
+  `gospot.conf` and restart `gospot-panel`. With
   `METRICS_ENABLE=1` it also serves the Prometheus `/metrics`, the one route
   only this listener has.
 * **Operator page** (`panel/operator.go`). The public, read-only dashboard
@@ -338,9 +340,11 @@ refreshing itself every 15 seconds. Any other path on this listener is `404`.
 Prometheus metrics (`panel/metrics.go`, MET-01), **off by default**: only with
 `METRICS_ENABLE=1` in `gospot.conf`; with `0` the route does not exist
 (`404`) and nothing is collected. `METRICS_LISTEN=panel` (the default) serves
-it here on `PANEL_PORT`; `METRICS_LISTEN=<[IP]:port>` (for example
-`127.0.0.1:9101`) serves it on a listener of its own that has only
-`/metrics`, and the panel port then answers `404`. The operator port never
+it here on `PANEL_PORT`, at the panel's `PANEL_LISTEN_ADDRESS` (loopback by
+default); `METRICS_LISTEN=<[IP]:port>` (for example `0.0.0.0:9101` for a
+Prometheus on the LAN, or `127.0.0.1:9101`) serves it on a listener of its
+own that has only `/metrics`, at that address, and the panel port then
+answers `404`. The operator port never
 serves or proxies it. No password; no secrets, addresses or callsigns in the
 labels. `GET` and `HEAD`, `Content-Type: text/plain; version=0.0.4`; the
 document is rebuilt at most once a second.
@@ -1123,7 +1127,8 @@ BM 2341 United Kingdom (234123401): static TG91; dynamic TG9990
 ```
 
 **What is not well, from the metrics** (`METRICS_ENABLE=1`; no password, from
-the board itself or wherever the panel port is reachable):
+the board itself, or from where `PANEL_LISTEN_ADDRESS` or `METRICS_LISTEN`
+lets you reach it):
 
 ```sh
 curl -fsS http://$GOSPOT:8787/metrics | grep -E '^gospot_(network_state|monitor_down)\{' | grep -v ' 0$'

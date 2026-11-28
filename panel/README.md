@@ -8,8 +8,11 @@ RF-подборка. При отсутствии данных панель ос�
 
 The coordinator runs this after merging the panel on the build host. Target:
 `gospot3` (`192.168.210.194`, ARMv7). Use Go locally, an already verified SSH
-host key for alias `gospot3`, and noninteractive sudo on the Pi. Port 8787 must
-be available on the trusted management LAN: `:8787` listens on all interfaces.
+host key for alias `gospot3`, and noninteractive sudo on the Pi. The panel has
+no login and listens on `PANEL_LISTEN_ADDRESS:PANEL_PORT` from
+`/etc/gospot/gospot.conf` (`127.0.0.1:8787` by default, so only the board
+itself); set `PANEL_LISTEN_ADDRESS=0.0.0.0` there to reach it from the trusted
+management LAN.
 
 ## Baseline and install
 
@@ -32,11 +35,11 @@ IDs, PIDs and boot ID.
 
 ```sh
 ssh gospot3 'systemctl show gospot-panel -p ActiveState -p SubState -p DynamicUser -p SupplementaryGroups -p NRestarts; journalctl -u gospot-panel -b -n 30 --no-pager'
-curl -fsS --retry 3 --retry-delay 5 --max-time 5 http://192.168.210.194:8787/api/status
+ssh gospot3 'curl -fsS --retry 3 --retry-delay 5 --max-time 5 http://127.0.0.1:8787/api/status'
 ssh gospot3 'sudo -n journalctl --utc -u mmdvmhost -u dmrgateway --since "15 minutes ago" --no-pager'
 ```
 
-Open `http://192.168.210.194:8787/` in a browser. Compare the displayed node,
+Open `http://192.168.210.194:8787/` in a browser (with `PANEL_LISTEN_ADDRESS=0.0.0.0`; otherwise through `ssh -L 8787:127.0.0.1:8787 gospot3`). Compare the displayed node,
 modem and master status with the JSON snapshot and the Pi's journal. A 503
 before the first snapshot is expected. On the host running the
 master (`192.168.10.11`), inspect independent evidence for this peer:

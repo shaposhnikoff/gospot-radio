@@ -88,6 +88,7 @@ var (
 	gospotHostsDir                                   string
 	gospotBinDir, gospotSbinDir                      string
 	cfgPanelPort, cfgManagementPort, cfgOperatorPort int
+	cfgPanelAddress                                  string
 )
 
 // applySettings validates every key the panel uses and installs the values.
@@ -186,6 +187,10 @@ func applySettings(s settings) error {
 		path(key)
 	}
 	pp, mp, op := port("PANEL_PORT"), port("MANAGEMENT_PORT"), port("OPERATOR_PORT")
+	panelAddr := s["PANEL_LISTEN_ADDRESS"]
+	if net.ParseIP(panelAddr) == nil {
+		errs = append(errs, "PANEL_LISTEN_ADDRESS must be an IP address (127.0.0.1, 0.0.0.0, :: or one of the board's)")
+	}
 	met := metricsSettings{enable: s["METRICS_ENABLE"] == "1", listen: s["METRICS_LISTEN"]}
 	if v := s["METRICS_ENABLE"]; v != "0" && v != "1" {
 		errs = append(errs, "METRICS_ENABLE must be 0 or 1")
@@ -258,10 +263,32 @@ func applySettings(s settings) error {
 	gospotCSSFile = cssFile
 	gospotKeeperLog = keeperLog
 	cfgPanelPort, cfgManagementPort, cfgOperatorPort = pp, mp, op
+	cfgPanelAddress = panelAddr
 	monitorCfg = mon
 	profileCfg = prof
 	metricsCfg = met
 	return nil
+}
+
+// panelListenAddress is the status panel's listener: PANEL_LISTEN_ADDRESS
+// (127.0.0.1 by default: the panel has no login) and PANEL_PORT. The
+// metrics follow it with METRICS_LISTEN=panel.
+func panelListenAddress() string {
+	return net.JoinHostPort(cfgPanelAddress, strconv.Itoa(cfgPanelPort))
+}
+
+// panelURL is where the operator page and the management service reach the
+// status panel on this board: its own address, or the loopback when it
+// listens on every interface.
+func panelURL() string {
+	host := cfgPanelAddress
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+		if ip.To4() == nil {
+			host = "::1"
+		}
+	}
+	return "http://" + net.JoinHostPort(host, strconv.Itoa(cfgPanelPort))
 }
 
 // checkMetricsListen accepts "panel" (the status panel's own listener) or an

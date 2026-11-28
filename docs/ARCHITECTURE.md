@@ -88,11 +88,19 @@ units whose `ExecStart` lines differ:
 
 | Unit | Flag | Port | Transport | Who may reach it |
 | --- | --- | --- | --- | --- |
-| `gospot-panel.service` | `-listen :PANEL_PORT` | `8787` | HTTP | the other two listeners, loopback |
+| `gospot-panel.service` | none (`PANEL_LISTEN_ADDRESS:PANEL_PORT` from `gospot.conf`) | `127.0.0.1:8787` | HTTP | the other two listeners, loopback |
 | `gospot-stage.service` | `-operator-listen :OPERATOR_PORT` | `8789` | HTTP | anyone on the LAN (read-only operator view) |
 | `gospot-wizard.service` | `-admin-listen :MANAGEMENT_PORT -tls-cert … -tls-key %d/tls-key` | `8788` | HTTPS | administrators, Basic auth |
 
 ### 3.1 The status listener (`:8787`)
+
+It has no login, so it binds `PANEL_LISTEN_ADDRESS` (`127.0.0.1` by default)
+and the unit passes no `-listen`: the panel reads the address and
+`PANEL_PORT` from `gospot.conf` when it starts, so an administrator can open
+it (`0.0.0.0`, `::` or a board address) and restart `gospot-panel`. The
+operator and management listeners reach it at `panelURL()` — that address,
+or the loopback when it is a wildcard. `-listen` remains as an override for
+test stands.
 
 This is the only part that talks to the radio stack's data. It starts one
 long-running log follower (`journalctl -f` or the daily log files, by
@@ -127,9 +135,12 @@ every second. It serves:
 With `METRICS_ENABLE=0`, the shipped default, no collector exists: no
 handler, nothing hooked into the log follower. `METRICS_ENABLE=1` creates one
 collector before the follower starts and serves the Prometheus text format
-(0.0.4, standard library only, no client library) on this listener, or with
-`METRICS_LISTEN=[IP]:port` on a second listener in the same process that
-serves nothing but `/metrics`. One scrape renders from:
+(0.0.4, standard library only, no client library) on this listener (and so at
+its `PANEL_LISTEN_ADDRESS`), or with `METRICS_LISTEN=[IP]:port` on a second
+listener in the same process that serves nothing but `/metrics`, at its own
+address. There is deliberately no third address setting: the metrics either
+follow the panel or name their own `[IP]:port`, which is how a Prometheus on
+the LAN reaches them while the panel stays on the loopback. One scrape renders from:
 
 * the shared 500 ms dashboard snapshot — `gospot_info`, `gospot_heard_ready`,
   `gospot_mode_enabled` and `gospot_network_state` (the Modes and Network

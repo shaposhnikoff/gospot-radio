@@ -179,7 +179,7 @@ func wizardHandler(helper wizardHelper, assetDir string) http.HandlerFunc {
 				http.Error(w, "Метод не поддерживается", 405)
 				return
 			}
-			operatorProxy(w, r, dashboardClient, fmt.Sprintf("http://127.0.0.1:%d", cfgPanelPort), "/api/dashboard", true)
+			operatorProxy(w, r, dashboardClient, panelURL(), "/api/dashboard", true)
 			return
 		case "/manage/api/log", "/manage/api/log/download":
 			serveRadioLog(w, r)
