@@ -245,23 +245,42 @@ jobs:
             --target "$GITHUB_SHA" --title "GoSpot $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           echo "created=true" >> "$GITHUB_OUTPUT"
       # The apt repository (APT_REPO_GITHUB in gospot.conf) publishes only the
-      # v<version> releases and rebuilds itself from them every hour. With the
-      # GOSPOT_REPO_DISPATCH_TOKEN secret (a fine-grained token with Contents:
-      # write on that repository only) it is told at once when a new one was
-      # created; without it, or if the call fails, this step only leaves a note.
-      - name: Ask the apt repository to publish this release
+      # v<version> releases and rebuilds itself from them every hour. It is told
+      # at once through the owner's GitHub App (REPO-02, #37): the secrets
+      # GOSPOT_REPO_APP_ID and GOSPOT_REPO_APP_PRIVATE_KEY mint a one-hour
+      # installation token that can only write to that repository; without
+      # them, or if a step fails, the hourly run publishes the release.
+      - name: Name the apt repository
+        id: aptrepo
         if: ${{ steps.full.outputs.created == 'true' }}
-        env:
-          DISPATCH_TOKEN: ${{ secrets.GOSPOT_REPO_DISPATCH_TOKEN }}
         run: |
           repo=$(sed -n 's/^APT_REPO_GITHUB=//p' source/dashboard/gospot.conf)
           test -n "$repo"
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "owner=${repo%%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${repo#*/}" >> "$GITHUB_OUTPUT"
+      - name: Get a token of the release app for the apt repository
+        id: apptoken
+        if: ${{ steps.full.outputs.created == 'true' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.GOSPOT_REPO_APP_ID }}
+          private-key: ${{ secrets.GOSPOT_REPO_APP_PRIVATE_KEY }}
+          owner: ${{ steps.aptrepo.outputs.owner }}
+          repositories: ${{ steps.aptrepo.outputs.name }}
+      - name: Ask the apt repository to publish this release
+        if: ${{ steps.full.outputs.created == 'true' }}
+        env:
+          DISPATCH_TOKEN: ${{ steps.apptoken.outputs.token }}
+          REPO: ${{ steps.aptrepo.outputs.repo }}
+        run: |
           if [ -z "$DISPATCH_TOKEN" ]; then
-            echo "::notice::GOSPOT_REPO_DISPATCH_TOKEN is not set; $repo publishes this release on its hourly run."
-          elif GH_TOKEN="$DISPATCH_TOKEN" gh api "repos/$repo/dispatches" -f event_type=gospot-release; then
-            echo "Sent gospot-release to $repo."
+            echo "::warning::No release app token; $REPO publishes this release on its hourly run."
+          elif GH_TOKEN="$DISPATCH_TOKEN" gh api "repos/$REPO/dispatches" -f event_type=gospot-release; then
+            echo "Sent gospot-release to $REPO."
           else
-            echo "::warning::Could not send gospot-release to $repo; it publishes this release on its hourly run."
+            echo "::warning::Could not send gospot-release to $REPO; it publishes this release on its hourly run."
           fi
       # The OS image of the new release (.github/workflows/image.yml): built
       # from these packages and attached to v<version>. A workflow_dispatch made

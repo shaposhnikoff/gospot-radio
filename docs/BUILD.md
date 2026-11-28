@@ -767,10 +767,12 @@ When it created `v<version>` it sends a `repository_dispatch`
 (`gospot-release`) to the apt repository named by `APT_REPO_GITHUB` in
 `gospot.conf` ([gospot-repo](https://github.com/shaposhnikoff/gospot-repo)),
 which publishes only the `v*` releases, so it publishes the new version at
-once instead of on its hourly run. The step needs the secret
-`GOSPOT_REPO_DISPATCH_TOKEN` (a fine-grained token with *Contents: Read and
-write* on gospot-repo only); without it, or if the call fails, it only
-leaves a note and the release job still succeeds.
+once instead of on its hourly run. The call uses the owner's GitHub App
+(REPO-02): the secrets `GOSPOT_REPO_APP_ID` and `GOSPOT_REPO_APP_PRIVATE_KEY`
+mint a one-hour installation token (`actions/create-github-app-token`) for
+gospot-repo only, the app having *Contents: Read and write* there and
+nothing elsewhere. Without the secrets, or if a step fails, it only leaves a
+warning, the release job still succeeds and the hourly run publishes.
 
 So every commit gets a pre-release with **both packages** and their
 `SHA256SUMS`, and every new version on `main` a release `v<version>`. The
