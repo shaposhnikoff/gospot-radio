@@ -16,7 +16,8 @@ export const scenarios: { id: Scenario; label: string }[] = [
 ];
 
 export type Signal = {
-  State: 'up' | 'down' | 'unknown';
+  // off: the DMR network is disabled (Master only).
+  State: 'up' | 'down' | 'unknown' | 'off';
   Detail: string;
   Source: string;
   At: string;

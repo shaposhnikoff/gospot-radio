@@ -149,7 +149,7 @@ def live_overview(v, status):
             raise AssertionError(f"{k}: expected {value!r}, got {actual['fields'].get(k)!r}")
     states = [status[k]["State"] for k in ("Modem", "Master")]
     equal("modem/master states", actual["states"], states)
-    labels = {"up": "На связи", "down": "Нет связи", "unknown": "Неизвестно"}
+    labels = {"up": "На связи", "down": "Нет связи", "unknown": "Неизвестно", "off": "Выключено"}
     equal("visible modem/master labels", actual["labels"], [labels[s] for s in states])
     heard = status["Heard"] or []
     equal("heard sources/routes", actual["heard"], [[r["Source"], r["From"], "→ " + r["To"]]

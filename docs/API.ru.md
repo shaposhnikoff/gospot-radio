@@ -324,8 +324,8 @@ adminpass
 | --- | --- |
 | `Node` | Имя хоста платы |
 | `Modem` | `State`: `down`, если MMDVMHost не запущен (`Source: process: MMDVMHost`); иначе то, что MMDVMHost последним записал о модеме с запуска панели: `up` (модем ответил), `down` (ошибка или модем закрыт), `unknown` (открывается или записей ещё нет). `Detail` — фраза по-русски, `At` — когда это записано (или текущее время) |
-| `Master` | `State`: `down`, если DMRGateway не запущен (`process: DMRGateway`), `up`, когда он подтвердил вход на мастер, `down`, если вход не удался или связь потеряна, `unknown`, пока записей нет |
-| `Source` | Откуда состояние: `process: <имя>`, `log: <GOSPOT_LOG_DIR>/<префикс>-*.log` или `journal: <юнит>` |
+| `Master` | Вход на мастер DMR той службы, которая к нему подключается; выбирается так же, как для ячейки `DMR Net` в `/api/dashboard`: DMRGateway, если `[DMR Network]` MMDVMHost указывает на локальный шлюз (`Type=Gateway` или, без `Type`, адрес `127.0.0.1`), иначе сам MMDVMHost (`Type=Direct`). `State`: `unknown`, если панель не может прочитать конфигурацию MMDVMHost (`config: <CONF_MMDVMHOST>`); `off`, если DMR или его сеть выключены в конфигурации MMDVMHost (`config: <CONF_MMDVMHOST>`); `down`, если эта служба не запущена (`process: DMRGateway` или `process: MMDVMHost`); `up`, когда её журнал подтверждает вход на мастер; `down`, если вход не удался или истекло время ожидания связи; `unknown`, если записи о входе нет (при запуске читается последняя из журналов за сегодня и вчера или, для journald, с момента загрузки). `Detail` — фраза по-русски с именем службы |
+| `Source` | Откуда состояние: `process: <имя>`, `config: <путь>`, `log: <GOSPOT_LOG_DIR>/<префикс>-*.log` (`MMDVM-*.log` или `DMRGateway-*.log`) или `journal: <юнит>` |
 | `Radio` | Поля конфигурации MMDVMHost для показа: `Callsign`, `ID`, `RX`, `TX` (МГц), `Operation` (`Simplex`/`Duplex`), `CC`, `Slots`, `Modes` |
 | `Heard`, `HeardAvailable` | Необработанные строки последних вызовов (до 100 вызовов за последние 24 часа, новые первыми) и прочитаны ли журналы |
 | `UpdatedAt` | Когда собран снимок |

@@ -51,19 +51,42 @@ func modemSignal(running bool, e logEvidence, now time.Time) Signal {
 	return s
 }
 
-// masterSignal: the DMR master login DMRGateway last logged, the same state
-// the DMR Network cell of /api/dashboard turns amber on.
-func masterSignal(running bool, login int, at, now time.Time) Signal {
-	if !running {
-		return Signal{State: "down", Detail: "DMRGateway не запущен.", Source: "process: DMRGateway", At: now}
+// masterPath is the daemon that logs into the DMR master, chosen as the DMR
+// Network cell of /api/dashboard chooses it (dmrViaGateway): DMRGateway when
+// MMDVMHost's DMR network points at the local gateway, otherwise MMDVMHost
+// itself (Type=Direct). unit and root name its journal unit and log files.
+func (in dashInputs) masterPath() (daemon, unit, root string) {
+	if in.dmrViaGateway() {
+		return "DMRGateway", masterUnit, "DMRGateway"
+	}
+	return "MMDVMHost", modemUnit, "MMDVM"
+}
+
+// masterSignal: unknown when the panel cannot read MMDVMHost's configuration
+// (nothing tells which daemon holds the login); off when its DMR network is
+// disabled; down when the daemon of masterPath is not running; otherwise the
+// DMR master login that daemon last logged, the same state the DMR Network
+// cell turns amber on. login and at are the evidence of the masterPath unit.
+func masterSignal(in dashInputs, login int, at, now time.Time) Signal {
+	if !in.host.loaded() {
+		return Signal{State: "unknown", Detail: "Панель не может прочитать конфигурацию MMDVMHost.",
+			Source: "config: " + mmdvmINI.location(), At: now}
+	}
+	if !in.enabled("DMR") || !in.enabled("DMR Network") {
+		return Signal{State: "off", Detail: "Сеть DMR выключена в конфигурации MMDVMHost.",
+			Source: "config: " + mmdvmINI.location(), At: now}
+	}
+	daemon, unit, root := in.masterPath()
+	if !in.running(daemon) {
+		return Signal{State: "down", Detail: daemon + " не запущен.", Source: "process: " + daemon, At: now}
 	}
 	s := Signal{State: "unknown", Detail: "В журнале нет записи о входе на мастер-сервер с момента запуска панели.",
-		Source: radioLogOrigin(masterUnit, "DMRGateway"), At: now}
+		Source: radioLogOrigin(unit, root), At: now}
 	switch login {
 	case 1:
-		s.State, s.Detail = "up", "DMRGateway подтвердил вход на мастер-сервер."
+		s.State, s.Detail = "up", daemon+" подтвердил вход на мастер-сервер."
 	case -1:
-		s.State, s.Detail = "down", "DMRGateway сообщил об отказе входа или потере связи с мастер-сервером."
+		s.State, s.Detail = "down", daemon+" сообщил об отказе входа или потере связи с мастер-сервером."
 	}
 	if login != 0 && !at.IsZero() {
 		s.At = at
@@ -73,12 +96,13 @@ func masterSignal(running bool, login int, at, now time.Time) Signal {
 
 func buildStatus(now time.Time) Status {
 	node, _ := os.Hostname()
-	in := dashInputs{procs: runningProcesses()}
-	modem, login, loginAt := journal.evidence(masterUnit)
+	in := dashInputs{procs: runningProcesses(), host: mmdvmINI.load()}
+	_, unit, _ := in.masterPath()
+	modem, login, loginAt := journal.evidence(unit)
 	rows, _, ok := recentHeard.live()
 	return Status{Node: node, Radio: readRadio(), Heard: rows, HeardAvailable: ok, UpdatedAt: now.UTC(),
 		Modem:  modemSignal(in.running("MMDVMHost"), modem, now.UTC()),
-		Master: masterSignal(in.running("DMRGateway"), login, loginAt, now.UTC())}
+		Master: masterSignal(in, login, loginAt, now.UTC())}
 }
 
 // statusSource shares one Status between viewers, rebuilt at most every

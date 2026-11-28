@@ -25,3 +25,8 @@ test('reject malformed data rather than showing artificial healthy status', asyn
   }
   assert.deepEqual(asSnapshot(x), x);
 });
+test('a disabled DMR network is reported as off, not as down', async () => {
+  const x = await fetchSnapshot('online');
+  const off = {...x, Master:{...x.Master, State:'off', Detail:'Сеть DMR выключена в конфигурации MMDVMHost.', Source:'config: /etc/mmdvmhost'}};
+  assert.equal(asSnapshot(off).Master.State, 'off');
+});

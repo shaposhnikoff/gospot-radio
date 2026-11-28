@@ -33,7 +33,7 @@ class Installed(unittest.TestCase):
         self.assertEqual(staged["Node"], socket.gethostname())
         self.assertEqual(staged["Radio"], live["Radio"])
         for component in ("Modem", "Master"):
-            self.assertIn(staged[component]["State"], ("up", "down", "unknown"))
+            self.assertIn(staged[component]["State"], ("up", "down", "unknown", "off"))
         self.assertIsInstance(staged["HeardAvailable"], bool)
 
 

@@ -102,7 +102,7 @@ type cliManagement struct {
 }
 
 // errNeedRoot: the admin password file is readable only by root.
-var errNeedRoot = errors.New("this command uses the management API and needs the admin password: run it with sudo")
+var errNeedRoot error = &cliOwnError{"this command uses the management API and needs the admin password: run it with sudo"}
 
 func (c *cli) management() (*cliManagement, error) {
 	if c.mgmt != nil {
@@ -141,21 +141,26 @@ func (c *cli) management() (*cliManagement, error) {
 
 // readAdminPassword reads the first line, as the management service does.
 func readAdminPassword(path string) (string, error) {
+	// The messages are the CLI's own: "open …/admin-password: is a directory"
+	// would otherwise lose its reason to the secret masker.
 	f, err := os.Open(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return "", fmt.Errorf("no admin password at %s (is the gospot package installed?)", path)
+			return "", ownf("no admin password at %s (is the gospot package installed?)", path)
 		}
-		return "", err
+		if errors.Is(err, os.ErrPermission) {
+			return "", err // management() reports errNeedRoot
+		}
+		return "", ownf("%v", err)
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, 4097))
 	if err != nil {
-		return "", err
+		return "", ownf("%v", err)
 	}
 	b = bytes.TrimSuffix(bytes.TrimSuffix(b, []byte("\n")), []byte("\r"))
 	if len(b) > 4096 || len(bytes.TrimSpace(b)) == 0 || bytes.ContainsAny(b, "\r\n\x00") {
-		return "", fmt.Errorf("the admin password file %s is not usable", path)
+		return "", ownf("the admin password file %s is not usable", path)
 	}
 	return string(b), nil
 }

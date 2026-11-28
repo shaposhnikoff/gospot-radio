@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -116,7 +117,9 @@ func followFiles(ctx context.Context) {
 		applyRecord(followRecord{Message: line, Unit: unit, Invocation: "file",
 			Stamp: strconv.FormatInt(at.UnixMicro(), 10)}, time.Now())
 	}
-	primeFirmwareFiles(files[0], time.Now())
+	for _, f := range files {
+		primeLogFiles(f, time.Now())
+	}
 	ticker := time.NewTicker(tailPoll)
 	defer ticker.Stop()
 	for {
@@ -132,10 +135,11 @@ func followFiles(ctx context.Context) {
 	}
 }
 
-// primeFirmwareFiles finds the last modem banner in yesterday's and today's
-// log, like the classic getDVModemFirmware(); the banner is written once at
-// start-up, usually far before the tail the follower begins with.
-func primeFirmwareFiles(f *logFile, now time.Time) {
+// primeLogFiles reads yesterday's and today's log of f for the last modem
+// banner (like the classic getDVModemFirmware()) and the last DMR master login
+// event: both are written once at start-up or on reconnect, usually far before
+// the tail the follower begins with. They are applied in file order.
+func primeLogFiles(f *logFile, now time.Time) {
 	for _, day := range []time.Time{now.Add(-24 * time.Hour), now} {
 		file, err := os.Open(f.name(day))
 		if err != nil {
@@ -143,13 +147,16 @@ func primeFirmwareFiles(f *logFile, now time.Time) {
 		}
 		data, _ := io.ReadAll(io.LimitReader(file, 64<<20))
 		file.Close()
+		var starts []int
 		if i := bytes.LastIndex(data, []byte("MMDVM protocol version")); i >= 0 {
-			start := bytes.LastIndexByte(data[:i], '\n') + 1
-			end := bytes.IndexByte(data[i:], '\n')
-			if end < 0 {
-				end = len(data) - i
-			}
-			line := string(data[start : i+end])
+			starts = append(starts, bytes.LastIndexByte(data[:i], '\n')+1)
+		}
+		if i := lastLoginLine(data); i >= 0 {
+			starts = append(starts, i)
+		}
+		slices.Sort(starts)
+		for _, start := range starts {
+			line := lineAt(data, start)
 			at := time.Time{}
 			if m := logStamp.FindStringSubmatch(line); m != nil {
 				at, _ = time.ParseInLocation("2006-01-02 15:04:05.000", m[1], time.UTC)
@@ -157,6 +164,32 @@ func primeFirmwareFiles(f *logFile, now time.Time) {
 			journal.observe(f.unit, line, at)
 		}
 	}
+}
+
+// lastLoginLine is the start of the last line of data that is a DMR master
+// login event, or -1.
+func lastLoginLine(data []byte) int {
+	for end := len(data); end > 0; {
+		i := bytes.LastIndex(data[:end], []byte("aster")) // master, Master
+		if i < 0 {
+			return -1
+		}
+		start := bytes.LastIndexByte(data[:i], '\n') + 1
+		if line := lineAt(data, start); loginOK.MatchString(line) || loginFail.MatchString(line) {
+			return start
+		}
+		end = start
+	}
+	return -1
+}
+
+// lineAt is the line of data that starts at start, without its line end.
+func lineAt(data []byte, start int) string {
+	end := bytes.IndexByte(data[start:], '\n')
+	if end < 0 {
+		end = len(data) - start
+	}
+	return string(bytes.TrimRight(data[start:start+end], "\r"))
 }
 
 // followRadioLogs picks the configured log source.

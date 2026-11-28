@@ -153,7 +153,7 @@
     </div>
     <div class="states">{#each statusPanels as panel}
       <article class="state-card" data-testid={'status-' + panel.id} data-state={panel.value?.State ?? 'unknown'}>
-        <div class="state-head"><span class="tile-icon">{@render icon(panel.icon)}</span><h2>{panel.title}</h2><span class={'pill ' + (panel.value?.State ?? 'unknown')}><i></i>{panel.value?.State === 'up' ? 'На связи' : panel.value?.State === 'down' ? 'Нет связи' : 'Неизвестно'}</span></div>
+        <div class="state-head"><span class="tile-icon">{@render icon(panel.icon)}</span><h2>{panel.title}</h2><span class={'pill ' + (panel.value?.State === 'off' ? 'unknown' : panel.value?.State ?? 'unknown')}><i></i>{panel.value?.State === 'up' ? 'На связи' : panel.value?.State === 'down' ? 'Нет связи' : panel.value?.State === 'off' ? 'Выключено' : 'Неизвестно'}</span></div>
         <p>{panel.value?.Detail || 'Нет данных'}</p>
         <div class="state-foot"><span>{panel.value?.Source || '—'}</span><time datetime={panel.value?.At} title={date(panel.value?.At)}>{@render icon('clock', 12)}{time(panel.value?.At)}</time></div>
       </article>

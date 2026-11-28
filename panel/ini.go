@@ -22,6 +22,13 @@ func (d iniData) has(section, key string) bool {
 
 func (d iniData) on(section, key string) bool { return d.get(section, key) == "1" }
 
+// loaded reports whether d was read from a file: parseINI always makes the ""
+// section, iniFile.load returns an empty iniData when no file is readable.
+func (d iniData) loaded() bool {
+	_, ok := d[""]
+	return ok
+}
+
 func parseINI(r io.Reader) iniData {
 	// Keys before any section header (flat files such as /etc/dstarrepeater)
 	// land in section "".
