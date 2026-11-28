@@ -93,3 +93,65 @@ func TestDashboardClassicDedup(t *testing.T) {
 		t.Fatalf("local: %+v", d.Local)
 	}
 }
+
+// Lines logged by the MMDVMHost on the pilot board (YSF with DG-ID): an RF
+// call starts with "received RF header", not "data".
+func TestHeardYSFHeaderAndDGID(t *testing.T) {
+	base := time.Date(2026, 11, 28, 13, 18, 0, 0, time.UTC)
+	h := heardHistory{open: map[heardLane]HeardRow{}}
+	at := func(s float64) time.Time { return base.Add(time.Duration(s * float64(time.Second))) }
+	h.observe(at(0), "M: 2026-11-28 13:18:07.888 YSF, received RF header from UT3UDX     to DG-ID 0")
+	if len(h.open) != 1 {
+		t.Fatalf("RF header did not open a call: %+v", h.open)
+	}
+	h.observe(at(1.2), "M: 2026-11-28 13:18:09.083 YSF, received RF end of transmission from UT3UDX     to DG-ID 0, 1.2 seconds, BER: 1.8%")
+	h.observe(at(10), "M: 2026-11-28 13:18:17.647 YSF, received network data from KC1DCZ     to DG-ID 0 at FCS002-90 ")
+	h.observe(at(10.5), "M: 2026-11-28 13:18:18.100 YSF, network watchdog has expired, 0.5 seconds, 0% packet loss, BER: 0.0%")
+	if len(h.rows) != 2 || len(h.open) != 0 {
+		t.Fatalf("rows %+v open %+v", h.rows, h.open)
+	}
+	rf, net := h.rows[0], h.rows[1]
+	if rf.Mode != "YSF" || rf.From != "UT3UDX" || rf.To != "DG-ID 0" || rf.Source != "RF" || rf.Duration == nil || *rf.Duration != 1.2 || rf.BER == nil || *rf.BER != 1.8 {
+		t.Errorf("RF row: %+v", rf)
+	}
+	if net.From != "KC1DCZ" || net.To != "DG-ID 0" || net.Source != "Net" || net.Duration == nil || *net.Duration != 0.5 {
+		t.Errorf("network row: %+v", net)
+	}
+}
+
+// Call starts and ends as the shipped MMDVMHost formats them (its log format
+// strings), beyond the classic samples.
+func TestHeardShippedMMDVMHostFormats(t *testing.T) {
+	base := time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)
+	at := func(s float64) time.Time { return base.Add(time.Duration(s * float64(time.Second))) }
+	cases := []struct {
+		name, start, end, mode, from, to, source string
+		dur                                      float64
+	}{
+		{"D-Star late entry", "D-Star, received RF late entry from M1ABC   /ABCD to CQCQCQ  ",
+			"D-Star, received RF end of transmission from M1ABC   /ABCD to CQCQCQ  , 2.0 seconds, BER: 0.4%", "D-Star", "M1ABC", "CQCQCQ", "RF", 2},
+		{"YSF late entry", "YSF, received RF late entry from UT3UDX     to DG-ID 0",
+			"YSF, received RF end of transmission from UT3UDX     to DG-ID 0, 3.0 seconds", "YSF", "UT3UDX", "DG-ID 0", "RF", 3},
+		{"P25 RF voice", "P25, received RF voice transmission from M1ABC to TG 10200",
+			"P25, received RF end of voice transmission from M1ABC to TG 10200, 1.5 seconds, BER: 0.1%", "P25", "M1ABC", "TG 10200", "RF", 1.5},
+		{"NXDN RF header", "NXDN, received RF header from MW0MWZ to TG 65000",
+			"NXDN, received RF end of transmission from MW0MWZ to TG 65000, 0.8 seconds, BER: 0.0%", "NXDN", "MW0MWZ", "TG 65000", "RF", 0.8},
+		{"NXDN RF late entry", "NXDN, received RF late entry from MW0MWZ to TG 65000",
+			"NXDN, received RF end of transmission from MW0MWZ to TG 65000, 0.6 seconds, BER: 0.0%", "NXDN", "MW0MWZ", "TG 65000", "RF", 0.6},
+		{"M17 voice + data", "M17, received network voice + data transmission from M1ABC to INFO",
+			"M17, received network end of transmission from M1ABC to INFO, 1.1 seconds", "M17", "M1ABC", "INFO", "Net", 1.1},
+	}
+	for _, c := range cases {
+		h := heardHistory{open: map[heardLane]HeardRow{}}
+		h.observe(at(0), "M: 2026-11-28 14:00:00.000 "+c.start)
+		h.observe(at(c.dur), "M: 2026-11-28 14:00:05.000 "+c.end)
+		if len(h.rows) != 1 || len(h.open) != 0 {
+			t.Errorf("%s: rows %+v open %+v", c.name, h.rows, h.open)
+			continue
+		}
+		r := h.rows[0]
+		if r.Mode != c.mode || r.From != c.from || r.To != c.to || r.Source != c.source || r.Duration == nil || *r.Duration != c.dur {
+			t.Errorf("%s: %+v", c.name, r)
+		}
+	}
+}
