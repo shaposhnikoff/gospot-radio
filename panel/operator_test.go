@@ -60,10 +60,11 @@ func TestOperatorStaticAndRouting(t *testing.T) {
 		})
 	}
 	for path, location := range map[string]string{
-		"/admin/configure.php": "https://station.example:8788/manage/#configuration",
-		"/admin/expert/":       "https://station.example:8788/manage/#expert",
-		"/mmdvmhost/lh.php":    "/",
-		"/kiosk/":              "/kiosk",
+		"/admin/configure.php":          "https://station.example:8788/manage/#configuration",
+		"/admin/expert/":                "https://station.example:8788/manage/#expert",
+		"/admin/download_modem_log.php": "https://station.example:8788/manage/api/livelog/download",
+		"/mmdvmhost/lh.php":             "/",
+		"/kiosk/":                       "/kiosk",
 	} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest("GET", "http://station.example:8789"+path, nil))

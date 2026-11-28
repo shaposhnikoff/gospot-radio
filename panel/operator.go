@@ -111,7 +111,7 @@ func operatorRedirect(request *http.Request, managementPort int) string {
 	if location := public[request.URL.RequestURI()]; location != "" {
 		return location
 	}
-	admin := map[string]string{"/admin/": "", "/admin/index.php": "", "/admin/configure.php": "#configuration", "/admin/expert/": "#expert", "/admin/live_modem_log.php": "#logs", "/admin/config_backup.php": "#backup", "/admin/sysinfo.php": "#system", "/admin/download_modem_log.php": "api/log/download"}
+	admin := map[string]string{"/admin/": "", "/admin/index.php": "", "/admin/configure.php": "#configuration", "/admin/expert/": "#expert", "/admin/live_modem_log.php": "#logs", "/admin/config_backup.php": "#backup", "/admin/sysinfo.php": "#system", "/admin/download_modem_log.php": "api/livelog/download"}
 	fragment, found := admin[request.URL.RequestURI()]
 	if !found {
 		return ""

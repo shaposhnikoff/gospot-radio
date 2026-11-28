@@ -88,7 +88,7 @@ These go to the admin dashboard over HTTPS on port 8788:
 | `/admin/live_modem_log.php` | `/manage/#logs` |
 | `/admin/config_backup.php` | `/manage/#backup` |
 | `/admin/sysinfo.php` | `/manage/#system` |
-| `/admin/download_modem_log.php` | `/manage/api/log/download` |
+| `/admin/download_modem_log.php` | `/manage/api/livelog/download` (today's controller log, MMDVMHost or DStarRepeater, as Live Logs → Download) |
 
 ---
 

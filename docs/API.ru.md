@@ -463,7 +463,7 @@ watchdog и балансировщиков.
 | `/admin/live_modem_log.php` | `https://<host>:8788/manage/#logs` |
 | `/admin/config_backup.php` | `https://<host>:8788/manage/#backup` |
 | `/admin/sysinfo.php` | `https://<host>:8788/manage/#system` |
-| `/admin/download_modem_log.php` | `https://<host>:8788/manage/api/log/download` |
+| `/admin/download_modem_log.php` | `https://<host>:8788/manage/api/livelog/download` (журнал контроллера, MMDVMHost или DStarRepeater, за сегодня, как на классической странице) |
 
 `<host>` — имя из запроса, порт — `MANAGEMENT_PORT`.
 
@@ -1222,3 +1222,8 @@ Hoseline, мастер станции (`/`, `/manage/api/config`), список 
   (список, `save`, `rename`, `delete`, `preview`, `apply`, `import`) и
   `GET /manage/api/profiles/export`; в `/api/dashboard` добавлено поле
   `Profile` (`Name`, `AppliedAt`, `Modified`).
+* 2026-11-28 — #17: панель состояния слушает `PANEL_LISTEN_ADDRESS`
+  (по умолчанию `127.0.0.1`, в том числе после обновления), а не все
+  интерфейсы; `METRICS_LISTEN=panel` следует за ним. #18:
+  `/admin/download_modem_log.php` перенаправляет на
+  `/manage/api/livelog/download`.

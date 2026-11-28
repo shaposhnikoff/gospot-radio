@@ -25,7 +25,7 @@ PUBLIC_ALIASES = {"/index.php": "/#overview", "/mmdvmhost/lh.php": "/#heard-all"
 ADMIN_ALIASES = {"/admin/": "", "/admin/index.php": "", "/admin/configure.php": "#configuration",
                  "/admin/expert/": "#expert",
                  "/admin/live_modem_log.php": "#logs", "/admin/config_backup.php": "#backup",
-                 "/admin/sysinfo.php": "#system", "/admin/download_modem_log.php": "api/log/download"}
+                 "/admin/sysinfo.php": "#system", "/admin/download_modem_log.php": "api/livelog/download"}
 
 
 class Handler(BaseHTTPRequestHandler):

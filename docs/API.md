@@ -458,7 +458,7 @@ Old Pi-Star bookmarks get `302`:
 | `/admin/live_modem_log.php` | `https://<host>:8788/manage/#logs` |
 | `/admin/config_backup.php` | `https://<host>:8788/manage/#backup` |
 | `/admin/sysinfo.php` | `https://<host>:8788/manage/#system` |
-| `/admin/download_modem_log.php` | `https://<host>:8788/manage/api/log/download` |
+| `/admin/download_modem_log.php` | `https://<host>:8788/manage/api/livelog/download` (today's log of the controller, MMDVMHost or DStarRepeater, as the classic page) |
 
 `<host>` is the name the request used, with `MANAGEMENT_PORT`.
 
@@ -1211,3 +1211,7 @@ the status code.
   (list, `save`, `rename`, `delete`, `preview`, `apply`, `import`) and
   `GET /manage/api/profiles/export`; `/api/dashboard` gains the `Profile`
   field (`Name`, `AppliedAt`, `Modified`).
+* 2026-11-28 — #17: the status panel listens on `PANEL_LISTEN_ADDRESS`
+  (`127.0.0.1` by default, also after an upgrade) instead of every
+  interface; `METRICS_LISTEN=panel` follows it. #18:
+  `/admin/download_modem_log.php` redirects to `/manage/api/livelog/download`.
