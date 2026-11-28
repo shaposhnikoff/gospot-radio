@@ -25,9 +25,15 @@
   &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/discussions">Discussions</a>
   &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/releases">Releases</a>
   &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a>
+  &nbsp;·&nbsp; <a href="https://www.youtube.com/watch?v=z1854eLqS9U">Video</a>
 </p>
 
 ![GoSpot operator dashboard on a live board](docs/screenshots/dashboard.png)
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=z1854eLqS9U"><img src="https://img.youtube.com/vi/z1854eLqS9U/maxresdefault.jpg" alt="GoSpot video overview on YouTube" width="560"></a><br>
+  <sub>▶ <a href="https://www.youtube.com/watch?v=z1854eLqS9U">3-minute video overview</a>: operator panel, /kiosk, administration, profiles, the <code>gospot</code> CLI, install</sub>
+</p>
 
 ## Why GoSpot
 

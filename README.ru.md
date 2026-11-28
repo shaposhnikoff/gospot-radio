@@ -25,9 +25,15 @@
   &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/discussions">Обсуждения</a>
   &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/releases">Релизы</a>
   &nbsp;·&nbsp; <a href="CHANGELOG.ru.md">Изменения</a>
+  &nbsp;·&nbsp; <a href="https://www.youtube.com/watch?v=z1854eLqS9U">Видео</a>
 </p>
 
 ![Панель оператора GoSpot на живой плате](docs/screenshots/dashboard.png)
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=z1854eLqS9U"><img src="https://img.youtube.com/vi/z1854eLqS9U/maxresdefault.jpg" alt="Видеообзор GoSpot на YouTube" width="560"></a><br>
+  <sub>▶ <a href="https://www.youtube.com/watch?v=z1854eLqS9U">Видеообзор на 3 минуты</a> (на английском, с субтитрами): панель оператора, /kiosk, администрирование, профили, CLI <code>gospot</code>, установка</sub>
+</p>
 
 ## Почему GoSpot
 
