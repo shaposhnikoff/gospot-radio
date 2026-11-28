@@ -233,7 +233,8 @@ if encoding fails.
   "Theme": {"Page": "edf0f5", "Content": "ffffff", "Banners": "dd4b39", "BannerText": "ffffff",
             "BannerDrop": "303030", "HeadDrop": "8b0000", "Text": "000000", "Even": "f7f7f7",
             "Odd": "d0d0d0", "BannerH1": "", "BannerExt": "", "Lookup": "RadioID"},
-  "Monitor": {"Action": "restart", "Paused": false, "Down": []}
+  "Monitor": {"Action": "restart", "Paused": false, "Down": []},
+  "Profile": {"Name": "BM DMR 438.800", "AppliedAt": "2026-11-28T00:46:50Z", "Modified": false}
 }
 ```
 
@@ -257,6 +258,7 @@ if encoding fails.
 | `TimeZone`, `Now` | The board's zone abbreviation and current time (UTC) |
 | `Theme` | CSS Tool colours (hex without `#`) and lookup service |
 | `Monitor` | Only when the network status monitor runs (`MONITOR_ENABLE=1`) and its state is fresh: `Action` (`restart`/`notify`), `Paused` (settling after a change), `Down` (modes reported down, same objects as [`/manage/api/monitor`](#get-manageapimonitor)) |
+| `Profile` | Only after a configuration profile was applied (PROF-01): `Name`, `AppliedAt` (UTC) and `Modified` (`true` once a radio configuration file changed after the apply); see [Profiles](#profiles-get-post-manageapiprofiles-get-manageapiprofilesexport) |
 
 Row fields (`Heard`, `Local`): `time` call start (UTC), `clock`, `mode`
 (`DMR Slot 2`, `D-Star`, `YSF`, `P25`, `NXDN`, `M17`, `POCSAG`), `callsign`,
@@ -777,6 +779,84 @@ output), plus `revision`, `rxFrequency`, `rxOffset` on the first call
   writes `RXOffset` (and `TXOffset` when present) to MMDVMHost →
   `{"ok": true, "revision", "rxOffset"}`; `409` stale, `422`.
 
+### Profiles: `GET POST /manage/api/profiles`, `GET /manage/api/profiles/export`
+
+Configuration profiles (`panel/profiles.go`, PROF-01): named sets of the
+Configuration controls listed in `PROFILE_CONTROLS`, switched in one action.
+Station settings and passwords are never part of a profile.
+
+`GET /manage/api/profiles` lists them:
+
+```json
+{"csrf": "…", "limit": 32,
+ "controls": ["MMDVMModeDMR", "MMDVMModeFUSION", "confFREQ", "dmrColorCode", "ysfStartupHost", "…"],
+ "active": {"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "appliedAt": "2026-11-28T00:46:50Z", "modified": false},
+ "profiles": [{"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "description": "DMR, CC1",
+               "created": "2026-11-28T00:45:10Z", "updated": "2026-11-28T00:45:10Z",
+               "controls": 21, "modes": ["DMR"], "frequency": "438.800000 MHz"}]}
+```
+
+`active` is `null` before the first apply; `modified` is `true` once a radio
+configuration file changed after it. `controls` in a profile is the number of
+stored values; `modes` the mode switches it turns on (`DMR`, `FUSION`, …).
+
+`POST /manage/api/profiles` takes `{"action": …}`:
+
+* `{"action": "save", "name": "…", "description": "…"}` stores the values the
+  Configuration page shows now for the listed controls →
+  `{"ok": true, "profile": {<summary as above>}}`. Name 1–40 printable
+  characters, unique without case; description up to 200; at most 32
+  profiles.
+* `{"action": "rename", "id": "…", "name": "…", "description": "…"}` →
+  `{"ok": true, "profile": {…}}`.
+* `{"action": "delete", "id": "…"}` → `{"ok": true}`; the radio settings are
+  not changed.
+* `{"action": "preview", "id": "…"}` plans the profile without writing:
+
+  ```json
+  {"revision": "89d96d5f…", "restart": true, "system": [], "skipped": [],
+   "controls": [{"control": "confFREQ", "from": "438.800000", "to": "433.450000"},
+                {"control": "MMDVMModeFUSION", "from": "OFF", "to": "ON"}],
+   "changes": [{"file": "mmdvmhost", "section": "Info", "key": "RXFrequency", "from": "438800000", "to": "433450000"},
+               {"file": "mmdvmhost", "section": "System Fusion", "key": "Enable", "from": "0", "to": "1"}]}
+  ```
+
+  `changes` are the file keys the apply would write (`from` `null`: the key
+  is new; `to` `null`: removed); keys that look like passwords, passphrases,
+  PSKs, secrets, tokens or keys have `masked: true` and `••••` as values.
+  `skipped` lists profile controls the page would not show (RX/TX on a simplex
+  modem, a section whose mode the profile switches off).
+* `{"action": "apply", "id": "…", "revision": "<from preview>"}` writes the
+  same plan through the Configuration helper (atomic, services restarted,
+  rolled back on failure) and records the profile as active →
+  `{"ok": true, "profile": "<name>", "changed": ["mmdvmhost", …], "restarted": ["mmdvmhost.service", …]}`;
+  `changed` is empty when the profile already matches. `409` when the
+  configuration changed since the preview, `422` with the helper's reason
+  (`operation failed; previous settings restored`).
+* `{"action": "import", "profile": {"gospotProfile": 1, "name": "…", "description": "…", "values": {"<control>": "<value>"}}}`
+  stores an exported profile as a new one → `{"ok": true, "profile": {…}}`.
+
+Codes: `400` unknown action or field, `403` CSRF, `404` unknown id, `415` not
+JSON, `422` invalid name, description or value, a control not in
+`PROFILE_CONTROLS`, a duplicate name or the limit reached, `500` storage
+failure, `502` the configuration could not be read.
+
+`GET /manage/api/profiles/export?id=<id>` downloads one profile as
+`GoSpot_Profile_<name>.json`, the format `import` takes:
+
+```sh
+gs_admin '/manage/api/profiles/export?id=3cc428bfe60dfe24' -o profile.json
+jq -c '{action: "import", profile: (. + {name: "BM DMR copy"})}' profile.json > import.json
+gs_write /manage/api/profiles "$(cat import.json)" | jq -r .profile.name
+```
+
+```
+BM DMR copy
+```
+
+The export holds `gospotProfile` (`1`), `name`, `description` and `values`
+(control name → value, no password).
+
 ### BrandMeister: `GET /manage/api/bm/peer`, `GET /manage/api/bm/profile`, `GET /manage/api/bm/talkgroup`, `POST /manage/api/bm/key`, `POST /manage/api/bm/subscription`
 
 The BrandMeister page (`panel/brandmeister.go`, BM-01). The BrandMeister API
@@ -1078,6 +1158,7 @@ you do not know.
 | `GET /manage/api/livelog/sources`, `GET /manage/api/livelog`, `GET /manage/api/livelog/download` | management |
 | `GET /manage/api/bm/profile`, `GET /manage/api/bm/talkgroup` | management |
 | `GET /manage/api/backup/classic` (download) | management |
+| `GET /manage/api/profiles/export` (the `gospotProfile: 1` file format) | management |
 
 `GET /metrics` (status panel, when enabled) is public too: metric names,
 labels and the meaning of values change only with an entry in Changes; new
@@ -1089,8 +1170,8 @@ but no page uses them; use `/api/dashboard` (or `/metrics`) in new scripts.
 
 **Internal**: everything else, in particular every `POST`, the editors'
 `GET` replies (their shape follows the admin page), `/runtime.json`, the
-Hoseline WebSocket, the station wizard (`/`, `/manage/api/config`) and the
-UI files. They work and are documented so you can see what the admin page
+Hoseline WebSocket, the station wizard (`/`, `/manage/api/config`), the
+profile list and actions (`GET POST /manage/api/profiles`) and the UI files. They work and are documented so you can see what the admin page
 does, but they change with the admin page without notice. A script that
 writes should do what the page does: read, send back the `revision`, check
 the status code.
@@ -1121,3 +1202,7 @@ the status code.
   `/api/last_heard.php` are built from the shared inputs: `Source` reads
   `log: …`, `journal: …` or `process: …`, the modem state can be `down`, and
   `/api/status` no longer answers `503` before a first snapshot.
+* 2026-11-28 — PROF-01: configuration profiles — `GET POST /manage/api/profiles`
+  (list, `save`, `rename`, `delete`, `preview`, `apply`, `import`) and
+  `GET /manage/api/profiles/export`; `/api/dashboard` gains the `Profile`
+  field (`Name`, `AppliedAt`, `Modified`).

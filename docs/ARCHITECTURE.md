@@ -542,6 +542,55 @@ streams the helper's `backup` output as a classic-Pi-Star-compatible zip named
 `application/zip` and hands it to `restore`. Factory reset requires the literal
 server-side confirmation string `RESET`.
 
+### Configuration profiles
+
+`panel/profiles.go` (PROF-01) adds named sets of Configuration values on top
+of the same pipeline; it adds no root code. A profile stores only the
+controls listed in `PROFILE_CONTROLS` — names of the Configuration page's
+controls, so a profile is expressed in the page's own vocabulary rather than
+in INI keys, and every rule of the section appliers (derived keys, quoting,
+cross-mode interlocks, validation) keeps applying. Settings refuse control
+names that look like secrets.
+
+- **Save** reads the state through the helper and takes `cfgDisplayed`-style
+  values of the main (`config`) form for the listed controls the page shows.
+- **Apply** builds the form the page itself would post: every shown control
+  at its displayed value, the profile's values over them, then
+  `cfgEffective` reveals the sections the profile's mode switches turn on and
+  their shown values are added — exactly what `Configure.svelte` does after a
+  `preview`. Controls not shown on that effective page are dropped and
+  reported as `skipped`. The form goes through `planCfgApply`, so only what
+  the profile causes survives (an identical profile plans nothing), and the
+  plan reaches `gospot-configure apply` unchanged (revision check, atomic
+  replace, restarts, rollback). A full form rather than a partial one is
+  posted on purpose: with a partial form an applier that reads a missing
+  toggle as `OFF` would agree with the base plan and then come back through
+  the "staged keys of a changed file" rule.
+- **Preview** returns the same plan as `was -> will be` per control (select
+  values shown by option label) and per file key; values of keys matching
+  `password|passphrase|psk|secret|token|key` are replaced by `••••`.
+- **Storage** is `PROFILES_DIR` (a second `StateDirectory` of
+  `gospot-wizard`, `0700`): `<16 hex>.json`, mode `0600`, written with
+  temp-file + rename; ids are random, never derived from the name; reads use
+  `O_NOFOLLOW` and a 64 KiB limit; at most 32 profiles; names 1-40 printable
+  characters, unique without case. Writes are serialised by one mutex.
+- **Active profile**: after an apply `PROFILES_DIR/active.state` (`0600`,
+  with the id) and `PROFILE_STATE_FILE` (`0644`, name, time and
+  `radioConfigStamp()`, no id) are written; the latter lives in the monitor's
+  `RuntimeDirectory` (`scripts/build-deb` checks the directory) and is
+  republished from `active.state` when the wizard starts. The status panel
+  reads it into `/api/dashboard` `Profile {Name, AppliedAt, Modified}`;
+  `Modified` is a stamp mismatch (modification time and size of the radio
+  INIs).
+- **API** (`/manage/api/profiles`, Basic auth; writes need the CSRF header):
+  `GET` list; `POST {action}` with `save`, `rename`, `delete`, `preview`,
+  `apply` (`revision` from the preview; mismatch `409` before planning, the
+  helper's exit 3 also `409`), `import` (`gospotProfile: 1`, unknown fields
+  `400`, unknown controls `422`); `GET /manage/api/profiles/export?id=` is a
+  JSON download.
+- Backup/Restore does not carry profiles: the restore helper refuses archive
+  members with a `/`. Carrying them is a follow-up (a helper change).
+
 ## 6. Data sources
 
 ### 6.1 Log tailing

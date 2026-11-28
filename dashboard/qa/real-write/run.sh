@@ -36,6 +36,7 @@ monitor=false
 if [[ ${1:-} == --monitor ]]; then scenario+=(--monitor); monitor=true; shift; fi
 # --modes: CFG-01, the scenario installs the YSFGateway defaults itself.
 if [[ ${1:-} == --modes ]]; then scenario+=(--modes); shift; fi
+if [[ ${1:-} == --profiles ]]; then scenario+=(--profiles); shift; fi
 if (($#)); then
   [[ $# == 2 && $1 == --dist ]] || { echo "Usage: $0 [--dist build/release-.../ui]" >&2; exit 2; }
   dist=$(realpath -e "$2")
@@ -194,6 +195,9 @@ if $bm; then
 fi
 monitor_dir=$(dirname "$(sed -n 's/^MONITOR_STATE_FILE=//p' "$work/gospot.conf")")
 docker exec "$name" install -d -o gospot-wizard -g gospot-wizard -m 0755 "$monitor_dir"
+# The wizard's StateDirectory for configuration profiles (scripts/build-deb).
+profiles_dir=$(sed -n 's/^PROFILES_DIR=//p' "$work/gospot.conf")
+docker exec "$name" install -d -o gospot-wizard -g gospot-wizard -m 0700 "$profiles_dir"
 if $monitor; then
   # YSF on, with a YSFGateway stand-in (a copy of sleep: /proc/*/comm is its name).
   docker exec "$name" sh -eu -c '

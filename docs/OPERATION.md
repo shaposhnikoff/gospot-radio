@@ -388,14 +388,15 @@ genuinely alive.
 | Backup/Restore | `/manage/#backup` |
 | Calibration | `/manage/#calibration` |
 | BrandMeister | `/manage/#brandmeister` |
+| Profiles | `/manage/#profiles` |
 | Wi-Fi | `/manage/#wifi` (and `/manage/#wifi-conf`) |
 | System info | `/manage/#system` |
 
 The admin dashboard's own menu is short (`Live Logs`, `Power`, `Update`,
-`Configuration`, `BrandMeister`). Expert, Backup/Restore, Calibration and Factory Reset are
-reached from the **Configuration** page's menu, which carries
+`Configuration`, `BrandMeister`, `Profiles`). Expert, Backup/Restore, Calibration and
+Factory Reset are reached from the **Configuration** page's menu, which carries
 `Dashboard | Admin | Expert | Calibrate | Power | Update | Backup/Restore |
-Factory Reset | Kiosk`. The Wi-Fi page has no menu entry at all: it is
+Profiles | Factory Reset | Kiosk`. The Wi-Fi page has no menu entry at all: it is
 reached from the `Wireless status and configuration` link in the
 Configuration page's *Wireless Configuration* section, or by typing
 `/manage/#wifi`.
@@ -728,6 +729,70 @@ password, the TLS certificate and key, and the `gospot` Linux password.
 It does **not** reboot. Because both controller markers are gone, the
 dashboard afterwards shows `No Mode Defined...` until you pick a controller
 in **Control Software** and apply — that is expected, not a failure.
+
+### 4.17 Profiles
+
+`/manage/#profiles`, in the admin menu and in the Configuration page's menu.
+As on an openSPOT, a **profile** is a named set of radio settings you switch
+between in one action — for example `BM DMR 438.800`, `YSF 433.450` and
+`YSF 145.375` (the same mode on another frequency).
+
+**What a profile holds.** Only the Configuration controls listed in
+`PROFILE_CONTROLS` in `gospot.conf`. By default: the mode switches of
+*MMDVMHost Configuration* (DMR, D-Star, M17, YSF, P25, NXDN, the YSF2… and
+DMR2… cross-modes, POCSAG), the radio frequency (simplex, or RX and TX on a
+duplex modem), the DMR master(s), colour code and DMR+ options, the YSF, P25,
+NXDN and M17 startup reflectors, the YSF2DMR master and talkgroup, the
+YSF2NXDN and YSF2P25 startup IDs, the D-Star default reflector and its
+auto-link switch, and the DAPNET server. **Station settings are never part of
+a profile**: callsign, DMR/NXDN IDs, location and description, hardware and
+modem, calibration, passwords (Hotspot Security, Remote Access, Auto AP),
+Wi-Fi, time zone and display stay shared, and the board refuses a
+`PROFILE_CONTROLS` entry that names a password or key control.
+
+**Save current settings as profile** takes the values the Configuration page
+shows now, for the listed controls the page shows — a mode that is switched
+off hides its section, so a YSF-off profile does not carry a YSF reflector.
+Give a name (1 to 40 printable characters, unique regardless of case) and an
+optional description (up to 200). At most 32 profiles are kept.
+
+**Apply** first shows the difference, *was → will be*: one table per
+setting (`confFREQ 438.800000 → 433.450000`, `MMDVMModeFUSION OFF → ON`)
+and one per file key (`mmdvmhost [System Fusion] Enable: 0 → 1`), with the
+value of any password-like key shown as `••••`. Nothing is written until you
+press **Confirm Apply**. The board then posts the form the Configuration page
+would post after you typed the profile's values — every control as shown,
+the profile's values over them, and the sections its mode switches reveal —
+so the rules of [§4.15](#415-how-apply-works) apply unchanged: untouched
+values write nothing, a mode switched on reveals and applies its section,
+the radio services restart after the files are written, and a failed step
+restores every file and answers `operation failed; previous settings
+restored`. A profile control the page would not show (RX/TX on a simplex
+modem, a section whose mode the profile switches off) is listed as *Not
+applied*. If the configuration changed after the difference was shown, the
+apply is refused — `The configuration changed since the difference was
+shown; review it again`. A profile that already matches writes and restarts
+nothing; it is only marked active.
+
+**The active profile** is shown as `Profile: <name>` on the dashboard and
+admin header and in the `/kiosk` header; `(modified)` is added once a radio
+configuration file changed after the apply (a manual edit, Configuration
+Apply, Expert). It is recorded in `PROFILES_DIR/active.state` and published
+for the status panel in `PROFILE_STATE_FILE` (name, time and a stamp of the
+radio files, no id).
+
+**Rename**, **Delete** (asks first; the radio settings are not changed),
+**Export** (downloads `GoSpot_Profile_<name>.json`: `gospotProfile`, `name`,
+`description`, `values`) and **Import** (optionally under another name;
+unknown controls, bad values and duplicate names are refused). Exports hold
+no password: the DMR master entries are the option values of the
+Configuration page, built from the public `DMR_Hosts.txt`.
+
+**Storage.** One JSON file per profile in `PROFILES_DIR`
+(`/var/lib/gospot-profiles`, a `StateDirectory` of `gospot-wizard`), named by
+a random id, mode `0600`, owner `gospot-wizard`. **Backup/Restore does not
+include profiles yet** (the restore helper accepts only flat archive
+members); export the ones you want to keep.
 
 ---
 
@@ -1442,6 +1507,9 @@ Configuration restored.
 If anything fails part-way the board puts every file back, restarts the
 services again and tells you
 `Restore failed; previous configuration restored.`
+
+Configuration profiles ([§4.17](#417-profiles)) are not in the archive;
+export them from the Profiles page.
 
 ---
 

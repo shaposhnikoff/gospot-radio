@@ -139,7 +139,7 @@
   {/if}
 {/snippet}
 
-<GoSpotFrame title="Configuration" links={['Dashboard', 'Admin', 'Expert', 'Calibrate', 'Power', 'Update', 'Backup/Restore', 'Factory Reset']} actions={{ 'Factory Reset': () => { void factoryReset(); } }}>
+<GoSpotFrame title="Configuration" links={['Dashboard', 'Admin', 'Expert', 'Calibrate', 'Power', 'Update', 'Backup/Restore', 'Profiles', 'Factory Reset']} actions={{ 'Factory Reset': () => { void factoryReset(); } }}>
   {#if message}<table><tbody><tr><td style="background:#1d1; white-space: pre-line;">{message}</td></tr></tbody></table><br />{/if}
   {#if error}<table><tbody><tr><td style="background:#f33;">{error}</td></tr></tbody></table><br />{/if}
   {#if !sections}

@@ -107,6 +107,8 @@ type dashboard struct {
 	Theme      themeData
 	// Monitor: the network status monitor's view (MON-01), when it runs.
 	Monitor *dashMonitor `json:",omitempty"`
+	// Profile: the configuration profile applied last (PROF-01), if any.
+	Profile *dashProfile `json:",omitempty"`
 }
 
 type dashMonitor struct {
@@ -508,6 +510,9 @@ func gatherDashboard(now time.Time) dashboard {
 	d.Theme = currentTheme()
 	if monitorCfg.enable {
 		d.Monitor = dashboardMonitor(readMonitorState(monitorCfg.stateFile, now))
+	}
+	if st := readProfileState(profileCfg.stateFile); st != nil {
+		d.Profile = dashboardProfile(st, radioConfigStamp())
 	}
 	return d
 }

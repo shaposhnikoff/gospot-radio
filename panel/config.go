@@ -230,6 +230,8 @@ func applySettings(s settings) error {
 			mon.modes = append(mon.modes, m)
 		}
 	}
+	prof, profErrs := parseProfileSettings(s)
+	errs = append(errs, profErrs...)
 	if len(errs) > 0 {
 		return fmt.Errorf("invalid settings: %s", strings.Join(errs, "; "))
 	}
@@ -257,6 +259,7 @@ func applySettings(s settings) error {
 	gospotKeeperLog = keeperLog
 	cfgPanelPort, cfgManagementPort, cfgOperatorPort = pp, mp, op
 	monitorCfg = mon
+	profileCfg = prof
 	metricsCfg = met
 	return nil
 }

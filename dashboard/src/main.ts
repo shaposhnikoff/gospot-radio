@@ -10,6 +10,7 @@ if (settings) {
     power: () => import('./Power.svelte'), update: () => import('./Update.svelte'),
     expert: () => import('./Expert.svelte'),
     configuration: () => import('./Configure.svelte'),
+    profiles: () => import('./Profiles.svelte'),
     backup: () => import('./BackupRestore.svelte'),
     wifi: () => import('./Wifi.svelte'),
     calibration: () => import('./Calibration.svelte'),

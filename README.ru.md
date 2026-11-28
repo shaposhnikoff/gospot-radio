@@ -139,11 +139,11 @@ OS. Оба пути, включая переход с существующей �
 
 - Юнит-тесты: Go (`go test ./...` в `panel/`), Python-помощники
   (`panel/helper/test_*.py`, `radio/test_*.py`) и интерфейс (`npm test`).
-- 17 сценариев в Chromium на изолированном стенде с настоящим Go-бэкендом,
+- 18 сценариев в Chromium на изолированном стенде с настоящим Go-бэкендом,
   настоящими помощниками и тестовыми юнитами systemd —
   `dashboard/qa/real-write/run.sh` (`--configure`, `--expert`,
   `--services`, `--backup`, `--css`, `--factory`, `--wifi`, `--calibration`,
-  `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--logs`) и `qa/kiosk_screens.py`.
+  `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`) и `qa/kiosk_screens.py`.
   Каждый сценарий открывает страницу, пишет, читает заново, побайтово сверяет
   файлы на диске и проверяет откат.
 - 81 офлайн-проверка готового образа (`image/verify-artifact.sh`): пакеты и

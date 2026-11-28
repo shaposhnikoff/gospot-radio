@@ -28,7 +28,15 @@ export type Dashboard = {
   Theme?: Theme;
   // The network status monitor (MON-01), when it runs: the modes it reports down.
   Monitor?: { Action: string; Paused: boolean; Down: MonitorMode[] | null } | null;
+  Profile?: { Name: string; AppliedAt: string; Modified: boolean } | null;
 };
+
+/** "Profile: <name>" of the configuration profile applied last, "(modified)" after a manual change. */
+export function profileLabel(d: Dashboard | null | undefined): string {
+  const p = d?.Profile;
+  if (!p || typeof p.Name !== 'string' || p.Name === '') return '';
+  return `Profile: ${p.Name}${p.Modified ? ' (modified)' : ''}`;
+}
 
 export type MonitorMode = {
   mode: string; state: string; down: boolean; since?: string; process?: string;
