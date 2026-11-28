@@ -17,7 +17,7 @@ cp "$here/install-release" "$t/tree/scripts/"
 sed -e "s|^OS_RELEASE_FILE=.*|OS_RELEASE_FILE=$board/os-release|" \
   -e "s|^APT_SOURCE_FILE=.*|APT_SOURCE_FILE=$board/gospot.sources|" \
   -e "s|^CI_RADIO_SUITES=.*|CI_RADIO_SUITES=bookworm,trixie|" "$here/../gospot.conf" >"$t/tree/gospot.conf"
-export STUB_BOARD=$board STUB_FIXTURES=$fixtures STUB_HOST=$DEPLOY_HOST STUB_LOG=$t/log
+export STUB_BOARD=$board STUB_FIXTURES=$fixtures STUB_HOST=$DEPLOY_HOST STUB_LOG=$t/log STUB_URLS=$t/urls
 
 stub() { printf '#!/bin/bash\n%s\n' "$2" >"$stubs/$1"; chmod 755 "$stubs/$1"; }
 real_sha256sum=$(command -v sha256sum) real_cmp=$(command -v cmp)
@@ -43,7 +43,7 @@ stub curl 'out= url= next=; for a; do
   case $a in -o) next=1 ;; http://*|https://*) url=$a ;; esac
 done
 case $url in
-  https://github.com/*/releases/download/*) cp "$STUB_FIXTURES/$(basename "${url//%2B/+}")" "$out" ;;
+  https://github.com/*/releases/download/*) echo "$url" >>"$STUB_URLS"; cp "$STUB_FIXTURES/$(basename "${url//%2B/+}")" "$out" ;;
   https://*/manage/) echo -n 401 ;;
   http://*) cat "$STUB_BOARD/index.html" ;;
 esac'
@@ -75,14 +75,15 @@ run() { "$t/tree/scripts/install-release" "$@" >"$t/out" 2>&1; }
 pass() { echo "PASS install-release: $*"; }
 fail() { echo "FAIL install-release: $*" >&2; cat "$t/out" "$t/log" >&2; exit 1; }
 
-for args in "" "deb-1" "deb-42-0123456789AB" "--apt extra" "--release"; do
+for args in "" "deb-1" "deb-42-0123456789AB" "--apt extra" "--release" "v0.7" "v0.7.0-1" "0.7.0" "V0.7.0" "v0.7.0 extra" "v0.7.0-rc1"; do
   rc=0
   # shellcheck disable=SC2086
   run $args || rc=$?
   [[ $rc == 2 ]] || fail "'$args' exited $rc, expected the usage error 2"
 done
 [[ ! -s $t/log ]] || fail "a usage error reached the board"
-pass "usage errors (no argument, bad tags, extra arguments) stop before the board"
+[[ ! -s $t/urls ]] || fail "a usage error downloaded $(cat "$t/urls")"
+pass "usage errors (no argument, bad deb- and v tags, extra arguments) stop before GitHub and the board"
 
 reset_board bookworm
 run --apt || fail "--apt on bookworm"
@@ -113,8 +114,9 @@ if run --apt; then fail "--apt ran on another board"; fi
 ! grep -q '^apt-get\|^sudo' "$t/log" || fail "commands ran on another board"
 pass "--apt refuses a board whose host name is not $DEPLOY_HOST"
 
-reset_board bookworm
+reset_board bookworm; : >"$t/urls"
 run "$tag" || fail "release on bookworm"
+grep -qx "https://github.com/$RELEASE_GITHUB/releases/download/$tag/SHA256SUMS" "$t/urls" || fail "downloaded $(cat "$t/urls")"
 [[ $(cat "$board/installed-files") == $'./gospot_'"$v"$'_armhf.deb\n./gospot-radio_'"$v"'_armhf.deb' ]] || fail "bookworm got $(cat "$board/installed-files")"
 grep -q '^PASS both packages installed (release)' "$t/out" || fail "no PASS line"
 pass "release: a bookworm board gets gospot and the gospot-radio build without a suite suffix"
@@ -123,6 +125,20 @@ reset_board trixie
 run "$tag" || fail "release on trixie"
 [[ $(cat "$board/installed-files") == $'./gospot_'"$v"$'_armhf.deb\n./gospot-radio_'"$v"'+trixie_armhf.deb' ]] || fail "trixie got $(cat "$board/installed-files")"
 pass "release: a trixie board gets the gospot-radio build $v+trixie"
+
+# A version release carries the same files under the tag v<major>.<minor>.<patch>.
+reset_board bookworm; : >"$t/urls"
+run v0.7.0 || fail "release v0.7.0 on bookworm"
+grep -q '^GitHub Release v0.7.0:' "$t/out" || fail "tag not printed"
+[[ $(cat "$t/urls") == "https://github.com/$RELEASE_GITHUB/releases/download/v0.7.0/SHA256SUMS"$'\n'* ]] || fail "downloaded $(cat "$t/urls")"
+! grep -v "/releases/download/v0.7.0/" "$t/urls" || fail "a file came from another release"
+grep -qx "https://github.com/$RELEASE_GITHUB/releases/download/v0.7.0/gospot-radio_0.7.0-1%2Bci.42_armhf.deb" "$t/urls" || fail "no encoded gospot-radio URL"
+[[ $(cat "$board/installed-files") == $'./gospot_'"$v"$'_armhf.deb\n./gospot-radio_'"$v"'_armhf.deb' ]] || fail "bookworm got $(cat "$board/installed-files")"
+grep -q '^PASS both packages installed (release)' "$t/out" || fail "no PASS line"
+reset_board trixie
+run v0.7.0 || fail "release v0.7.0 on trixie"
+[[ $(cat "$board/installed-files") == $'./gospot_'"$v"$'_armhf.deb\n./gospot-radio_'"$v"'+trixie_armhf.deb' ]] || fail "trixie got $(cat "$board/installed-files")"
+pass "release v0.7.0: every file from that tag; bookworm and trixie boards get their gospot-radio build"
 
 grep -v '+trixie' "$fixtures/SHA256SUMS" >"$t/sums" && mv "$t/sums" "$fixtures/SHA256SUMS"
 reset_board trixie

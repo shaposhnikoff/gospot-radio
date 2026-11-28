@@ -156,7 +156,8 @@ Raspberry Pi OS Bookworm or Trixie, armhf, Raspberry Pi 2 Model B or newer.
 The main way. The signed repository
 [gospot-repo](https://github.com/shaposhnikoff/gospot-repo) at
 <https://shaposhnikoff.github.io/gospot-repo/> (`APT_REPO_URL`) carries every
-release built from `main`, with the suites `bookworm` and `trixie`. Add it
+version release (`v0.12.1`, …) built from `main`, with the suites `bookworm`
+and `trixie`; the CI pre-releases `deb-…` never reach it. Add it
 once, then install both packages:
 
 ```sh
@@ -238,16 +239,21 @@ repository as well. The rules:
 
 #### Rollback
 
-Every release is also a signed snapshot of its suite. Point `Suites:` at the
-snapshot (the repository page lists them with their versions), then install
-its versions:
+Every version release is also a signed snapshot of its suite, named after
+its tag. Point `Suites:` at the snapshot (the repository page lists them with
+their versions), then install its versions:
 
 ```sh
-sudo sed -i 's|^Suites: .*|Suites: bookworm/snapshots/deb-9-d0ca29ae593b|' \
+sudo sed -i 's|^Suites: .*|Suites: bookworm/snapshots/v0.12.1|' \
   /etc/apt/sources.list.d/gospot.sources
 sudo apt update
-sudo apt install --allow-downgrades gospot=0.3.3-1+ci.9 gospot-radio=0.3.3-1+ci.9
+sudo apt install --allow-downgrades gospot=0.12.1-1+ci.24 gospot-radio=0.12.1-1+ci.24
 ```
+
+The snapshots of the old `deb-…` releases (`bookworm/snapshots/deb-9-…`) are
+gone since the repository moved to version releases on 2026-11-28; a source
+that still names one fails `apt update` until `Suites:` names a `v…`
+snapshot or the plain suite.
 
 Set `Suites: bookworm` (or `trixie`) again to follow new releases. While the
 file differs from the package's copy, upgrades leave it alone. Releases older than the
@@ -260,7 +266,13 @@ with the `curl` command above.
 
 Without network access to the repository, or for a CI build of a branch,
 copy both `.deb` files to the board and install them together, so `apt`
-resolves their dependencies from the Raspberry Pi OS archive:
+resolves their dependencies from the Raspberry Pi OS archive. The newest
+version is the GitHub release marked *latest*,
+<https://github.com/shaposhnikoff/gospot-radio/releases/latest>, tagged
+`v<major>.<minor>.<patch>` and titled `GoSpot <version>`, with the changes,
+the install commands and the `SHA256SUMS` in its notes. Every push of every
+branch is also published as a pre-release `deb-<run>-<commit12>` (a CI
+candidate) with the same kind of files:
 
 ```sh
 sudo apt update

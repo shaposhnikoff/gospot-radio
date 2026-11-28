@@ -158,7 +158,8 @@ Raspberry Pi OS Bookworm или Trixie, armhf, Raspberry Pi 2 Model B или н�
 Основной способ. Подписанный репозиторий
 [gospot-repo](https://github.com/shaposhnikoff/gospot-repo) по адресу
 <https://shaposhnikoff.github.io/gospot-repo/> (`APT_REPO_URL`) содержит все
-релизы, собранные из `main`, в выпусках `bookworm` и `trixie`. Добавьте его
+релизы версий (`v0.12.1`, …), собранные из `main`, в выпусках `bookworm` и
+`trixie`; пре-релизы CI `deb-…` туда не попадают. Добавьте его
 один раз и поставьте оба пакета:
 
 ```sh
@@ -242,16 +243,21 @@ sudo systemctl restart gospot-panel
 
 #### Откат
 
-Каждый релиз — ещё и подписанный снимок своего выпуска. Укажите в `Suites:`
-снимок (страница репозитория перечисляет их с версиями) и поставьте его
-версии:
+Каждый релиз версии — ещё и подписанный снимок своего выпуска с именем его
+тега. Укажите в `Suites:` снимок (страница репозитория перечисляет их с
+версиями) и поставьте его версии:
 
 ```sh
-sudo sed -i 's|^Suites: .*|Suites: bookworm/snapshots/deb-9-d0ca29ae593b|' \
+sudo sed -i 's|^Suites: .*|Suites: bookworm/snapshots/v0.12.1|' \
   /etc/apt/sources.list.d/gospot.sources
 sudo apt update
-sudo apt install --allow-downgrades gospot=0.3.3-1+ci.9 gospot-radio=0.3.3-1+ci.9
+sudo apt install --allow-downgrades gospot=0.12.1-1+ci.24 gospot-radio=0.12.1-1+ci.24
 ```
+
+Снимков старых релизов `deb-…` (`bookworm/snapshots/deb-9-…`) больше нет:
+2026-11-28 репозиторий перешёл на релизы версий. Источник, где такой снимок
+ещё указан, ломает `apt update`, пока в `Suites:` не будет снимок `v…` или
+обычный выпуск.
 
 Чтобы снова получать новые релизы, верните `Suites: bookworm` (или `trixie`).
 Пока файл отличается от копии пакета, обновления его не трогают. Релизы
@@ -264,7 +270,12 @@ sudo apt install --allow-downgrades gospot=0.3.3-1+ci.9 gospot-radio=0.3.3-1+ci.
 
 Без доступа к репозиторию или для CI-сборки ветки скопируйте оба файла
 `.deb` на плату и установите их одной командой, чтобы `apt` разрешил
-зависимости из архива Raspberry Pi OS:
+зависимости из архива Raspberry Pi OS. Новейшая версия — релиз GitHub с
+отметкой *latest*, <https://github.com/shaposhnikoff/gospot-radio/releases/latest>,
+с тегом `v<major>.<minor>.<patch>` и заголовком `GoSpot <версия>`; в его
+описании — изменения, команды установки и `SHA256SUMS`. Кроме того, каждый
+push любой ветки публикуется пре-релизом `deb-<запуск>-<коммит12>` (кандидат
+CI) с файлами того же состава:
 
 ```sh
 sudo apt update

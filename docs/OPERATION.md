@@ -1464,7 +1464,8 @@ host-file download is logged but does not stop the package upgrade.
 adds the source of the signed GoSpot apt repository,
 `/etc/apt/sources.list.d/gospot.sources` (see
 [INSTALL.md](INSTALL.md#the-source-the-gospot-package-keeps)), so step 3
-installs the newest `gospot` and `gospot-radio` released from `main` along
+installs the newest `gospot` and `gospot-radio` of the version releases
+(`v0.12.1`, …) from `main` along
 with the Raspberry Pi OS updates — `sudo apt update && sudo apt upgrade` on
 the console does the same. What that means while it runs:
 

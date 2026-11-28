@@ -2,9 +2,11 @@
 # Install gospot and gospot-radio on DEPLOY_HOST and prove the radio part was
 # left alone.
 #
-#   install-release deb-RUN-COMMIT   the published, verified packages of one
-#                                    GitHub release (CI builds of any branch:
-#                                    how candidates reach the pilot board)
+#   install-release vX.Y.Z           the published, verified packages of one
+#                                    GitHub release of RELEASE_GITHUB: a
+#   install-release deb-RUN-COMMIT   version release (v0.12.1), or a CI
+#                                    pre-release of any branch (how candidates
+#                                    reach the pilot board)
 #   install-release --apt            the newest versions in the board's apt
 #                                    repository source (APT_SOURCE_FILE), as
 #                                    the Update page and apt upgrade get them
@@ -17,12 +19,13 @@ set -euo pipefail
 # Target board, ports and paths come from gospot.conf (see AGENTS.md).
 # shellcheck source=../gospot.conf
 source "$(dirname "$0")/../gospot.conf"
-usage() { echo "usage: install-release deb-RUN-COMMIT | --apt" >&2; exit 2; }
+usage() { echo "usage: install-release vX.Y.Z | deb-RUN-COMMIT | --apt" >&2; exit 2; }
 [[ $# == 1 ]] || usage
 mode=release
 case $1 in
   --apt) mode=apt ;;
   deb-*) [[ $1 =~ ^deb-[0-9]+-[0-9a-f]{12}$ ]] || usage; tag=$1 ;;
+  v*) [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || usage; tag=$1 ;;
   *) usage ;;
 esac
 IFS=, read -ra radio_suites <<<"$CI_RADIO_SUITES"
@@ -39,7 +42,7 @@ cd "$d"
 : >suites
 debs=()
 if [[ $mode == release ]]; then
-  url=https://github.com/shaposhnikoff/gospot-radio/releases/download/$tag
+  url=https://github.com/$RELEASE_GITHUB/releases/download/$tag
   curl -fsSL --retry 2 "$url/SHA256SUMS" -o SHA256SUMS
   # gospot, and gospot-radio once per suite in CI_RADIO_SUITES.
   (( $(wc -l < SHA256SUMS) >= 2 ))

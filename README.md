@@ -163,7 +163,10 @@ hard-codes a path.
 Bugs, questions and feature requests go to
 <https://github.com/shaposhnikoff/gospot-radio/issues>; releases (both `.deb`
 packages, the image, the checksums) are at
-<https://github.com/shaposhnikoff/gospot-radio/releases>.
+<https://github.com/shaposhnikoff/gospot-radio/releases>: each version is
+tagged `v<major>.<minor>.<patch>` with its changes in the notes, the newest is
+<https://github.com/shaposhnikoff/gospot-radio/releases/latest>, and the
+`deb-<run>-<commit>` pre-releases are CI builds of every push.
 
 ## Licence and attribution
 

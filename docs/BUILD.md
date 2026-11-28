@@ -313,6 +313,7 @@ debian/test-gospot-conf-merge.sh
 debian/test-gospot-migrate.sh
 debian/test-gospot-apt-source.sh
 scripts/test-install-release.sh
+scripts/test-release-notes.sh
 ../radio/test_seed_configs.sh
 python3 -B -m unittest discover -s ../radio -p 'test_gospot_*.py'
 ```
@@ -373,6 +374,7 @@ debian/test-gospot-conf-merge.sh
 debian/test-gospot-migrate.sh
 debian/test-gospot-apt-source.sh
 scripts/test-install-release.sh
+scripts/test-release-notes.sh
 debian/test-apt-source-container.sh build/release-*/gospot_*_armhf.deb   # optional: Docker + armv7 + network
 ```
 
@@ -409,7 +411,15 @@ packages. It checks the usage errors, `--apt` (`apt-get update`, then one
 `apt-get install gospot gospot-radio` keeping `gospot.conf`, the candidates
 installed), the failures on a radio unit that restarted, a candidate apt
 did not install, a missing source and a wrong host name, and the release
-mode's choice of the `gospot-radio` build for the board's suite.
+mode's choice of the `gospot-radio` build for the board's suite, for a
+`deb-…` pre-release and for a `v…` release (every file from that tag).
+
+`test-release-notes.sh` runs `scripts/release-notes` on a throw-away git
+history: the version check (both packages must agree, `1:0.3.0-2` is
+`0.3.0`, `0.3.0~rc1` gives no release), the notes since the previous version
+bump, since the previous `v*` tag and since `--base`, the grouping, the
+merges, evidence, backlog and `[skip ci]` commits left out, and the download
+links, install lines and `SHA256SUMS` of `--sums`.
 
 `test-apt-source-container.sh DEB [SUITE...]` is not in CI: it installs the
 package in clean armv7 `debian:bookworm` and `debian:trixie` containers and
@@ -558,7 +568,8 @@ Linux. The first run needs Debian package access to build the container.
 ## 6. CI
 
 `.github/workflows/deb-release.yml`, *Build and publish GoSpot Bookworm debs*,
-runs **on every push** (`on: push`, any branch or tag; the build jobs are
+runs **on every push to a branch** (`on: push`, `branches: ['**']`; not on
+tag pushes, so a `v*` tag starts no build of its own; the build jobs are
 skipped for a branch deletion). Top-level permissions are `contents: read`.
 
 The `build` job on `ubuntu-24.04` checks out without submodules and without
@@ -598,21 +609,57 @@ into `bookworm`, where the Trixie build would replace the Bookworm one. The
 Trixie matrix leg has not run in CI yet; `radio/build-deb trixie` itself is
 what the local image build uses.
 
-The `release` job needs all of them. It re-verifies the dashboard checksum,
-writes a `SHA256SUMS` with one line for `gospot` and one per `gospot-radio`
-build, and publishes the packages to GitHub Releases under the per-run tag
-`deb-<run number>-<first 12 of the commit>` — creating the release or
-`--clobber`-ing the files if a re-run uses the same tag.
-On the default branch it then sends a `repository_dispatch`
+The `release` job needs all of them. It checks out the whole history with
+its tags and first runs `scripts/release-notes version`: the `Version` of
+`dashboard/debian/control` and `radio/debian/control` must be the same, or
+the job fails before publishing anything; `0.12.1-1` is the release version
+`0.12.1` (an epoch and the Debian revision are dropped; a version that is not
+`<major>.<minor>.<patch>`, such as `0.13.0~rc1-1`, gets no version release).
+It re-verifies the dashboard checksum, writes a `SHA256SUMS` with one line
+for `gospot` and one per `gospot-radio` build, and publishes:
+
+* **Every push: a pre-release** under the per-run tag
+  `deb-<run number>-<first 12 of the commit>` (title
+  `Bookworm+Trixie armhf · build <run>`) — creating it or `--clobber`-ing the
+  files if a re-run uses the same tag. These are the CI candidates of every
+  branch; `install-release deb-…` installs them on the pilot board.
+* **On the default branch, once per version: the release `v<version>`**
+  (`v0.12.1`, title `GoSpot 0.12.1`, marked *latest*, the tag on the pushed
+  commit) with the same `.deb` files and `SHA256SUMS`, if no release of that
+  name exists yet. A later push with the same version only gets its
+  pre-release; a tag `v<version>` without a release is left alone with a
+  warning. The job runs one at a time per branch, so two pushes of one
+  version cannot both create it. The notes come from `scripts/release-notes`:
+  the commit subjects since the previous `v*` tag (before the first one:
+  since the commit that set the previous version), grouped into versions
+  (`Release x.y.z: …` subjects), features, fixes, documentation and
+  build/tests/CI by their wording, without merges and without `[skip ci]`,
+  `Evidence:` and `Backlog` commits; then how to install (apt, the `.deb`
+  links per suite, `install-release v<version>`) and the `SHA256SUMS`. The
+  headings and the install text are in English and Russian; the commit
+  subjects are as written (English).
+
+When it created `v<version>` it sends a `repository_dispatch`
 (`gospot-release`) to the apt repository named by `APT_REPO_GITHUB` in
 `gospot.conf` ([gospot-repo](https://github.com/shaposhnikoff/gospot-repo)),
-so it publishes the release at once instead of on its hourly run. The step
-needs the secret `GOSPOT_REPO_DISPATCH_TOKEN` (a fine-grained token with
-*Contents: Read and write* on gospot-repo only); without it, or if the call
-fails, it only leaves a note and the release job still succeeds.
+which publishes only the `v*` releases, so it publishes the new version at
+once instead of on its hourly run. The step needs the secret
+`GOSPOT_REPO_DISPATCH_TOKEN` (a fine-grained token with *Contents: Read and
+write* on gospot-repo only); without it, or if the call fails, it only
+leaves a note and the release job still succeeds.
 
-So every commit gets a release with **both packages** and their
-`SHA256SUMS`. **The OS image is never built in CI**: it is built locally
+So every commit gets a pre-release with **both packages** and their
+`SHA256SUMS`, and every new version on `main` a release `v<version>`. The
+newest version is always <https://github.com/shaposhnikoff/gospot-radio/releases/latest>
+(`RELEASE_GITHUB` in `gospot.conf`); pre-releases are never *latest*.
+
+The releases before 2026-11-28 were all `deb-*` releases. They stay, marked
+as pre-releases, and `v0.12.1` was created from the files of
+`deb-24-d427e2004da5` by `scripts/migrate-releases.sh` (dry run by default,
+`--apply` to act: it creates `v<version>` from the newest `deb-*` release or
+`--from deb-…` with the notes since the first `deb-*` release, keeping the
+build workflow disabled meanwhile, then marks every `deb-*` release a
+pre-release). **The OS image is never built in CI**: it is built locally
 (`image/build.sh`) and checked by `image/verify-artifact.sh` and
 `image/boot-test.sh`.
 
@@ -623,12 +670,15 @@ sync, no rebuild on the board:
 
 ```sh
 cd dashboard
-scripts/install-release deb-<run number>-<commit12>   # one GitHub release (any branch: CI candidates)
+scripts/install-release v<major>.<minor>.<patch>      # one version release (v0.12.1)
+scripts/install-release deb-<run number>-<commit12>   # one CI pre-release (any branch: candidates)
 scripts/install-release --apt                         # the newest versions in the board's apt source
 ```
 
-**Release mode.** The tag must match `^deb-[0-9]+-[0-9a-f]{12}$`. The script
-downloads `SHA256SUMS` and every `.deb` it lists from the GitHub release:
+**Release mode.** The tag must match `^v[0-9]+\.[0-9]+\.[0-9]+$` or
+`^deb-[0-9]+-[0-9a-f]{12}$`; both forms carry the same kind of files. The
+script downloads `SHA256SUMS` and every `.deb` it lists from that GitHub
+release of `RELEASE_GITHUB`:
 exactly one `gospot` and one `gospot-radio` per suite (a build without a
 suffix is for the first suite of `CI_RADIO_SUITES`, `…+trixie` for Trixie).
 It verifies the digests, checks each package's `Package` and `Architecture`

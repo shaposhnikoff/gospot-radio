@@ -1,5 +1,9 @@
 name: Build and publish GoSpot Bookworm debs
-on: push
+# Every branch push; not tag pushes (the v<version> tags the release job
+# creates, or one pushed by hand, must not start a build of their own).
+on:
+  push:
+    branches: ['**']
 
 permissions:
   contents: read
@@ -32,6 +36,7 @@ jobs:
           debian/test-gospot-conf-merge.sh
           debian/test-gospot-apt-source.sh
           scripts/test-install-release.sh
+          scripts/test-release-notes.sh
           ../radio/test_seed_configs.sh
           python3 -B -m unittest discover -s ../radio -p 'test_gospot_*.py'
       - name: Build and check armhf package
@@ -141,13 +146,36 @@ jobs:
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
 
+  # Every push: the pre-release deb-<run>-<sha12> (a CI candidate). On the
+  # default branch also, once per package version, the release v<version>
+  # ("GoSpot <version>", latest) with the same files and generated notes.
   release:
     needs: [build, plan, radio]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
+    # Two pushes of one version must not both create v<version>.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
     steps:
+      # The whole history and the tags: scripts/release-notes lists the
+      # commits since the previous v* tag or version bump.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: source
+      # 0.12.1-1 in both debian/control files is the release v0.12.1; two
+      # different versions fail here, before anything is published.
+      - name: Check the package versions
+        id: version
+        working-directory: source/dashboard
+        run: |
+          version=$(scripts/release-notes version "$GITHUB_SHA")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release version: ${version:-none}"
       - uses: actions/download-artifact@v4
         with:
           name: bookworm-armhf
@@ -160,7 +188,7 @@ jobs:
       # One gospot, and one gospot-radio per suite (DEB_VERSION for the first,
       # DEB_VERSION+<suite> for the others: gospot-repo publishes each build
       # in its suite).
-      - name: Publish the packages and their SHA-256 in GitHub Releases
+      - name: Publish the packages and their SHA-256 as a pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           SUITES: ${{ join(fromJSON(needs.plan.outputs.radio-suites), ',') }}
@@ -174,25 +202,42 @@ jobs:
           tag="deb-${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:12}"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" *.deb SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --prerelease
           else
-            gh release create "$tag" *.deb SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            gh release create "$tag" *.deb SHA256SUMS --repo "$GITHUB_REPOSITORY" --prerelease \
               --target "$GITHUB_SHA" --title "$title armhf · build $GITHUB_RUN_NUMBER" \
-              --notes "Debian packages gospot (dashboard) and gospot-radio (radio binaries, for $SUITES) built from commit $GITHUB_SHA."
+              --notes "CI candidate (pre-release): Debian packages gospot (dashboard) and gospot-radio (radio binaries, for $SUITES) built from commit $GITHUB_SHA. Versions are released as v<major>.<minor>.<patch>; the newest is https://github.com/$GITHUB_REPOSITORY/releases/latest."
           fi
-      # The apt repository (APT_REPO_GITHUB in gospot.conf) rebuilds itself
-      # from these releases every hour. With the GOSPOT_REPO_DISPATCH_TOKEN
-      # secret (a fine-grained token with Contents: write on that repository
-      # only) it is told to publish this one at once; without it, or if the
-      # call fails, this step only leaves a note.
-      - uses: actions/checkout@v4
-        if: ${{ github.ref_name == github.event.repository.default_branch }}
-        with:
-          persist-credentials: false
-          path: source
-          sparse-checkout: dashboard/gospot.conf
-          sparse-checkout-cone-mode: false
+      - name: Publish the release v${{ steps.version.outputs.version }} unless it exists
+        id: full
+        if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.version.outputs.version != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        working-directory: release
+        run: |
+          tag="v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::$tag exists; this push is only the pre-release deb-${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:12}."
+            exit 0
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "::warning::The tag $tag exists without a release; not creating one."
+            exit 0
+          fi
+          ../source/dashboard/scripts/release-notes --repo "$GITHUB_REPOSITORY" --sums SHA256SUMS \
+            "$VERSION" "$GITHUB_SHA" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" *.deb SHA256SUMS --repo "$GITHUB_REPOSITORY" --latest \
+            --target "$GITHUB_SHA" --title "GoSpot $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "created=true" >> "$GITHUB_OUTPUT"
+      # The apt repository (APT_REPO_GITHUB in gospot.conf) publishes only the
+      # v<version> releases and rebuilds itself from them every hour. With the
+      # GOSPOT_REPO_DISPATCH_TOKEN secret (a fine-grained token with Contents:
+      # write on that repository only) it is told at once when a new one was
+      # created; without it, or if the call fails, this step only leaves a note.
       - name: Ask the apt repository to publish this release
-        if: ${{ github.ref_name == github.event.repository.default_branch }}
+        if: ${{ steps.full.outputs.created == 'true' }}
         env:
           DISPATCH_TOKEN: ${{ secrets.GOSPOT_REPO_DISPATCH_TOKEN }}
         run: |
