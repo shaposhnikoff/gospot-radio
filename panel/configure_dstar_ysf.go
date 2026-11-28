@@ -33,8 +33,11 @@ import (
 //     planDStarModule(c, form, p, "") when buildDStarSection(c) == nil.
 //   - The every-save defaults of the YSF/DGId/D-Star files (spec part 3) are
 //     in planDStarYSFDefaults; both appliers call it (it is idempotent). The
-//     classic page runs them even when both sections are hidden, which needs
-//     a framework hook (see the report).
+//     classic page runs them on every save; here the YSFGateway part
+//     (planYSFGatewayDefaults) is also the YSF section's EveryWrite: any
+//     Apply that writes radio configuration while YSF is in use completes
+//     /etc/ysfgateway, missing keys included (issue #26), whichever section
+//     was edited.
 //
 // Markers and files outside configState (spec 1.3.6, 1.3.8, 2.3.2): the
 // timeserver.dissable, hostfiles.nodextra and hostfiles.ysfupper markers are
@@ -53,7 +56,12 @@ const (
 
 func init() {
 	registerCfgSection(cfgSectionImpl{ID: "dstar", Order: 60, Build: buildDStarSection, Apply: applyDStarSection})
-	registerCfgSection(cfgSectionImpl{ID: "ysf", Order: 70, Build: buildYSFSection, Apply: applyYSFSection})
+	registerCfgSection(cfgSectionImpl{ID: "ysf", Order: 70, Build: buildYSFSection, Apply: applyYSFSection,
+		EveryWrite: func(c *cfgContext, p *cfgPlan) {
+			if c.has("ysfgateway") && dsyYSFVisible(c) {
+				planYSFGatewayDefaults(c, p)
+			}
+		}})
 }
 
 // ---------------------------------------------------------------------------
@@ -983,8 +991,98 @@ func planDStarYSFDefaults(c *cfgContext, p *cfgPlan) {
 	dsyDefault(c, p, "dmr2ysf", "YSF Network", "DT2", dsyDT2)
 	dsyDefault(c, p, "dmr2ysf", "YSF Network", "Debug", "0")
 
-	// YSFGateway (2945-2954, 3130-3154). [Mobile GPS] and [aprs.fi] are
-	// first defaulted and then dropped by the newest migration: net removal.
+	planYSFGatewayDefaults(c, p)
+	g := "ysfgateway"
+
+	// YSF2DMR (2957-2991).
+	d := "ysf2dmr"
+	for _, kv := range [][3]string{
+		{"Info", "Power", "1"}, {"Info", "Height", "0"},
+		{"YSF Network", "DstAddress", "127.0.0.1"}, {"YSF Network", "DstPort", "42000"},
+		{"YSF Network", "LocalAddress", "127.0.0.1"}, {"YSF Network", "LocalPort", "42013"},
+		{"YSF Network", "Daemon", "1"}, {"YSF Network", "EnableWiresX", "1"},
+		{"DMR Network", "StartupDstId", "31672"}, {"DMR Network", "StartupPC", "0"}, {"DMR Network", "Jitter", "500"},
+		{"DMR Network", "EnableUnlink", "1"}, {"DMR Network", "TGUnlink", "4000"}, {"DMR Network", "PCUnlink", "0"},
+		{"DMR Network", "Debug", "0"},
+		{"DMR Id Lookup", "File", hostsPath("DMRIds.dat")}, {"DMR Id Lookup", "Time", "24"}, {"DMR Id Lookup", "DropUnknown", "0"},
+		{"Log", "FilePath", gospotLogDir}, {"Log", "FileRoot", "YSF2DMR"},
+		{"aprs.fi", "Enable", "0"}, {"aprs.fi", "Port", "14580"}, {"aprs.fi", "Refresh", "240"},
+		{"Enabled", "Enabled", "0"},
+		{"YSF Network", "WiresXMakeUpper", "1"}, {"YSF Network", "DT1", dsyDT1}, {"YSF Network", "DT2", dsyDT2},
+	} {
+		dsyDefault(c, p, d, kv[0], kv[1], kv[2])
+	}
+	if _, err := os.Stat(hostsPath("TGList_BM.txt")); err == nil {
+		dsyDefault(c, p, d, "DMR Network", "TGListFile", hostsPath("TGList_BM.txt"))
+	}
+	dsyDel(c, p, d, "Info", "Enabled")
+	dsyDel(c, p, d, "DMR Network", "JitterEnabled")
+	dsySet(c, p, d, "Log", "DisplayLevel", "0")
+	// Deviation (issue #26): the classic page forces FileLevel=0, so YSF2DMR
+	// wrote no log Live Logs could show. A missing level becomes 1; a stored
+	// one, 0 included, is the administrator's choice.
+	dsyDefault(c, p, d, "Log", "FileLevel", "1")
+
+	// YSF2NXDN and YSF2P25 (2994-3025). Reference defect fixed: the ports
+	// are taken after the YSFGateway migration (classic used the values as
+	// loaded, and wrote empty ports when ysfgateway lacked them).
+	for _, x := range []struct{ file, port, lookup, lookupFile, net, tgList, root string }{
+		{"ysf2nxdn", "YSF2NXDNPort", "NXDN Id Lookup", "NXDN.csv", "NXDN Network", "TGList_NXDN.txt", "YSF2NXDN"},
+		{"ysf2p25", "YSF2P25Port", "DMR Id Lookup", "DMRIds.dat", "P25 Network", "TGList_P25.txt", "YSF2P25"},
+	} {
+		if !c.has(x.file) {
+			continue
+		}
+		if c.has(g) {
+			if v := p.value(g, "YSF Network", x.port); v != "" {
+				p.set(x.file, "YSF Network", "LocalPort", v)
+			}
+			if v := p.value(g, "YSF Network", "Port"); v != "" {
+				p.set(x.file, "YSF Network", "DstPort", v)
+			}
+		}
+		p.set(x.file, "YSF Network", "Daemon", "1")
+		p.set(x.file, "YSF Network", "EnableWiresX", "1")
+		dsyDefault(c, p, x.file, "Enabled", "Enabled", "0")
+		p.set(x.file, x.lookup, "File", hostsPath(x.lookupFile))
+		p.set(x.file, x.net, "TGListFile", hostsPath(x.tgList))
+		p.set(x.file, "Log", "DisplayLevel", "0")
+		dsyDefault(c, p, x.file, "Log", "FileLevel", "1") // classic forces 0 (see YSF2DMR)
+		p.set(x.file, "Log", "FilePath", gospotLogDir)
+		p.set(x.file, "Log", "FileRoot", x.root)
+		if x.file == "ysf2nxdn" {
+			dsyDefault(c, p, x.file, "aprs.fi", "Enable", "0")
+		} else {
+			dsyDelSection(c, p, x.file, "aprs.fi")
+		}
+		dsyDefault(c, p, x.file, "YSF Network", "WiresXMakeUpper", "1")
+		dsyDefault(c, p, x.file, "YSF Network", "DT1", dsyDT1)
+		dsyDefault(c, p, x.file, "YSF Network", "DT2", dsyDT2)
+	}
+
+	// DGIdGateway (3027-3037). Empty source ports are not copied (fix).
+	if c.has("dgidgateway") {
+		if v := p.value("mmdvmhost", "System Fusion Network", "GatewayPort"); v != "" {
+			p.set("dgidgateway", "General", "LocalPort", v)
+		}
+		if v := p.value("mmdvmhost", "System Fusion Network", "LocalPort"); v != "" {
+			p.set("dgidgateway", "General", "RptPort", v)
+		}
+		p.set("dgidgateway", "Log", "DisplayLevel", "1")
+		p.set("dgidgateway", "Log", "FileLevel", "1")
+		p.set("dgidgateway", "Log", "FilePath", gospotLogDir)
+		p.set("dgidgateway", "Log", "FileRoot", "DGIdGateway")
+		p.set("dgidgateway", "Log", "FileRotate", "0")
+		p.set("dgidgateway", "YSF Network", "Hosts", hostsPath("YSFHosts.txt"))
+	}
+}
+
+// planYSFGatewayDefaults is the YSFGateway part of the every-save defaults
+// (2945-2954, 3130-3154). [Mobile GPS] and [aprs.fi] are first defaulted and
+// then dropped by the newest migration: net removal. GoSpot's YSF Link
+// Manager needs the [Remote Commands] it adds.
+func planYSFGatewayDefaults(c *cfgContext, p *cfgPlan) {
+	hostsPath := func(name string) string { return filepath.Join(gospotHostsDir, name) }
 	g := "ysfgateway"
 	dsyDefault(c, p, g, "General", "WiresXMakeUpper", "1")
 	dsyDefault(c, p, g, "Network", "Revert", "0")
@@ -1015,83 +1113,4 @@ func planDStarYSFDefaults(c *cfgContext, p *cfgPlan) {
 	dsyDefault(c, p, g, "APRS", "Suffix", "Y")
 	dsyDelSection(c, p, g, "Mobile GPS")
 	dsyDelSection(c, p, g, "aprs.fi")
-
-	// YSF2DMR (2957-2991).
-	d := "ysf2dmr"
-	for _, kv := range [][3]string{
-		{"Info", "Power", "1"}, {"Info", "Height", "0"},
-		{"YSF Network", "DstAddress", "127.0.0.1"}, {"YSF Network", "DstPort", "42000"},
-		{"YSF Network", "LocalAddress", "127.0.0.1"}, {"YSF Network", "LocalPort", "42013"},
-		{"YSF Network", "Daemon", "1"}, {"YSF Network", "EnableWiresX", "1"},
-		{"DMR Network", "StartupDstId", "31672"}, {"DMR Network", "StartupPC", "0"}, {"DMR Network", "Jitter", "500"},
-		{"DMR Network", "EnableUnlink", "1"}, {"DMR Network", "TGUnlink", "4000"}, {"DMR Network", "PCUnlink", "0"},
-		{"DMR Network", "Debug", "0"},
-		{"DMR Id Lookup", "File", hostsPath("DMRIds.dat")}, {"DMR Id Lookup", "Time", "24"}, {"DMR Id Lookup", "DropUnknown", "0"},
-		{"Log", "FilePath", gospotLogDir}, {"Log", "FileRoot", "YSF2DMR"},
-		{"aprs.fi", "Enable", "0"}, {"aprs.fi", "Port", "14580"}, {"aprs.fi", "Refresh", "240"},
-		{"Enabled", "Enabled", "0"},
-		{"YSF Network", "WiresXMakeUpper", "1"}, {"YSF Network", "DT1", dsyDT1}, {"YSF Network", "DT2", dsyDT2},
-	} {
-		dsyDefault(c, p, d, kv[0], kv[1], kv[2])
-	}
-	if _, err := os.Stat(hostsPath("TGList_BM.txt")); err == nil {
-		dsyDefault(c, p, d, "DMR Network", "TGListFile", hostsPath("TGList_BM.txt"))
-	}
-	dsyDel(c, p, d, "Info", "Enabled")
-	dsyDel(c, p, d, "DMR Network", "JitterEnabled")
-	dsySet(c, p, d, "Log", "DisplayLevel", "0")
-	dsySet(c, p, d, "Log", "FileLevel", "0")
-
-	// YSF2NXDN and YSF2P25 (2994-3025). Reference defect fixed: the ports
-	// are taken after the YSFGateway migration (classic used the values as
-	// loaded, and wrote empty ports when ysfgateway lacked them).
-	for _, x := range []struct{ file, port, lookup, lookupFile, net, tgList, root string }{
-		{"ysf2nxdn", "YSF2NXDNPort", "NXDN Id Lookup", "NXDN.csv", "NXDN Network", "TGList_NXDN.txt", "YSF2NXDN"},
-		{"ysf2p25", "YSF2P25Port", "DMR Id Lookup", "DMRIds.dat", "P25 Network", "TGList_P25.txt", "YSF2P25"},
-	} {
-		if !c.has(x.file) {
-			continue
-		}
-		if c.has(g) {
-			if v := p.value(g, "YSF Network", x.port); v != "" {
-				p.set(x.file, "YSF Network", "LocalPort", v)
-			}
-			if v := p.value(g, "YSF Network", "Port"); v != "" {
-				p.set(x.file, "YSF Network", "DstPort", v)
-			}
-		}
-		p.set(x.file, "YSF Network", "Daemon", "1")
-		p.set(x.file, "YSF Network", "EnableWiresX", "1")
-		dsyDefault(c, p, x.file, "Enabled", "Enabled", "0")
-		p.set(x.file, x.lookup, "File", hostsPath(x.lookupFile))
-		p.set(x.file, x.net, "TGListFile", hostsPath(x.tgList))
-		p.set(x.file, "Log", "DisplayLevel", "0")
-		p.set(x.file, "Log", "FileLevel", "0")
-		p.set(x.file, "Log", "FilePath", gospotLogDir)
-		p.set(x.file, "Log", "FileRoot", x.root)
-		if x.file == "ysf2nxdn" {
-			dsyDefault(c, p, x.file, "aprs.fi", "Enable", "0")
-		} else {
-			dsyDelSection(c, p, x.file, "aprs.fi")
-		}
-		dsyDefault(c, p, x.file, "YSF Network", "WiresXMakeUpper", "1")
-		dsyDefault(c, p, x.file, "YSF Network", "DT1", dsyDT1)
-		dsyDefault(c, p, x.file, "YSF Network", "DT2", dsyDT2)
-	}
-
-	// DGIdGateway (3027-3037). Empty source ports are not copied (fix).
-	if c.has("dgidgateway") {
-		if v := p.value("mmdvmhost", "System Fusion Network", "GatewayPort"); v != "" {
-			p.set("dgidgateway", "General", "LocalPort", v)
-		}
-		if v := p.value("mmdvmhost", "System Fusion Network", "LocalPort"); v != "" {
-			p.set("dgidgateway", "General", "RptPort", v)
-		}
-		p.set("dgidgateway", "Log", "DisplayLevel", "1")
-		p.set("dgidgateway", "Log", "FileLevel", "1")
-		p.set("dgidgateway", "Log", "FilePath", gospotLogDir)
-		p.set("dgidgateway", "Log", "FileRoot", "DGIdGateway")
-		p.set("dgidgateway", "Log", "FileRotate", "0")
-		p.set("dgidgateway", "YSF Network", "Hosts", hostsPath("YSFHosts.txt"))
-	}
 }

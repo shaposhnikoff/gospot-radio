@@ -155,6 +155,11 @@ server (DNS); `DMR_Hosts.txt` and `DMRIds.dat` exist and are at most 7 days
 old; the root file system is below 85 % (warning) and 95 % (failure); the
 clock is synchronised; errors in the journal (with sudo) and `E:`/`F:` lines in
 today's and yesterday's MMDVMHost and DMRGateway logs of the last 24 hours;
+`radio logging`: every radio program in use (its service enabled or running)
+that GoSpot reads in Live Logs writes its log, that is its `[Log]` has
+`FileLevel` 1 or more and `FilePath` `GOSPOT_LOG_DIR` (`WARN` names the
+program and the problem, for example `YSFGateway: file logging is off ([Log]
+FileLevel=0)`; see [TROUBLESHOOTING](TROUBLESHOOTING.md#a-gateway-has-no-log));
 modes the network monitor reports down. Each line is `OK`, `WARN`, `FAIL` or
 `SKIP`; any `FAIL` makes the exit code `1`.
 

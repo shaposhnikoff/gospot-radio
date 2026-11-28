@@ -5,7 +5,7 @@
   import { onMount } from 'svelte';
   import GoSpotFrame from './GoSpotFrame.svelte';
   import {
-    appendCapped, dayOptions, downloadURL, filterLines, hashFor, initialDay, optionLabel, parseSources, pollURL,
+    appendCapped, dayOptions, downloadURL, filterLines, hashFor, initialDay, loggingNote, optionLabel, parseSources, pollURL,
     sourceFromHash, type SourceList,
   } from './livelogs';
 
@@ -128,6 +128,7 @@
         <button type="button" data-testid="log-pause" aria-pressed={paused} onclick={() => { paused = !paused; }}>{paused ? 'Resume' : 'Pause'}</button>
         <label>Filter: <input type="search" data-testid="log-filter" bind:value={filter} maxlength="128" size="16" /></label>
         {#if notice}<span data-testid="log-notice">{notice}</span>{/if}
+        {#if loggingNote(chosen)}<div data-testid="log-logging">{loggingNote(chosen)}</div>{/if}
       </td></tr>
       <tr><td align="left"><div id="tail" bind:this={tail}>{shown}</div></td></tr>
       <tr><th>Download the log: <a href={download} data-testid="log-download" style="color: #ffffff;">here</a></th></tr>

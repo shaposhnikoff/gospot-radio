@@ -50,6 +50,7 @@ type logSource struct {
 	Prefixes        []string // file: daily file prefixes in GOSPOT_LOG_DIR, tried in order
 	Path            string   // path: the fixed file
 	Unit            string   // unit: the journald unit; file and path: the service shown as running
+	Conf            string   // file: the program's configuration (CONF_<ID>), "" when gospot.conf names none
 }
 
 // Set from LOG_SOURCES by applySettings.
@@ -102,6 +103,7 @@ func parseLogSources(s settings) ([]logSource, error) {
 					return nil, bad("file prefix must be a plain file name start")
 				}
 			}
+			src.Conf = logSourceConf(s, src.ID)
 		case logSourceUnit:
 			if len(f) == 5 {
 				return nil, bad("a unit source names its unit as the value")
@@ -587,6 +589,9 @@ type liveLogSourceInfo struct {
 	Reason    string   `json:"reason,omitempty"`
 	Days      []string `json:"days,omitempty"`
 	Running   *bool    `json:"running,omitempty"`
+	// Logging says why the program writes no log GoSpot reads ([Log]
+	// FileLevel 0 or missing, FilePath elsewhere); see logLevelIssue.
+	Logging string `json:"logging,omitempty"`
 }
 
 type liveLogSourceReply struct {
@@ -611,6 +616,11 @@ func liveLogSourceList(ctx context.Context, deps liveLogDeps, now time.Time) liv
 				info.Reason = "no log files"
 			} else if !info.HasToday {
 				info.Reason = "no log today"
+			}
+			if src.Conf != "" {
+				if _, err := os.Stat(src.Conf); err == nil {
+					info.Logging, _ = logLevelIssue(src.Conf)
+				}
 			}
 		case logSourcePath:
 			if f, _, err := openLog(src.Path); err == nil {

@@ -548,7 +548,13 @@ D-Star, DMR, M17, NXDN, P25, YSF, POCSAG: `state` (цвет Network Status: `on`
 суточные файлы в `GOSPOT_LOG_DIR`; `unit` — юнит journald; `path` — один
 постоянный файл), `available`, `hasToday`, `reason` (`no log files`,
 `no log today`, `no log file`), `days` (файловые источники: до 62 дней с
-файлом, новые первыми), `running` (состояние службы, если она указана).
+файлом, новые первыми), `running` (состояние службы, если она указана),
+`logging` (файловые источники, только когда конфигурация программы
+`CONF_<ID>` не даёт ей писать журнал, который читает GoSpot:
+`file logging is off ([Log] FileLevel=0)`,
+`file logging is off (no [Log] FileLevel)`,
+`logs outside the GoSpot log directory ([Log] FilePath)`; путь не
+передаётся никогда).
 
 ### `GET /manage/api/livelog`
 

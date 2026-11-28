@@ -97,7 +97,10 @@ for h in DPlus_Hosts.txt DExtra_Hosts.txt DCS_Hosts.txt CCS_Hosts.txt XLXHosts.t
 done
 cp -a "$bin_src/firmware" "$p$GOSPOT_BIN_DIR/firmware"
 find "$p$GOSPOT_BIN_DIR/firmware" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
-install -m644 "$bin_src/config_clean.zip" "$p$RADIO_SHARE_DIR/config_clean.zip"
+# The default configurations with GoSpot names and paths, logging to
+# GOSPOT_LOG_DIR (issue #26): seeded by postinst, restored by Factory Reset.
+./gospot-clean-zip "$table" "$GOSPOT_LOG_DIR" "$bin_src/config_clean.zip" "$p$RADIO_SHARE_DIR/config_clean.zip"
+chmod 644 "$p$RADIO_SHARE_DIR/config_clean.zip"
 # Pi-Star tools without references to the PHP dashboard, nginx or /var/www,
 # installed under the names of the table's tool rules.
 # The host-file updater is GoSpot's own: it reads the paths file below and
@@ -274,11 +277,11 @@ chmod 644 "$p$RADIO_SHARE_DIR/paths"
 # (the member's GoSpot name decides its CONF_ key); postinst creates only the
 # files that are missing, rewritten by the table. Every member is checked here.
 : >"$p$RADIO_SHARE_DIR/config-seed"
-for member in $(unzip -Z1 "$bin_src/config_clean.zip"); do
+for member in $(unzip -Z1 "$p$RADIO_SHARE_DIR/config_clean.zip"); do
   key=CONF_$(./gospot-rebrand name "$table" "$member" | tr 'a-z-' 'A-Z_')
   target=${!key:-}
   if [[ -z $target ]]; then echo "gospot.conf has no $key for config_clean.zip member $member" >&2; exit 1; fi
-  unzip -p "$bin_src/config_clean.zip" "$member" | ./gospot-rebrand apply "$table" "config_clean.zip:$member" >/dev/null
+  unzip -p "$p$RADIO_SHARE_DIR/config_clean.zip" "$member" | ./gospot-rebrand check "$table" "config_clean.zip:$member"
   printf '%s %s\n' "$member" "$target" >>"$p$RADIO_SHARE_DIR/config-seed"
 done
 chmod 644 "$p$RADIO_SHARE_DIR/config-seed"

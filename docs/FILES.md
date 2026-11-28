@@ -33,7 +33,8 @@ What to know before you change anything:
 | Active profile, monitor state | `/run/gospot-monitor/` (`PROFILE_STATE_FILE`, `MONITOR_STATE_FILE`) | cleared at reboot |
 | BrandMeister page state | `/var/lib/gospot-bm/` (`DASHBOARD_BM_STATE_DIR`) | `gospot-wizard`, `700` |
 | Dashboard CSS overrides | `/etc/gospot-css.ini` (`GOSPOT_CSS_FILE`) | root, `644` |
-| Logs of the radio programs | `/var/log/gospot/` (`GOSPOT_LOG_DIR`) | — |
+| Logs of the radio programs (each writes one only with `[Log] FileLevel` ≥ 1 and `FilePath` = this directory) | `/var/log/gospot/` (`GOSPOT_LOG_DIR`) | — |
+| Marker of the one-time log level migration (what it changed) | `/var/lib/gospot/log-levels-migrated` (`DASHBOARD_STATE_DIR`) | root, `600` |
 
 The admin password is created at first boot (image) or by the package
 postinst. Configuration → Remote Access Password sets it and, with the same

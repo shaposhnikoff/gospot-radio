@@ -6,6 +6,9 @@ apply  <- JSON {revision, changes: {name: {section: {key: value|null}}},
                 restart: [unit, ...], system: {hostname?, timezone?, controller?}}
 wifi-read, wifi-write, wifi-scan, wifi-action up|down|reset
        -> the Wi-Fi page (admin/wifi.php); see the Wi-Fi section below
+log-levels
+       -> once per board (package postinst): file logging back on for the
+          radio programs GoSpot reads; see "File logging" below
 
 Only the configuration files named in gospot.conf are read or written; values
 are single-line strings; comments, ordering, ownership and modes are kept.
@@ -1417,6 +1420,84 @@ def apply(request, run=systemctl, is_loaded=None):
     return {"ok": True, "changed": sorted(targets), "restarted": units}
 
 
+# --- File logging of the radio programs (issue #26) ---------------------------
+# The programs of the LOG_SOURCES file sources write their daily file only with
+# [Log] FileLevel 1 or more (0, or a missing key, opens no file) into an
+# existing FilePath. Earlier releases left boards with FileLevel=0 (the
+# classic YSF2DMR/YSF2NXDN/YSF2P25 rule, hand edits), no level at all
+# (P25Gateway and NXDNGateway from config_clean.zip) or a FilePath that does
+# not exist (factory reset with the old zip), so GoSpot showed no log. The
+# package runs this once per board; the marker in DASHBOARD_STATE_DIR keeps a
+# later FileLevel=0 the administrator's choice.
+LOG_LEVELS_DONE = STATE / "log-levels-migrated"
+
+
+def log_file_sources():
+    """[(name, unit)] of the LOG_SOURCES file sources that are radio configurations."""
+    out = []
+    for entry in _SETTINGS.get("LOG_SOURCES", "").split(","):
+        f = entry.split(":")
+        if len(f) in (4, 5) and f[1] == "file" and f[0] in FILES:
+            out.append((f[0], f[4] if len(f) == 5 else ""))
+    return out
+
+
+def is_active(unit):
+    out = subprocess.run(["/usr/bin/systemctl", "is-active", "--quiet", unit], timeout=30,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return out.returncode == 0
+
+
+def log_levels(run=None, active=None):
+    """The one-time migration: [Log] FileLevel 0 or missing becomes 1 and a
+    FilePath that is not a directory becomes GOSPOT_LOG_DIR, in the files of
+    the programs GoSpot reads that log to a FilePath; then the running ones
+    restart (systemctl try-restart). Returns the lines to print."""
+    if LOG_LEVELS_DONE.exists():
+        return []
+    log_dir = str(setting_path(_SETTINGS, "GOSPOT_LOG_DIR"))
+    out, units = [], []
+    if _SETTINGS.get("RADIO_LOG_SOURCE") == "files":
+        for name, unit in log_file_sources():
+            text, st = read_file(FILES[name])
+            if text is None:
+                continue
+            ini = Ini(text)
+            sec = ini.data().get("Log")
+            if sec is None or not sec.get("FilePath"):
+                continue  # no [Log], or an upstream layout logging to journald
+            changes = []
+            level = sec.get("FileLevel")
+            if level is None or not level.isdigit() or int(level) < 1:
+                ini.set("Log", "FileLevel", "1")
+                changes.append(f"FileLevel={level if level is not None else '(missing)'} -> 1")
+            if not os.path.isdir(sec["FilePath"]):
+                ini.set("Log", "FilePath", log_dir)
+                changes.append(f"FilePath -> {log_dir}")
+            if not changes:
+                continue
+            replace(FILES[name], ini.text(), st)
+            out.append(f"gospot: {FILES[name]} [Log] {', '.join(changes)}, so it writes its log")
+            if unit:
+                units.append(unit)
+    # Unprivileged runs (tests) and image builds (no systemd) restart nothing.
+    can_restart = run is not None or (os.geteuid() == 0 and Path("/run/systemd/system").is_dir())
+    if units and can_restart:
+        run = run or systemctl
+        active = active or is_active
+        for unit in units:
+            if active(unit):
+                try:
+                    run("try-restart", unit)
+                    out.append(f"gospot: restarted {unit}")
+                except Exception:
+                    out.append(f"gospot: {unit} did not restart; restart it to apply the log level")
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    LOG_LEVELS_DONE.write_text("".join(line + "\n" for line in out) or "no change\n")
+    os.chmod(LOG_LEVELS_DONE, 0o600)
+    return out
+
+
 def read():
     texts, _, revision = snapshot()
     files = {name: Ini(text).data() for name, text in texts.items() if text is not None}
@@ -1461,6 +1542,13 @@ def main():
             raw = sys.stdin.buffer.read(LIMIT + 4097)
             require(len(raw) <= LIMIT + 4096, "request too large")
             print(json.dumps(full_write(sys.argv[2], json.loads(raw.decode()))))
+        return
+    if len(sys.argv) == 2 and sys.argv[1] == "log-levels":
+        STATE.mkdir(mode=0o700, exist_ok=True)
+        with os.fdopen(os.open(STATE / "configure.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600), "r+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for line in log_levels():
+                print(line)
         return
     require(len(sys.argv) == 2 and sys.argv[1] in ("read", "apply"), "expected read or apply")
     STATE.mkdir(mode=0o700, exist_ok=True)

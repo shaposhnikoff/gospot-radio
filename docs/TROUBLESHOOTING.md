@@ -374,6 +374,8 @@ ls -l /usr/local/etc/YSFHosts.txt /usr/local/etc/FCSHosts.txt \
    **Expert → Quick Edit** for that gateway.
 5. **Missing host list.** With no `YSFHosts.txt` the drop-down keeps only
    the built-in `None` and `Parrot` entries. See §8.
+6. **The gateway works but writes no log**, so nothing explains what it
+   linked to. See [A gateway has no log](#a-gateway-has-no-log) in §5.
 
 ### D-Star: the gateway is silent
 
@@ -511,7 +513,7 @@ set `FileLevel=1` in **Expert → Quick Edit → MMDVMHost**.
 
 A source greyed out as `no log files` has no `<prefix>-<date>.log` in
 `GOSPOT_LOG_DIR`: compare its prefix in `LOG_SOURCES` with the `FileRoot` of
-that service's `[Log]` section. If a GoSpot service source (`gospot-panel`
+that service's `[Log]` section (and see the next section). If a GoSpot service source (`gospot-panel`
 and the like) stays empty, the management
 service cannot read the journal; it needs `SupplementaryGroups=systemd-journal`
 (shipped in `gospot-wizard.service`):
@@ -520,6 +522,60 @@ service cannot read the journal; it needs `SupplementaryGroups=systemd-journal`
 systemctl show -p SupplementaryGroups gospot-wizard.service
 sudo -u gospot-wizard journalctl -u gospot-panel.service -n 3
 ```
+
+### A gateway has no log
+
+**What you see.** The service runs and works, but Live Logs offers its log
+as `no log today` or `no log files`, with a line under the selector such as
+`YSFGateway: file logging is off ([Log] FileLevel=0), so it writes no log
+here.` `gospot doctor` reports `radio logging WARN` and names the program.
+`ls -lt /var/log/gospot` shows its newest file days old, although the
+service was restarted since.
+
+**Why.** MMDVMHost, DMRGateway and the YSF, DGId, P25, NXDN, M17, DAPNET,
+APRS gateways and bridges (every `file` source of `LOG_SOURCES`) open their
+daily file only with `[Log] FileLevel` of `1` or more. `FileLevel=0`, a
+missing key (it counts as 0) or a non-numeric value means no file at all;
+the program runs silently. A `FilePath` other than `/var/log/gospot`
+(`GOSPOT_LOG_DIR`) puts the file where GoSpot does not look, and a
+`FilePath` that does not exist stops the program at start
+(`unable to open the log file`).
+
+A common way to get `FileLevel=0`: running a gateway by hand as an ordinary
+user (`./YSFGateway /etc/ysfgateway`), which cannot write
+`/var/log/gospot`, and setting the level to 0 to make it start. Run it as
+the service instead, or with `sudo -u mmdvm`.
+
+**The check.**
+
+```sh
+gospot doctor | grep 'radio logging'
+for f in /etc/mmdvmhost /etc/dmrgateway /etc/ysfgateway /etc/dgidgateway \
+         /etc/p25gateway /etc/nxdngateway /etc/ysf2dmr /etc/ysf2nxdn /etc/ysf2p25; do
+  [ -e "$f" ] && printf '%s: ' "$f" && sudo sed -n '/^\[Log\]/,/^\[/p' "$f" | grep -E '^File(Level|Path)=' | paste -sd' '
+done
+```
+
+**The fix.** Set `FileLevel=1` and `FilePath=/var/log/gospot` in the
+program's `[Log]` (**Expert → Quick Edit** for MMDVMHost, DMRGateway,
+YSFGateway, P25Gateway, NXDNGateway, DAPNETGateway; `sudo nano` for the
+others), then restart that service. A missing `FileLevel` is also added by
+the next **Configuration → Apply Changes** that writes anything.
+
+**What GoSpot does by itself, and what it leaves alone.**
+
+* The shipped defaults (`config_clean.zip`, used for new files and by
+  Factory Reset) log every program to `GOSPOT_LOG_DIR` at level 1 or 2.
+* Configuration adds a missing `FileLevel=1` on any Apply that writes. It
+  no longer forces YSF2DMR, YSF2NXDN and YSF2P25 to `FileLevel=0` as the
+  classic page did.
+* The first installation of a gospot package with this fix runs a one-time
+  migration (`gospot-configure log-levels` from the postinst): a level of 0
+  or none becomes 1, a `FilePath` that is not a directory becomes
+  `GOSPOT_LOG_DIR`, and the affected running services restart. The marker
+  `/var/lib/gospot/log-levels-migrated` lists what it changed.
+* After that a `FileLevel=0` is your choice: GoSpot never turns it back on.
+  Only `gospot doctor` and Live Logs keep saying so.
 
 ---
 

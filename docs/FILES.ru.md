@@ -34,7 +34,8 @@
 | Активный профиль, состояние монитора | `/run/gospot-monitor/` (`PROFILE_STATE_FILE`, `MONITOR_STATE_FILE`) | стирается при перезагрузке |
 | Состояние страницы BrandMeister | `/var/lib/gospot-bm/` (`DASHBOARD_BM_STATE_DIR`) | `gospot-wizard`, `700` |
 | Свои стили дашборда | `/etc/gospot-css.ini` (`GOSPOT_CSS_FILE`) | root, `644` |
-| Журналы радиопрограмм | `/var/log/gospot/` (`GOSPOT_LOG_DIR`) | — |
+| Журналы радиопрограмм (каждая пишет журнал только при `[Log] FileLevel` ≥ 1 и `FilePath`, равном этому каталогу) | `/var/log/gospot/` (`GOSPOT_LOG_DIR`) | — |
+| Маркер однократной миграции уровней журналов (что она изменила) | `/var/lib/gospot/log-levels-migrated` (`DASHBOARD_STATE_DIR`) | root, `600` |
 
 Пароль админки создаётся при первой загрузке (образ) или postinst пакета.
 Configuration → Remote Access Password задаёт его и тем же значением пароль

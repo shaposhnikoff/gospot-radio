@@ -151,6 +151,13 @@ type cfgSectionImpl struct {
 	Build func(c *cfgContext) *cfgSection
 	// Apply reads only the controls Build rendered (absent names are left alone).
 	Apply func(c *cfgContext, form cfgForm, p *cfgPlan) error
+	// EveryWrite stages classic every-save changes that an Apply which writes
+	// radio configuration anyway makes in full, defaults for missing keys
+	// included (planCfgApply rule 3). It runs whether or not the section is
+	// shown, with the state the form's mode switches leave, and must decide
+	// itself whether its files are in use; files that do not exist are never
+	// created.
+	EveryWrite func(c *cfgContext, p *cfgPlan)
 }
 
 var cfgSections []cfgSectionImpl
@@ -380,6 +387,20 @@ func planCfgApply(c *cfgContext, revision string, form cfgForm) (configChange, e
 		if bv, staged := base.change.System[op]; staged && reflect.DeepEqual(v, bv) {
 			delete(p.change.System, op)
 		}
+	}
+	// An Apply that writes radio configuration restarts every radio service
+	// anyway, so it also completes the files the classic page completes on
+	// every save (the YSFGateway migration, file logging of the programs
+	// GoSpot reads), missing keys included. An untouched form still writes
+	// nothing.
+	if len(p.change.Changes) > 0 {
+		eff := cfgEffective(c, form)
+		for _, s := range cfgSections {
+			if s.EveryWrite != nil {
+				s.EveryWrite(eff, p)
+			}
+		}
+		dropStored(c, &p.change)
 	}
 	finishCfgPlan(&p.change)
 	return p.change, nil

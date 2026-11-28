@@ -118,7 +118,9 @@ bash scripts/test-deb-entry build/release-<id>/gospot_<version>_armhf.deb
 That unpacks the package with `dpkg-deb -R`, re-runs `audit-native.mjs`, runs
 `debian/test-apt-package.sh` (the apt key, helper and maintainer scripts) and
 `debian/test-postinst-bm-key.sh` (the postinst removal of the old
-BrandMeister key file on a scratch copy), and then runs
+BrandMeister key file on a scratch copy) and `debian/test-postinst-log-levels.sh`
+(the one-time radio log level migration of the postinst, run with the
+packaged helper on scratch configurations), and then runs
 `scripts/test-native-runtime.mjs`, which asserts the packaged
 `/etc/gospot/gospot.conf` is byte-identical to the repository copy and **starts
 the real ARM binary under `qemu-arm-static`** to check the operator HTML and
@@ -177,7 +179,11 @@ data files, and aborts on any of:
 * a unit named in the settings that the package does not install;
 * a settings key the `paths` file needs but `gospot.conf` lacks;
 * a `config_clean.zip` member with no matching `CONF_*` key, or one the rename
-  table cannot rewrite;
+  table cannot rewrite. The packaged zip is built by `radio/gospot-clean-zip`:
+  every member rewritten by the table and named by it (`gospot-remote`), and
+  each `[Log]` given `FileLevel` ≥ 1 with `FilePath` = `GOSPOT_LOG_DIR` (any
+  other `FilePath` fails the build); `radio/test_gospot_clean_zip.py` checks
+  it, on the real zip when `REFERENCE_BINARIES_BIN_DIR` has one;
 * any `*.php` file, any `*pistar*`/`*pi-star*` file name, or any text
   occurrence of `pistar`/`pi-star`/`pi_star` the table neither renames nor
   explicitly allows.
@@ -561,7 +567,7 @@ set of scenario flags and what each one proves:
 | `--expert` | Expert Quick Edit (`ColorCode 1 → 5`, one MMDVMHost restart, reopen shows the new value, unchanged form writes nothing, stale `409`, missing CSRF `403`), Full Edit of DMRGateway (whole text written keeping `mmdvm:mmdvm 600`, MMDVMHost then DMRGateway restarted), System Cron refusing a blocked pattern, and API Keys storing a 1 KB BrandMeister JWT at `0600` with no restarts |
 | `--backup` | The classic zip download (`GoSpot_Config_<host>_<Y-M-d>.zip`, classic member names, exact bytes, no PHP), restore with modes preserved and the right restart order, a classic `Pi-Star_Config` archive restoring `pistar-css.ini` as `/etc/gospot-css.ini`, and an unsafe archive refused with no writes or restarts |
 | `--css` | CSS Tool: defaults with no file; a save writes the classic file `root:root 644` (an empty value as none) with no restarts; the banner colour and `BannerH1` show on the admin pages and the dashboard; the QRZ lookup round-trips; a stale page `409`; Factory Reset refuses a wrong confirmation and removes the file on `RESET` |
-| `--factory` | Factory Reset: Cancel writes nothing; OK restores MMDVMHost, DMRGateway and a missing YSFGateway byte for byte from `config_clean.zip` with owners and modes kept, removes the controller marker and the CSS override, and restarts DMRGateway then MMDVMHost |
+| `--factory` | Factory Reset: Cancel writes nothing; OK restores MMDVMHost, DMRGateway and a missing YSFGateway byte for byte from `config_clean.zip` as the package builds it (`radio/gospot-clean-zip`: `FilePath` = `GOSPOT_LOG_DIR`, `FileLevel` ≥ 1, no classic path) with owners and modes kept, removes the controller marker and the CSS override, and restarts DMRGateway then MMDVMHost |
 | `--wifi` | The Wi-Fi page against a `wpa_supplicant` fixture (the stand rewrites `WIFI_BACKEND` for this scenario): networks listed without keys; a save without CSRF `403`; Delete + Save sends one POST and removes only the selected block, keeping `root:root 600`; a PSK change matches an **independently computed** WPA hash (PBKDF2-HMAC-SHA1, 4096 rounds, 32 bytes) with every other byte kept; a two-tab stale form `409` with no second install; an invalid PSK blocked in the page and `422` from the API; a missing `wlan0` reported; no restarts |
 | `--calibration` | Start holds MMDVMHost and runs MMDVMCal on the `[Modem]` port; output and the saved frequency are shown; key presses reach MMDVMCal's stdin; a second start `409`; Save Offset writes exactly `[Modem] RXOffset` (`mmdvm:mmdvm 640`, no restart); a stale page `409`; Stop and an abandoned page each restart MMDVMHost exactly once |
 | `--jitter` | The Expert Jitter Test runs `gospot-jittertest BM` into a cleared log (`root:root 644`) and shows it; a second run `409`; an unknown group `400`; no group means DMR+; no restarts |

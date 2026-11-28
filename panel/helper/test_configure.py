@@ -17,7 +17,8 @@ for line in conf.splitlines():
                                           "WPA_SUPPLICANT_CONF", "CRONTAB_FILE", "GOSPOT_HOSTS_DIR",
                                           "BM_API_KEY_FILE", "DAPNET_API_KEY_FILE", "TGIF_API_KEY_FILE",
                                           "HOSTS_FILE", "HOSTAPD_CONF", "HOSTAP_OFF_FLAG", "GOSPOT_UPNP_SCRIPT",
-                                          "WIZARD_CONFIG_DIR", "DHCPCD_CONF", "GOSPOT_CSS_FILE", "RADIO_SHARE_DIR"):
+                                          "WIZARD_CONFIG_DIR", "DHCPCD_CONF", "GOSPOT_CSS_FILE", "RADIO_SHARE_DIR",
+                                          "GOSPOT_LOG_DIR"):
         line = f"{key}={TMP / key.lower()}"
     lines.append(line)
 settings = TMP / "gospot.conf"
@@ -342,6 +343,8 @@ class FactoryResetTest(unittest.TestCase):
         with zipfile.ZipFile(buf, "w") as z:
             z.writestr("mmdvmhost", "[General]\nCallsign=M1ABC\n")
             z.writestr("ysfgateway", "[General]\nCallsign=M1ABC\n")
+            # The packaged zip carries GoSpot names (radio/gospot-clean-zip).
+            z.writestr("gospot-remote", "# GoSpot Remote config file\n[enable]\nenabled=false\n")
             z.writestr("not-a-config", "x")
         (helper.RADIO_SHARE / "config_clean.zip").write_bytes(buf.getvalue())
         helper.FILES["mmdvmhost"].write_text("[General]\nCallsign=UT3UDX\n")
@@ -359,9 +362,76 @@ class FactoryResetTest(unittest.TestCase):
         self.assertEqual(helper.FILES["mmdvmhost"].read_text(), "[General]\nCallsign=M1ABC\n")
         self.assertEqual(stat.S_IMODE(helper.FILES["mmdvmhost"].stat().st_mode), 0o640)
         self.assertEqual(helper.FILES["ysfgateway"].read_text(), "[General]\nCallsign=M1ABC\n")
+        self.assertEqual(helper.FILES["gospot-remote"].read_text(), "# GoSpot Remote config file\n[enable]\nenabled=false\n")
         self.assertFalse(helper.MARKERS["mmdvmhost"].exists() or helper.CSS_FILE.exists())
         self.assertFalse((TMP / "not-a-config").exists())
         self.assertEqual(calls, [("restart", "dmrgateway.service"), ("restart", "mmdvmhost.service")])
+
+
+class LogLevelsTest(unittest.TestCase):
+    """Issue #26: the one-time migration the gospot postinst runs."""
+
+    def setUp(self):
+        self.log = Path(helper._SETTINGS["GOSPOT_LOG_DIR"])
+        self.log.mkdir(exist_ok=True)
+        helper.LOG_LEVELS_DONE.unlink(missing_ok=True)
+        for name in ("ysfgateway", "p25gateway", "dmrgateway", "mmdvmhost", "dmr2ysf", "ysf2dmr", "ircddbgateway"):
+            helper.FILES[name].unlink(missing_ok=True)
+
+    def write(self, name, text, mode=0o644):
+        helper.FILES[name].write_text(text)
+        os.chmod(helper.FILES[name], mode)
+
+    def test_once_and_only_what_writes_no_log(self):
+        log = str(self.log)
+        self.write("ysfgateway", f"[General]\nCallsign=M0ABC\n\n[Log]\nDisplayLevel=0\nFileLevel=0\nFilePath={log}\nFileRoot=YSFGateway\n\n[aprs.fi]\n", 0o640)
+        self.write("p25gateway", f"[Log]\nFilePath={log}\nFileRoot=P25Gateway\n\n[Network]\nStatic=10200\n")
+        keep = {"dmrgateway": f"[Log]\nFileLevel=2\nFilePath={log}\nFileRoot=DMRGateway\n",
+                "mmdvmhost": "[Log]\nDisplayLevel=2\nMQTTLevel=0\n",  # upstream layout: journald
+                "ircddbgateway": "gatewayCallsign=M0ABC\nlogEnabled=0\n"}
+        for name, text in keep.items():
+            self.write(name, text)
+        self.write("dmr2ysf", "[Log]\nFileLevel=2\nFilePath=/nonexistent/old-log-dir\nFileRoot=DMR2YSF\n")
+        calls = []
+        out = helper.log_levels(run=lambda *a: calls.append(a), active=lambda u: u == "ysfgateway.service")
+        self.assertEqual(helper.FILES["ysfgateway"].read_text(),
+                         f"[General]\nCallsign=M0ABC\n\n[Log]\nDisplayLevel=0\nFileLevel=1\nFilePath={log}\nFileRoot=YSFGateway\n\n[aprs.fi]\n")
+        self.assertEqual(stat.S_IMODE(helper.FILES["ysfgateway"].stat().st_mode), 0o640)
+        self.assertEqual(helper.FILES["p25gateway"].read_text(),
+                         f"[Log]\nFilePath={log}\nFileRoot=P25Gateway\nFileLevel=1\n\n[Network]\nStatic=10200\n")
+        self.assertEqual(helper.FILES["dmr2ysf"].read_text(), f"[Log]\nFileLevel=2\nFilePath={log}\nFileRoot=DMR2YSF\n")
+        for name, text in keep.items():
+            self.assertEqual(helper.FILES[name].read_text(), text, name)
+        self.assertEqual(calls, [("try-restart", "ysfgateway.service")])
+        self.assertIn(f"gospot: {helper.FILES['ysfgateway']} [Log] FileLevel=0 -> 1, so it writes its log", out)
+        self.assertIn(f"gospot: {helper.FILES['p25gateway']} [Log] FileLevel=(missing) -> 1, so it writes its log", out)
+        self.assertIn("gospot: restarted ysfgateway.service", out)
+        self.assertEqual(stat.S_IMODE(helper.LOG_LEVELS_DONE.stat().st_mode), 0o600)
+        # Afterwards FileLevel=0 is the administrator's choice.
+        self.write("ysfgateway", f"[Log]\nFileLevel=0\nFilePath={log}\n")
+        calls.clear()
+        self.assertEqual(helper.log_levels(run=lambda *a: calls.append(a), active=lambda u: True), [])
+        self.assertEqual(helper.FILES["ysfgateway"].read_text(), f"[Log]\nFileLevel=0\nFilePath={log}\n")
+        self.assertEqual(calls, [])
+
+    def test_nothing_to_do_still_marks_and_journal_layout_is_left_alone(self):
+        self.write("ysfgateway", f"[Log]\nFileLevel=0\nFilePath={self.log}\n")
+        saved = helper._SETTINGS["RADIO_LOG_SOURCE"]
+        helper._SETTINGS["RADIO_LOG_SOURCE"] = "journal"
+        try:
+            self.assertEqual(helper.log_levels(run=lambda *a: self.fail("restart"), active=lambda u: True), [])
+        finally:
+            helper._SETTINGS["RADIO_LOG_SOURCE"] = saved
+        self.assertEqual(helper.FILES["ysfgateway"].read_text(), f"[Log]\nFileLevel=0\nFilePath={self.log}\n")
+        self.assertEqual(helper.LOG_LEVELS_DONE.read_text(), "no change\n")
+        # A failed restart is reported, not fatal, and the migration is done.
+        helper.LOG_LEVELS_DONE.unlink()
+
+        def fail(*a):
+            raise RuntimeError("unit failed")
+        out = helper.log_levels(run=fail, active=lambda u: True)
+        self.assertIn("gospot: ysfgateway.service did not restart; restart it to apply the log level", out)
+        self.assertTrue(helper.LOG_LEVELS_DONE.exists())
 
 
 def _settings_path(key):
