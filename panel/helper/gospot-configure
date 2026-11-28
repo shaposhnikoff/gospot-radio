@@ -387,7 +387,7 @@ def full_write(name, request, run=None):
         if old is not None:
             replace(path, old, st)
         raise Error("service restart failed; previous file restored") from None
-    return {"ok": True}
+    return {"ok": True, "restarted": list(units)}
 
 
 CSS_FILE = setting_path(_SETTINGS, "GOSPOT_CSS_FILE")

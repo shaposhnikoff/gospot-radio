@@ -692,14 +692,24 @@ Master. Иначе изменения
 
 ```json
 {"ok": true, "changed": ["dmrgateway", "mmdvmhost"], "restarted": ["dmrgateway.service", "mmdvmhost.service"],
- "enabled": ["mmdvmhost.service", "gospot-watchdog.service"]}
+ "enabled": ["mmdvmhost.service", "gospot-watchdog.service"],
+ "changes": [{"file": "mmdvmhost", "section": "DMR", "key": "ColorCode", "from": "1", "to": "7"},
+             {"file": "mmdvmhost", "section": "DMR Network", "key": "Password", "from": "••••", "to": "••••", "masked": true}],
+ "system": ["modem_ini"]}
 ```
 
 `enabled` есть, если Apply включил юниты: Apply, после которого MMDVMHost
 может работать (контроллер MMDVMHost, выбран Radio/Modem Type, включён
 режим), включает `mmdvmhost.service` и `gospot-watchdog.service`, если они
-выключены (issue #30). `{"ok": true, "changed": []}`, если ничего не
-отличается. `409` устаревшая ревизия, `422` неверное значение (в сообщении
+выключены (issue #30). `changes` перечисляет каждый записанный ключ «было →
+стало» (`from`/`to` `null`: ключа не было / он удалён), значения ключей,
+похожих на пароль, скрыты (правило предпросмотра профилей), а `system`
+называет изменённые системные настройки, никогда не их значения (issue #33;
+карточка итога страницы). `{"ok": true, "changed": [], "restarted": [],
+"changes": [], "system": []}`, если ничего не отличается. `GET` добавляет
+`"pending": ["config"]`, если нетронутая основная форма всё равно что-то
+запишет (плата без маркера контроллера, issue #28): тогда страница
+предлагает её Apply, хотя ничего не изменено. `409` устаревшая ревизия, `422` неверное значение (в сообщении
 сказано, какое; также `Radio/Modem Type: choose your modem first ...` для
 Apply, после которого режим остался бы включён без типа модема), `502`
 конфигурацию не удалось прочитать.
@@ -853,7 +863,9 @@ gs_admin /manage/api/backup/classic -o gospot-backup.zip
 * `{"action": "apply", "id": "…", "revision": "<из preview>"}` пишет тот же
   план через помощник Configuration (атомарно, с перезапуском служб и откатом
   при сбое) и отмечает профиль активным →
-  `{"ok": true, "profile": "<имя>", "changed": ["mmdvmhost", …], "restarted": ["mmdvmhost.service", …]}`;
+  `{"ok": true, "profile": "<имя>", "changed": ["mmdvmhost", …], "restarted": ["mmdvmhost.service", …], "changes": […], "system": […]}`
+  (`changes`/`system` — как в Apply страницы Configuration, со скрытыми
+  значениями; `enabled`, если юниты включены; issue #33);
   `changed` пуст, если профиль уже совпадает. `409` — конфигурация изменилась
   после preview, `422` — с причиной от помощника
   (`operation failed; previous settings restored`).
@@ -1003,7 +1015,10 @@ BrandMeister не ответил. `tgif` — `{id, static}` (какая пане
 (у плоских файлов — один раздел с именем файла); `404`, если не установлен.
 `POST {"revision", "values": {"<раздел>": {"<ключ>": "<значение>"}}}`
 записывает изменённые ключи по классическим правилам и перезапускает эту
-службу → `{"ok": true}`; `409` устаревшая ревизия, `422`.
+службу → `{"ok": true, "changed": ["mmdvmhost"], "restarted": ["mmdvmhost.service"], "changes": […], "system": []}`
+(`changes` — как в Apply страницы Configuration, значения паролей скрыты;
+пустые списки, если ничего не изменилось; issue #33); `409` устаревшая
+ревизия, `422`.
 
 ### Expert: Full Edit `GET POST /manage/api/expert/full/{file}`
 
@@ -1018,7 +1033,9 @@ BrandMeister не ответил. `tgif` — `{id, static}` (какая пане
 | `/manage/api/expert/full/rssidat` | `RSSI.dat` |
 
 `GET` → `{"csrf", "exists", "revision", "text"}`. `POST {"revision", "text"}`
-→ `{"ok": true}` или для cron `{"ok": false, "blocked": [...]}`, если строки
+→ `{"ok": true, "restarted": ["mmdvmhost.service", "dmrgateway.service"]}`
+(юниты, перезапущенные после сохранения, issue #33) или для cron
+`{"ok": false, "blocked": [...]}`, если строки
 отклонены; `409` устаревшая ревизия, `422`.
 
 ### Инструменты Expert: `/manage/api/expert/keys`, `/manage/api/expert/css`, `/manage/api/expert/fw`, `/manage/api/expert/ssh`, `/manage/api/expert/jitter`

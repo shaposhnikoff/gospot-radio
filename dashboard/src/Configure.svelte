@@ -3,8 +3,13 @@
   // cells and controls (panel/configure_*.go); this page renders them in the
   // classic markup and posts the whole form on any "Apply Changes". Switching
   // a mode previews its sections at once (CFG-01).
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import GoSpotFrame from './GoSpotFrame.svelte';
+  import ApplyStatus from './ApplyStatus.svelte';
+  import {
+    applyActive, applyResult, failureResult, formNames, keepOtherEdits, needsFullReload, radioPhases, shownValues,
+    type ApplyReply, type ApplyResult,
+  } from './apply';
 
   type Option = { value: string; label: string };
   type Control = { kind: string; name?: string; value?: string; text?: string; options?: Option[]; attrs?: Record<string, string> };
@@ -15,46 +20,89 @@
   let revision = '';
   let sections = $state<Section[] | null>(null);
   let form = $state<Record<string, string>>({});
+  // Issue #33: the values the board showed (the last GET, plus the fields a
+  // preview revealed); a form is dirty while its values differ from these.
+  let shown = $state<Record<string, string>>({});
+  // Forms the board says write something although untouched (no marker yet).
+  let pending = $state<string[]>([]);
   let busy = $state(false);
   let message = $state('');
   let error = $state('');
+  let applying = $state<{ form: string; section: string; started: number; phases: string[] } | null>(null);
+  let result = $state<{ section: string; r: ApplyResult } | null>(null);
 
-  async function load() {
-    const r = await fetch('/manage/api/configure', { cache: 'no-store' });
-    if (!r.ok) { error = (await r.text()).trim(); return; }
-    const d: { csrf: string; revision: string; sections: Section[] } = await r.json();
-    csrf = d.csrf; revision = d.revision; sections = d.sections;
-    const f: Record<string, string> = {};
-    for (const s of d.sections) for (const row of s.rows) for (const c of row.cells) for (const ctl of c.controls ?? []) {
-      if (ctl.name && !['static', 'button', 'link'].includes(ctl.kind) && !(ctl.name in f)) f[ctl.name] = ctl.value ?? '';
-    }
+  // keep: values typed in other forms that survive an in-place rebuild.
+  async function load(keep: Record<string, string> = {}): Promise<boolean> {
+    const r = await fetch('/manage/api/configure', { cache: 'no-store' }).catch(() => null);
+    if (!r || !r.ok) { error = r ? (await r.text()).trim() : 'No response from the board'; return false; }
+    const d: { csrf: string; revision: string; sections: Section[]; pending?: string[] } = await r.json();
+    csrf = d.csrf; revision = d.revision; sections = d.sections; pending = d.pending ?? [];
+    shown = shownValues(d.sections);
+    const f = { ...shown };
+    for (const [k, v] of Object.entries(keep)) if (k in f) f[k] = v;
     form = f;
+    return true;
   }
+  // A controller switch reloads the page; what to show after it.
   const appliedKey = 'gospot-configure-applied';
   onMount(() => {
-    if (sessionStorage.getItem(appliedKey)) {
-      sessionStorage.removeItem(appliedKey);
-      message = 'Your configuration has been applied.';
-    }
-    void load();
+    let after: { section: string; scrollY: number; result: ApplyResult } | null = null;
+    try { after = JSON.parse(sessionStorage.getItem(appliedKey) ?? 'null'); } catch { after = null; }
+    sessionStorage.removeItem(appliedKey);
+    void load().then(async ok => {
+      if (!ok || !after) return;
+      result = { section: placed(after.section, 'config'), r: after.result };
+      await tick();
+      window.scrollTo(0, after.scrollY);
+    });
   });
 
-  async function apply(formName = 'config') {
-    if (busy) return;
-    busy = true; message = ''; error = '';
+  const active = (formName: string) => !!sections && applyActive(form, shown, formNames(sections, formName), pending.includes(formName));
+
+  // The section that shows a result: the applied one, or, when the Apply hid
+  // it, the first section of the same form.
+  function placed(id: string, formName: string): string {
+    if (sections?.some(s => s.id === id)) return id;
+    return sections?.find(s => (s.form ?? 'config') === formName && s.apply)?.id ?? sections?.[0]?.id ?? id;
+  }
+  const sectionTop = (id: string) => document.getElementById('cfg-' + id)?.getBoundingClientRect().top ?? null;
+
+  // Issue #33: Apply is active only for a changed form. While it runs the
+  // pressed button and a status line under it show progress; then the
+  // sections are rebuilt in place from a fresh GET (the classic page reloaded
+  // and jumped to the top), the applied section stays where it was on the
+  // screen, and a summary card under it lists what changed and restarted.
+  async function apply(formName: string, sectionId: string) {
+    if (applying || busy || !active(formName)) return;
+    const body = posted(formName);
+    const top = sectionTop(sectionId);
+    message = ''; error = ''; result = null;
+    previewing++; // a preview still on its way must not replace the rebuilt sections
+    applying = { form: formName, section: sectionId, started: Date.now(), phases: formName === 'config' ? radioPhases : ['Writing files…'] };
     const r = await fetch('/manage/api/configure', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GoSpot-CSRF': csrf },
-      body: JSON.stringify({ revision, form: posted(formName) }),
+      body: JSON.stringify({ revision, form: body }),
     }).catch(() => null);
-    busy = false;
-    if (!r || !r.ok) { error = r ? (await r.text()).trim() : 'No response from the board'; return; }
-    // Like configure.php: reload the whole page after a successful Apply, so
-    // every section is rebuilt from the files just written; the result is
-    // shown again after the reload.
-    message = 'Your configuration has been applied. Reloading...';
-    sessionStorage.setItem(appliedKey, '1');
-    window.scrollTo(0, 0);
-    setTimeout(() => location.reload(), 2000);
+    if (!r || !r.ok) {
+      const msg = r ? (await r.text()).trim() : 'No response from the board';
+      applying = null;
+      result = { section: sectionId, r: failureResult(msg, r ? r.status : 0) };
+      return;
+    }
+    const summary = applyResult('Your configuration has been applied.', await r.json() as ApplyReply);
+    if (needsFullReload(body, shown)) {
+      sessionStorage.setItem(appliedKey, JSON.stringify({ section: sectionId, scrollY: window.scrollY, result: summary }));
+      location.reload();
+      return;
+    }
+    await load(keepOtherEdits(form, shown, formNames(sections ?? [], formName)));
+    applying = null;
+    const at = placed(sectionId, formName);
+    result = { section: at, r: summary };
+    await tick();
+    const now = sectionTop(at);
+    if (at === sectionId && top !== null && now !== null) window.scrollBy(0, now - top);
+    else document.getElementById('cfg-' + at)?.scrollIntoView({ block: 'start' });
   }
 
   // configure.php factoryReset(): confirm, then pistar-factory-reset; Wi-Fi is kept.
@@ -90,8 +138,9 @@
     if (mine !== previewing) return; // a later switch answers instead
     if (!r || !r.ok) { error = r ? (await r.text()).trim() : 'No response from the board'; return; }
     const d: { sections: Section[] } = await r.json();
-    for (const s of d.sections) for (const row of s.rows) for (const c of row.cells) for (const ctl of c.controls ?? []) {
-      if (ctl.name && !['static', 'button', 'link'].includes(ctl.kind) && !(ctl.name in form)) form[ctl.name] = ctl.value ?? '';
+    for (const [k, v] of Object.entries(shownValues(d.sections))) {
+      if (!(k in form)) form[k] = v;
+      if (!(k in shown)) shown[k] = v;
     }
     sections = d.sections;
   }
@@ -166,7 +215,9 @@
   {:else if ctl.kind === 'static'}
     <span class="static">{ctl.text}</span>
   {:else if ctl.kind === 'button'}
-    <input type="button" value={ctl.text} disabled={busy} onclick={() => apply(s.form ?? 'config')} />
+    <input type="button" value={applying?.section === s.id ? 'Applying…' : ctl.text} disabled={busy || !!applying || !active(s.form ?? 'config')}
+      class:applying={applying?.section === s.id} title={active(s.form ?? 'config') ? undefined : 'Nothing changed yet'}
+      onclick={() => apply(s.form ?? 'config', s.id)} />
   {/if}
 {/snippet}
 
@@ -205,8 +256,12 @@
           </tbody>
         </table>
         {#if s.apply}
-          <div><input type="button" value="Apply Changes" disabled={busy} onclick={() => apply(s.form ?? 'config')} /></div>
+          <div><input type="button" value={applying?.section === s.id ? 'Applying…' : 'Apply Changes'} disabled={busy || !!applying || !active(s.form ?? 'config')}
+            class:applying={applying?.section === s.id} title={active(s.form ?? 'config') ? undefined : 'Nothing changed yet'}
+            onclick={() => apply(s.form ?? 'config', s.id)} /></div>
         {/if}
+        <ApplyStatus busy={applying?.section === s.id ? applying : null} result={result?.section === s.id ? result.r : null}
+          ondismiss={() => { result = null; }} />
       </div>
     {/each}
   {/if}
@@ -215,6 +270,7 @@
 <style>
   .section :global(h2) { color: var(--ps-text, #000000); font: 1em verdana, arial, sans-serif; text-align: center; font-weight: bold; padding: 0; margin: 8px 0 0 0; }
   .static { white-space: pre-line; }
+  input.applying { font-weight: bold; cursor: progress; }
   /* Issue #31: no Radio/Modem Type yet. Yellow with text and an icon, not colour alone. */
   .no-modem td { background: #ffd800; color: #000000; border: 2px solid #b38f00; text-align: left; white-space: normal; }
   .no-modem a { color: #000000; font-weight: bold; text-decoration: underline; }

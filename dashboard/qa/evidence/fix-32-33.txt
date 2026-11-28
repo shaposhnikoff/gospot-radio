@@ -1,0 +1,81 @@
+Issues #32 (Hotspot Security field appears only after Apply) and #33 (Apply UX: dirty state, progress, result, no blind reload),
+branch fix-32-33 from main b78b358, 2026-11-28.
+Local stand runs set REFERENCE_BINARIES_BIN_DIR/SBIN_DIR to ../../../pi-star-new/... (the worktree is one level deeper); gospot.conf
+restored with git checkout and chmod 644 after every run. No board touched (no ssh).
+
+## Cause
+#32: buildDMRSection decided the Hotspot Security rows from dmrView, which matched only the master stored in /etc/mmdvmhost
+  [DMR Network] Address/Port. CFG-01's cfgEffective overlaid only the mode switches' Enable/Enabled keys, so a BM master chosen in
+  the list showed no row; the first Apply wrote the master with [DMR Network] Password from the host file (passw0rd) or kept the old
+  one, and the field appeared only after the reload.
+#33: Configure.svelte apply(): buttons disabled only while busy, then "applied. Reloading...", scrollTo(0,0), location.reload() after
+  2 s; the reply's changed/restarted were not shown. Quick/Full Edit showed one line; the profile dialog closed with a toast.
+
+## Design
+#32 cfgSectionImpl.Reveal: keys that decide a section's rows for the posted form. cfgEffective = applyCtl's Enable keys overlaid
+  (cfgOverlay), then every Reveal on that state overlaid too (also when applyCtl refuses the form). DMR's Reveal stages
+  [DMR Network] Address/Port of the posted master (validated against DMR_Hosts.txt via dmrApply.pick; unknown hosts stage nothing)
+  and, in gateway mode, DMRGateway [DMR Network 1] Address/Port (BrandMeister Master) and Enabled. Preview, appliers and
+  planCfgApply's base all use that state, so the server decides; the page keeps no rules. dmrMasterHost, dmrMasterHost1 and
+  dmrGatewayNet1En carry attrs.reveal (the page previews on a select change as on a mode switch). bmHSSecurity for a BM master
+  (gateway: BM network on) carries attrs required=1, defaultValue=<the host's DMR_Hosts.txt password>, hint; the page highlights the
+  row (yellow, icon, text, aria-describedby) while the value is empty or that default. Side effect (test updated): switching from
+  DMRGateway to a BM direct master no longer applies the hidden gateway rows; the classic BM rule then drops DMRGateway
+  [DMR Network 2] Options, as the classic page does. CLI: a revealing select previews, --secret is read after the preview, so
+  "gospot config set dmrMasterHost=BM_... --secret bmHSSecurity" works; a revealed password given as NAME=value is refused.
+#33 dashboard/src/apply.ts (pure, unit-tested): shownValues/formNames from the page, dirtyNames/applyActive per form (a name the
+  page never showed counts as shown empty; revealed fields join the baseline with the preview's values and leave the posted names
+  when the section is hidden again), keepOtherEdits, needsFullReload (controllerSoft changed), progressText, applyResult and
+  failureResult (note: nothing written / put back / reload). ApplyStatus.svelte: status line with a 250 ms tick and the card.
+  Configure.svelte: shown baseline + pending from the GET; Apply disabled unless dirty or pending; apply() shows "Applying…" and the
+  status line under the pressed section, posts, then load(keep) rebuilds the sections in place from a fresh GET (keyed each blocks
+  keep the DOM), scrolls by the difference of the applied section's top before/after, places the card under that section (or the
+  first section of the form when the Apply hid it); controller switch: sessionStorage {section, scrollY, result} + reload, restored
+  on mount. QuickEdit/FullEdit: dirty against the loaded values/text, progress, in-place reload, card under the pressed button.
+  ProfileSwitch: progress in the dialog, then the card (or error) until Close; the parents no longer close it in ondone.
+  API: configure POST reply = helper reply + changes (profileKeyChanges: masked) + system (op names); GET pending (planCfgApply of the
+  untouched config form non-empty); Quick Edit reply = helper reply + changes; Full Edit helper returns restarted; profile apply
+  adds changes, system, enabled.
+
+## Unit tests (from dashboard/)
+npm run check: 0 errors, 0 warnings; npm test: 80 + 7 pass, 0 fail (new src/apply.test.ts, 7 tests: every field kind dirties
+  its form and its revert cleans it, per-form state, revealed sections, pending, kept edits, controller reload, card texts)
+go -C ../panel vet ./... && go -C ../panel test ./...: ok, incl. TestAPIReferenceComplete. New: configure_hssecurity_test.go
+  (BM/TGIF/DMRGateway rows in the preview, typed password applied and passw0rd not written, mark follows the BM network switch,
+  unknown host stages nothing, preview does not echo the password; fails without the Reveal hook: checked), TestCLIConfigSecretOf
+  ARevealedRow, configure_reply_test.go (reply changes/system, untouched reply, masking incl. system op values, pending without a
+  marker); Quick Edit and profile apply replies extended in expert_test.go/profiles_test.go. TestDMRApplyChanges "gateway to BM
+  direct with password" expectation updated (see Design #32).
+python3 -B -m unittest discover -s ../panel/helper: Ran 88 tests, OK (full_write returns restarted)
+debian/test-gospot-conf-merge.sh: PASS
+
+## Package
+scripts/build-deb -> build/release-BERtGn/gospot_0.12.7-1_armhf.deb
+  c7f8ccbea6b41a65e0863b5a6e8bc6d92fbb157e51c93f0d93483e3e3c2e749b: exit 0 (native artifact audit: 81 files, no PHP)
+bash scripts/test-deb-entry <deb>: exit 0, 8 PASS
+
+## Stand (qa/real-write, one at a time)
+--configure after #32 (commit df42ac9): exit 0, 62 s; step 6: DMR_Hosts.txt with BM_2341 (192.0.2.41, passw0rd); DMR Master ""
+  -> no bmHSSecurity row; BM_2341 chosen -> row revealed without reload, type=password, row rgb(255, 243, 160) with
+  "⚠ Set your BrandMeister Hotspot Security password", files and restarts unchanged; "passw0rd" typed -> still marked; own
+  password -> no mark; Apply -> [DMR Network] Address=192.0.2.41 Port=62031 Password="QaHotspot-Pass-1" Type=Direct, no passw0rd
+  in the file, marker [BrandMeister] Password="QaHotspot-Pass-1", DMRGateway untouched, restarts dmrgateway+mmdvmhost, reread
+  shows the master and an unmarked password field; Apply reply and page text without the password. Screenshots
+  configuration-hotspot-security{,-mobile}.png (read back).
+Final runs (after #33, final code):
+  --configure: exit 0 (step 1: every Apply disabled on the untouched page, untouched form posted via API -> 200 changed [] changes
+    [], nothing written; step 2: Colour Code 7 -> all config Apply active, Set Password still disabled; back to 1 -> disabled; 7
+    again; write POST held: DMR button "Applying…" disabled, all other buttons disabled, status "Writing files… Restarting radio
+    services… 1 s", nothing written yet; released -> card "Your configuration has been applied." Changed mmdvmhost, Restarted
+    dmrgateway, mmdvmhost, key "mmdvmhost [DMR] ColorCode: 1 → 7" under the DMR section, DMR section top unchanged (±2 px), no
+    reload, every Apply disabled again; step 4 stale: red card with 409 text and "Nothing was written", Apply stays active;
+    step 5 password: card, fields empty again; step 6 card lists "mmdvmhost [DMR Network] Password: … → ••••" and the marker).
+    Screenshots configuration-apply-{progress,result}{,-mobile}.png (read back).
+  --expert: exit 0 (Quick Edit disabled/active/disabled on change and revert; progress "Writing the file… Restarting its
+    service… N s"; card with "mmdvmhost [DMR] ColorCode: 1 → 5" and "Restarted: mmdvmhost"; clean after; unchanged values posted
+    write nothing; stale error card keeps Apply active; Full Edit disabled until edited, card "Restarted: mmdvmhost, dmrgateway").
+  --profiles: exit 0 (first attempt FAIL: the 10-key list of the dialog card is folded (details closed above 8 keys), so
+    innerText lacked the keys; the stand now opens it before reading; rerun PASS: progress "Writing files… Restarting radio
+    services… N s" in the dialog, card "Profile BM DMR 438.800 applied." with restarts and masked keys, Close closes it; the
+    injected failure shows the error card with "put back").
+  --modes: exit 0; --cli: exit 0; default: exit 0 (4 PASS); --services: exit 0.

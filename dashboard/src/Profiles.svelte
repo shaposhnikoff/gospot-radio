@@ -92,8 +92,8 @@
     switchTarget = { id: p.id, name: p.name, verb: verb ?? (active?.id === p.id ? 'reapply' : 'switch') };
   }
 
+  // The dialog stays open with its summary until closed (issue #33).
   async function switched(r: { message?: string; error?: string }) {
-    switchTarget = null;
     message = r.message ?? ''; error = r.error ?? '';
     await load();
   }

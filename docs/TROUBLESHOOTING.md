@@ -1001,12 +1001,11 @@ sudo reboot
 
 ## 10. Checking that a configuration change really landed
 
-The green banner is not proof. A no-op Apply shows the same
-`Your configuration has been applied.` message as a real one, because
-GoSpot deliberately writes nothing when the form matches what is already on
-disk.
-
-The reliable check is to read the file.
+The summary card under `Apply Changes` lists the files, keys and services
+the board reports it changed (`Changed: nothing: the board already had these
+values` when the form matched what is on disk, which an untouched page no
+longer lets you post), so it is the first thing to read. It is still the
+board's own account: the reliable check is to read the file.
 
 ### Compare before and after
 
@@ -1014,7 +1013,7 @@ The reliable check is to read the file.
 # Before you press Apply
 sudo cp -a /etc/mmdvmhost /tmp/mmdvmhost.before
 
-# ... make the change in the web interface, press Apply, let the page reload
+# ... make the change in the web interface, press Apply, wait for the summary card
 
 sudo diff -u /tmp/mmdvmhost.before /etc/mmdvmhost
 ```

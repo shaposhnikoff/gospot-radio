@@ -192,6 +192,8 @@ type cfgPage struct {
 	CSRF     string       `json:"csrf"`
 	Revision string       `json:"revision"`
 	Sections []cfgSection `json:"sections"`
+	// Pending: forms whose Apply writes something although untouched.
+	Pending []string `json:"pending,omitempty"`
 }
 
 func buildCfgPage(c *cfgContext) []cfgSection {
@@ -560,7 +562,8 @@ func serveConfigure(w http.ResponseWriter, r *http.Request, run configHelperFunc
 		if csrf == "" {
 			return
 		}
-		writeJSON(w, 200, cfgPage{CSRF: csrf, Revision: state.Revision, Sections: buildCfgPage(c)})
+		page := buildCfgPage(c)
+		writeJSON(w, 200, cfgPage{CSRF: csrf, Revision: state.Revision, Sections: page, Pending: cfgPending(c, page)})
 	case http.MethodPost:
 		var in struct {
 			Revision string  `json:"revision"`
@@ -586,7 +589,7 @@ func serveConfigure(w http.ResponseWriter, r *http.Request, run configHelperFunc
 			return
 		}
 		if req.Changes == nil && req.System == nil {
-			writeJSON(w, 200, map[string]any{"ok": true, "changed": []string{}})
+			writeJSON(w, 200, cfgApplyReply(c, req, nil))
 			return
 		}
 		body, _ := json.Marshal(req)
@@ -602,13 +605,47 @@ func serveConfigure(w http.ResponseWriter, r *http.Request, run configHelperFunc
 			}
 			http.Error(w, e.Error, 422)
 		default:
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write(out)
+			writeJSON(w, 200, cfgApplyReply(c, req, out))
 		}
 	default:
 		w.Header().Set("Allow", "GET, POST")
 		http.Error(w, "Метод не поддерживается", 405)
 	}
+}
+
+// cfgPending lists the forms whose untouched Apply still writes something
+// (a board without a controller marker: Apply creates it, issue #28), so
+// the page offers their Apply although nothing was edited (issue #33).
+func cfgPending(c *cfgContext, page []cfgSection) []string {
+	ch, err := planCfgApply(c, c.St.Revision, cfgForm(cfgConfigValues(page)))
+	if err != nil || (ch.Changes == nil && ch.System == nil) {
+		return nil
+	}
+	return []string{"config"}
+}
+
+// cfgApplyReply is the answer to an Apply (issue #33): the helper's reply
+// (files changed, units restarted and enabled) plus what the page shows in
+// its summary: every key changed, "was -> now" with password-like values
+// masked (the profile preview's diff), and the names of the system settings
+// changed (never their values).
+func cfgApplyReply(c *cfgContext, req configChange, helperOut []byte) map[string]any {
+	reply := map[string]any{}
+	_ = json.Unmarshal(helperOut, &reply)
+	reply["ok"] = true
+	for _, k := range []string{"changed", "restarted"} {
+		if reply[k] == nil {
+			reply[k] = []string{}
+		}
+	}
+	reply["changes"] = profileKeyChanges(c, req)
+	system := []string{}
+	for op := range req.System {
+		system = append(system, op)
+	}
+	sort.Strings(system)
+	reply["system"] = system
+	return reply
 }
 
 // Helpers shared by the section files.

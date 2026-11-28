@@ -938,7 +938,9 @@ func serveProfiles(w http.ResponseWriter, r *http.Request, run configHelperFunc,
 				writeJSON(w, 200, pv)
 				return
 			}
-			reply := map[string]any{"ok": true, "changed": []string{}, "restarted": []string{}}
+			// The masked key changes and system setting names, as the
+			// Configuration Apply answers (issue #33).
+			reply := map[string]any{"ok": true, "changed": []string{}, "restarted": []string{}, "changes": pv.Changes, "system": pv.System}
 			if ch.Changes != nil || ch.System != nil {
 				body, _ := json.Marshal(ch)
 				out, err := run(r.Context(), "apply", body)
@@ -958,6 +960,7 @@ func serveProfiles(w http.ResponseWriter, r *http.Request, run configHelperFunc,
 				var done struct {
 					Changed   []string `json:"changed"`
 					Restarted []string `json:"restarted"`
+					Enabled   []string `json:"enabled"`
 				}
 				if json.Unmarshal(out, &done) == nil {
 					if done.Changed != nil {
@@ -965,6 +968,9 @@ func serveProfiles(w http.ResponseWriter, r *http.Request, run configHelperFunc,
 					}
 					if done.Restarted != nil {
 						reply["restarted"] = done.Restarted
+					}
+					if done.Enabled != nil {
+						reply["enabled"] = done.Enabled
 					}
 				}
 			}

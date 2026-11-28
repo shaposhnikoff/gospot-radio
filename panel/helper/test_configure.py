@@ -553,7 +553,7 @@ class FullEditTest(unittest.TestCase):
     def test_write_restarts_in_order_and_keeps_mode(self):
         rev = helper.full_read("dmrgateway")["revision"]
         out = helper.full_write("dmrgateway", {"revision": rev, "text": "[General]\r\nId=2\r\n"}, run=lambda *a: self.calls.append(a))
-        self.assertTrue(out["ok"])
+        self.assertEqual(out, {"ok": True, "restarted": ["mmdvmhost.service", "dmrgateway.service"]})
         self.assertEqual(helper.FILES["dmrgateway"].read_text(), "[General]\nId=2\n")
         self.assertEqual(oct(helper.FILES["dmrgateway"].stat().st_mode & 0o777), "0o640")
         self.assertEqual(self.calls, [("restart", "mmdvmhost.service"), ("restart", "dmrgateway.service")])

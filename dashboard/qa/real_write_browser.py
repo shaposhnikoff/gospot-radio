@@ -119,6 +119,48 @@ def apply_settings(v, fail=False):
         v.ready(CHANGED)
 
 
+# Issue #33: an Apply button is active only while its form differs from what
+# the board showed; the page then shows progress, rebuilds itself in place (no
+# reload) and a summary card. FIRST_APPLY is the Control Software section's.
+FIRST_APPLY = "document.querySelector('.section input[value=\"Apply Changes\"]')"
+ALL_APPLY = "[...document.querySelectorAll('.section input[value=\"Apply Changes\"]')]"
+# Holds the next write POST (not a preview) until window.qaRelease(), so the
+# progress state can be checked and photographed.
+HOLD_WRITE = """window.qaRelease = null; const f = window.fetch;
+  window.fetch = (...a) => {
+    const o = a[1] || {};
+    if (o.method !== 'POST' || /"preview":true/.test(o.body || '')) return f(...a);
+    window.fetch = f;
+    return new Promise(res => { window.qaRelease = () => res(f(...a)); });
+  };"""
+
+
+def click_apply(v, button=FIRST_APPLY):
+    """Click an Apply button; it must be active. Marks the document to prove no reload."""
+    state = v.js(f"const b = {button}; if (!b) return 'missing'; if (b.disabled) return 'disabled';"
+                 " window.qaSameDocument = 1; b.click(); return 'clicked'")
+    equal("Apply button active", state, "clicked")
+
+
+def wait_apply_result(v, timeout=25):
+    """The summary card of the last Apply, after the in-place rebuild: (state, text)."""
+    wait("Apply result card", lambda: v.js("return !document.querySelector('[data-testid=apply-progress]') && "
+                                           "!!document.querySelector('[data-testid=apply-result]')"), timeout=timeout)
+    equal("Apply without a page reload", v.js("return window.qaSameDocument || 0"), 1)
+    return v.js("const c = document.querySelector('[data-testid=apply-result]'); return [c.dataset.state, c.innerText]")
+
+
+def wait_applied(v, timeout=25):
+    """A successful Apply of the main form: card ok, page rebuilt, every Apply clean (disabled) again."""
+    state, text = wait_apply_result(v, timeout)
+    if state != "ok":
+        raise AssertionError("Apply failed: " + text)
+    assert "Your configuration has been applied." in text, text
+    wait("sections rebuilt", lambda: v.js("return document.querySelectorAll('.section h2').length > 3"))
+    equal("every Apply clean after the Apply", v.js(f"return {ALL_APPLY}.every(b => b.disabled)"), True)
+    return text
+
+
 def check_status_panel(stand):
     """METRICS_ENABLE=0 (the shipped default): no /metrics. /api/status is built
     from the shared inputs: the stand runs no MMDVMHost, so the modem is down by
@@ -269,10 +311,27 @@ def exercise_expert(v, stand, origin, original):
     cc = 'input[aria-label="DMR ColorCode"]'
     go("expert-mmdvmhost", f"return document.querySelector('{cc}')?.value === '1'")
     history = stand.restarts()
-    # 1. change one value
+    submits = lambda: v.js("return [...document.querySelectorAll('form input[type=submit]')].map(b => b.disabled)")
+    # Issue #33: every Apply is disabled until a value changes, and again once it is reverted.
+    equal("Quick Edit untouched: Apply disabled", set(submits()), {True})
+    v.type_into(cc, "4")
+    equal("Quick Edit changed: Apply active", set(submits()), {False})
+    v.type_into(cc, "1")
+    equal("Quick Edit reverted: Apply disabled", set(submits()), {True})
+    # 1. change one value: progress, then the tables are read again in place with a summary card
     v.type_into(cc, "5")
-    v.click('form input[type=submit]')
-    wait("Quick Edit save not acknowledged", lambda: v.js("return document.body.innerText.includes('Changes applied.')"))
+    v.js("window.qaSameDocument = 1; window.qaProgress = ''; new MutationObserver(() => {"
+         " const p = document.querySelector('[data-testid=apply-progress]'); if (p) window.qaProgress = p.innerText.trim(); })"
+         ".observe(document.body, {subtree: true, childList: true, characterData: true})")
+    v.js(f"[...document.querySelectorAll('form input[type=submit]')].find(b => b.closest('form').querySelector('{cc}') && "
+         "b.previousElementSibling.contains(document.querySelector(arguments[0]))).click()", cc)
+    state, text = wait_apply_result(v)
+    equal("Quick Edit result", state, "ok")
+    for fragment in (r"Changes applied\.", r"mmdvmhost \[DMR\] ColorCode: 1 → 5", r"Restarted:\s+mmdvmhost\b"):
+        assert re.search(fragment, text), (fragment, text)
+    assert re.fullmatch(r"Writing the file… Restarting its service… \d+ s", v.js("return window.qaProgress")), v.js("return window.qaProgress")
+    equal("Quick Edit clean after the Apply", set(submits()), {True})
+    equal("Quick Edit shows the stored value in place", v.js(f"return document.querySelector('{cc}').value"), "5")
     host5 = host.replace(b"ColorCode=1\n", b"ColorCode=5\n")
     assert host5 != host
     same_pair("Quick Edit ColorCode 1 -> 5", stand.pair(), (host5, gw))
@@ -280,18 +339,25 @@ def exercise_expert(v, stand, origin, original):
     equal("Quick Edit restarts", stand.restarts(), history)
     # 2. reopen shows the stored value
     go("expert-mmdvmhost", f"return document.querySelector('{cc}')?.value === '5'")
-    # 3. unchanged form writes nothing and restarts nothing
-    v.click('form input[type=submit]')
-    wait("no-op save not acknowledged", lambda: v.js("return document.body.innerText.includes('Changes applied.')"))
+    # 3. an unchanged form cannot be applied; posted anyway it writes and restarts nothing
+    equal("Quick Edit reopened: Apply disabled", set(submits()), {True})
+    state = v.command('/execute/async', {'script': "fetch(arguments[0]).then(r=>r.json()).then(arguments[arguments.length-1])",
+                                         'args': ["/manage/api/expert/mmdvmhost"]})
+    unchanged = {sec["name"]: dict(sec["keys"]) for sec in state["sections"]}
+    equal("Quick Edit unchanged values posted", post("/manage/api/expert/mmdvmhost", {"revision": state["revision"], "values": unchanged},
+                                                     state["csrf"]), 200)
     same_pair("Quick Edit no-op save", stand.pair(), (host5, gw))
     equal("Quick Edit no-op restarts", stand.restarts(), history)
-    # 4. stale form: the file changes underneath the open page
+    # 4. stale form: the file changes underneath the open page; the error keeps Apply active
     go("expert-mmdvmhost", f"return document.querySelector('{cc}')?.value === '5'")
     stand.exec("sed", "-i", "s/^ColorCode=5$/ColorCode=6/", "/etc/MMDVM-Host.ini")
     host6 = host.replace(b"ColorCode=1\n", b"ColorCode=6\n")
     v.type_into(cc, "7")
+    v.js("window.qaSameDocument = 1")
     v.click('form input[type=submit]')
-    wait("stale save not refused", lambda: v.js("return document.body.innerText.includes('changed since this page was loaded')"))
+    state, text = wait_apply_result(v)
+    equal("stale save refused", (state, "changed since this page was loaded" in text), ("error", True))
+    equal("stale save: Apply stays active", set(submits()), {False})
     same_pair("Quick Edit stale form", stand.pair(), (host6, gw))
     equal("Quick Edit stale restarts", stand.restarts(), history)
     # 5. missing CSRF header
@@ -302,9 +368,14 @@ def exercise_expert(v, stand, origin, original):
     # 6. Full Edit DMRGateway: whole file, restarts MMDVMHost then DMRGateway
     go("expert-full-dmrgateway", "return document.querySelector('textarea')?.value.includes('[General]')")
     new_gw = gw.decode().replace("[General]", "# edited in Full Edit\n[General]", 1)
+    equal("Full Edit untouched: Apply disabled", v.js("return document.querySelector('form input[type=submit]').disabled"), True)
     v.js("const t=document.querySelector('textarea'); t.value=arguments[0]; t.dispatchEvent(new Event('input',{bubbles:true}))", new_gw)
+    v.js("window.qaSameDocument = 1")
     v.click('form input[type=submit]')
-    wait("Full Edit save not acknowledged", lambda: v.js("return document.body.innerText.includes('Changes applied.')"))
+    state, text = wait_apply_result(v)
+    equal("Full Edit result", (state, "Changes applied." in text, bool(re.search(r"Restarted:\s+mmdvmhost, dmrgateway\b", text))),
+          ("ok", True, True))
+    equal("Full Edit clean after the Apply", v.js("return document.querySelector('form input[type=submit]').disabled"), True)
     same_pair("Full Edit DMRGateway", stand.pair(), (host6, new_gw.encode()))
     history += ["mmdvmhost.service ok", "dmrgateway.service ok"]
     equal("Full Edit restarts", stand.restarts(), history)
@@ -330,7 +401,9 @@ def exercise_expert(v, stand, origin, original):
     equal("API key restarts", stand.restarts(), history)
     stand.exec("rm", "-f", "/etc/bmapi.key")
     print("PASS Chromium Expert: Quick Edit ColorCode 1 -> 5 with exact file comparison and one MMDVMHost restart, "
-          "reopen shows 5, unchanged form writes nothing, stale form 409 keeps the newer file, missing CSRF 403; "
+          "reopen shows 5, Apply disabled until a value changes (and again after a revert or a successful Apply), "
+          "progress line, summary card with the key and the restart, no reload (issue #33), unchanged values posted "
+          "write nothing, stale form 409 keeps the newer file and Apply active, missing CSRF 403; "
           "Full Edit DMRGateway writes the whole text, keeps mmdvm:mmdvm 600 and restarts MMDVMHost then DMRGateway; "
           "System Cron refuses a blocked pattern without writing; API Keys saves a 1 KB BrandMeister JWT 0600 without restarts", flush=True)
 
@@ -346,14 +419,12 @@ def exercise_configure(v, stand, origin, original):
         wait("configuration did not load", lambda: v.js("return document.querySelectorAll('.section h2').length > 3"))
 
     def apply_first():
-        v.js("window.qaBeforeApply = 1; document.querySelector('.section input[value=\"Apply Changes\"]').click()")
+        click_apply(v)
 
     def applied():
-        # A successful Apply reloads the whole page (like configure.php) and
-        # shows the result again; wait for the reloaded document.
-        wait("page reloaded after Apply", lambda: v.js(
-            "return !window.qaBeforeApply && document.body.innerText.includes('Your configuration has been applied.')"
-            " && !document.body.innerText.includes('Reloading') && document.querySelectorAll('.section h2').length > 3"), timeout=20)
+        # Issue #33: no reload; the sections are rebuilt in place and a
+        # summary card shows the result.
+        return wait_applied(v, timeout=20)
 
     def message(fragment):
         wait("expected: " + fragment, lambda: fragment in v.js("return document.body.innerText"))
@@ -413,6 +484,22 @@ def exercise_configure(v, stand, origin, original):
     def no_marks(stage):
         equal(stage, {k: modem_marks()[k] for k in ("banner", "row", "hint", "described")},
               {"banner": False, "row": False, "hint": "", "described": None})
+
+    def shot_at(name, width, height, mobile, element_id):
+        # One screen around a section (issue #33 progress and result).
+        shots = os.environ.get("CONFIGURE_SCREENSHOTS")
+        if not shots:
+            return
+        v.cdp("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": mobile})
+        time.sleep(1)
+        box = v.js("const r = document.getElementById(arguments[0]).getBoundingClientRect();"
+                   " return [r.top + scrollY, r.bottom + scrollY, document.documentElement.scrollHeight]", element_id)
+        top = max(0, int(box[0]) - 40)
+        clip = {"x": 0, "y": top, "width": width, "height": min(int(box[1]) - top + 40, box[2] - top, 1400), "scale": 1}
+        data = v.cdp("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True, "clip": clip})["data"]
+        Path(shots, name + ".png").write_bytes(base64.b64decode(data))
+        print(f"saved {shots}/{name}.png", flush=True)
+        v.cdp("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": False})
 
     def shot(name, width, height, mobile):
         shots = os.environ.get("CONFIGURE_SCREENSHOTS")
@@ -535,19 +622,69 @@ def exercise_configure(v, stand, origin, original):
               "DMR Configuration", "Firewall Configuration", "Remote Access Password"):
         assert t in titles, (t, titles)
     history = stand.restarts()
-    # 1. an untouched form writes nothing and restarts nothing
-    print("configure step: 1. an untouched form writes nothing and restarts nothing", flush=True)
-    apply_first()
-    applied()
+    # 1. an untouched form: every Apply is disabled (issue #33), and the same
+    # form posted anyway writes nothing and restarts nothing
+    print("configure step: 1. an untouched form: Apply disabled; posted anyway it writes and restarts nothing", flush=True)
+    applies = lambda: v.js(f"return {ALL_APPLY}.map(b => b.disabled)")
+    equal("untouched page: every Apply disabled", set(applies()), {True})
+    status, body = v.command('/execute/async', {'script': """const done = arguments[0];
+      fetch('/manage/api/configure').then(r => r.json()).then(s => {
+        const form = {};
+        for (const sec of s.sections) if (!sec.form || sec.form === 'config') for (const row of sec.rows) for (const c of row.cells)
+          for (const ctl of c.controls || []) if (ctl.name && !['static', 'button', 'link'].includes(ctl.kind) && !(ctl.name in form)) form[ctl.name] = ctl.value || '';
+        return fetch('/manage/api/configure', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-GoSpot-CSRF': s.csrf},
+          body: JSON.stringify({revision: s.revision, form})});
+      }).then(async r => done([r.status, await r.text()]))""", 'args': []})
+    equal("untouched form posted", (status, json.loads(body)["changed"], json.loads(body)["changes"]), (200, [], []))
     same_pair("untouched Configuration", stand.pair(), original)
     equal("untouched Configuration restarts", stand.restarts(), history)
     equal("untouched Configuration marker", stand.read(marker), marker_text)
-    # 2. one field: DMR Colour Code 1 -> 7 changes exactly that line and restarts the radio services
-    print("configure step: 2. one field: DMR Colour Code 1 -> 7 changes exactly that line and restarts the radio services", flush=True)
+    # 2. one field: DMR Colour Code 1 -> 7 changes exactly that line and restarts the radio services;
+    # issue #33: Apply turns active with the change and off again when it is reverted; while it runs the
+    # pressed button and a status line show progress with the seconds; the page is rebuilt in place (no
+    # reload, the DMR section stays where it was on the screen) with a summary card
+    print("configure step: 2. one field: DMR Colour Code 1 -> 7 changes exactly that line and restarts the radio services; "
+          "dirty state, progress, summary card, scroll position kept", flush=True)
     load()
-    v.js("const s=document.querySelector('select[aria-label=\"dmrColorCode\"]'); s.value='7'; s.dispatchEvent(new Event('change',{bubbles:true}))")
-    apply_first()
-    applied()
+    colour = lambda value: v.js("const s=document.querySelector('select[aria-label=\"dmrColorCode\"]'); s.value=arguments[0];"
+                                " s.dispatchEvent(new Event('change',{bubbles:true}))", value)
+    colour("7")
+    equal("changed Colour Code: every Apply of the form active", set(applies()), {False})
+    equal("changed Colour Code: Set Password stays disabled",
+          v.js("return [...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Set Password').disabled"), True)
+    colour("1")
+    equal("reverted Colour Code: every Apply disabled again", set(applies()), {True})
+    colour("7")
+    v.js("document.getElementById('cfg-dmr').scrollIntoView({block: 'start'}); window.scrollBy(0, -60)")
+    where = lambda: v.js("return [Math.round(window.scrollY), Math.round(document.getElementById('cfg-dmr').getBoundingClientRect().top)]")
+    before = where()
+    assert before[0] > 300, before
+    v.js(HOLD_WRITE)
+    click_apply(v, "document.querySelector('#cfg-dmr input[value=\"Apply Changes\"]')")
+    wait("progress shown", lambda: v.js("return !!document.querySelector('#cfg-dmr [data-testid=apply-progress]')"), timeout=5)
+    time.sleep(1.2)
+    progress = v.js("""const b = document.querySelector('#cfg-dmr input.applying');
+      return {button: b ? [b.value, b.disabled] : null, text: document.querySelector('[data-testid=apply-progress]').innerText.trim(),
+        others: [...document.querySelectorAll('.section input[type=button]')].filter(x => x !== b).every(x => x.disabled)}""")
+    equal("progress: pressed button", progress["button"], ["Applying…", True])
+    equal("progress: every other button disabled", progress["others"], True)
+    assert re.fullmatch(r"Writing files… Restarting radio services… [1-9]\d* s", progress["text"]), progress["text"]
+    for name, (width, height, mobile) in (("configuration-apply-progress", (1280, 900, False)),
+                                          ("configuration-apply-progress-mobile", (390, 844, True))):
+        shot_at(name, width, height, mobile, "cfg-dmr")
+    same_pair("progress: nothing written yet", stand.pair(), original)
+    v.js("window.qaRelease()")
+    text = applied()
+    for fragment in (r"Your configuration has been applied\.", r"Changed:\s+mmdvmhost\b", r"Restarted:\s+dmrgateway, mmdvmhost\b",
+                     r"mmdvmhost \[DMR\] ColorCode: 1 → 7"):
+        assert re.search(fragment, text), (fragment, text)
+    equal("summary card under the DMR section's Apply", v.js("return !!document.querySelector('#cfg-dmr [data-testid=apply-result]')"), True)
+    after = where()
+    assert abs(after[1] - before[1]) <= 2, f"DMR section moved on the screen: {before} -> {after}"
+    equal("Colour Code shown after the rebuild", v.js("return document.querySelector('select[aria-label=\"dmrColorCode\"]').value"), "7")
+    for name, (width, height, mobile) in (("configuration-apply-result", (1280, 900, False)),
+                                          ("configuration-apply-result-mobile", (390, 844, True))):
+        shot_at(name, width, height, mobile, "cfg-dmr")
     host7 = host.replace(b"ColorCode=1\n", b"ColorCode=7\n")
     assert host7 != host
     same_pair("Configuration Colour Code 1 -> 7", stand.pair(), (host7, gw))
@@ -568,7 +705,9 @@ def exercise_configure(v, stand, origin, original):
     hostb = host7.replace(b"Beacons=0\n", b"Beacons=1\n")
     v.js("const s=document.querySelector('select[aria-label=\"dmrColorCode\"]'); s.value='3'; s.dispatchEvent(new Event('change',{bubbles:true}))")
     apply_first()
-    message("changed since this page was loaded")
+    state, text = wait_apply_result(v)
+    equal("stale page: error card", (state, "changed since this page was loaded" in text, "Nothing was written" in text), ("error", True, True))
+    equal("stale page: Apply stays active", v.js(f"return {FIRST_APPLY}.disabled"), False)
     same_pair("stale Configuration", stand.pair(), (hostb, gw))
     equal("stale Configuration restarts", stand.restarts(), history)
     # 5. Remote Access Password: its own form, written 0600, no radio restart, mismatch refused
@@ -580,8 +719,10 @@ def exercise_configure(v, stand, origin, original):
     message("entries do not match")
     equal("mismatched password not written", stand.exists("/etc/gospot/wizard/admin-password"), False)
     v.type_into('input[aria-label="Confirm Password"]', "qa-Secret-1")
-    v.js("window.qaBeforeApply = 1; [...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Set Password').click()")
+    v.js("window.qaSameDocument = 1; [...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Set Password').click()")
     applied()
+    equal("password fields empty again", v.js("return [document.querySelector('input[aria-label=\"Password\"]').value,"
+                                              " document.querySelector('input[aria-label=\"Confirm Password\"]').value]"), ["", ""])
     equal("password file", stand.read("/etc/gospot/wizard/admin-password"), b"qa-Secret-1\n")
     equal("password file mode", stand.exec("stat", "-c", "%a", "/etc/gospot/wizard/admin-password").stdout.decode().strip(), "600")
     same_pair("password form leaves radio files", stand.pair(), (hostb, gw))
@@ -626,7 +767,9 @@ def exercise_configure(v, stand, origin, original):
       if ((a[1] || {}).method === 'POST') r.clone().text().then(t => { sessionStorage.setItem('qaBody', t); });
       return r; }""")
     apply_first()
-    applied()
+    card = applied()
+    assert re.search(r"mmdvmhost \[DMR Network\] Password: .* → ••••", card) and hotspot not in card, card
+    assert "controller marker (modem, Hotspot Security)" in card, card
     after = ini_sections(stand.read("/etc/MMDVM-Host.ini").decode())
     equal("BrandMeister master written", {k: after["DMR Network"].get(k) for k in ("Address", "Port", "Password", "Type")},
           {"Address": "192.0.2.41", "Port": "62031", "Password": f'"{hotspot}"', "Type": "Direct"})
@@ -653,8 +796,12 @@ def exercise_configure(v, stand, origin, original):
           "banner likewise (issue #31); with DMR on and no modem type Apply is refused (422, "
           "nothing written or restarted, issue #30), choosing the modem writes Port/Protocol/UARTPort and enables "
           "mmdvmhost.service once; a second run keeps an existing marker, Control Software "
-          "Apply without a marker creates it; sections " + ", ".join(titles) + "; untouched Apply writes and restarts nothing; "
-          "Colour Code 1 -> 7 changes exactly that line and restarts DMRGateway then MMDVMHost, the page reloads and shows 7; "
+          "Apply without a marker creates it; sections " + ", ".join(titles) + "; on an untouched page every Apply is disabled and the "
+          "untouched form posted anyway writes and restarts nothing; a change activates Apply, its revert disables it (issue #33); "
+          "Colour Code 1 -> 7 changes exactly that line and restarts DMRGateway then MMDVMHost, with 'Applying…' on the pressed "
+          "button and 'Writing files… Restarting radio services… N s' under it, then the page is rebuilt in place without a "
+          "reload, the DMR section keeps its screen position, a summary card lists the file, restarts and key, every Apply is "
+          "disabled again and the page shows 7; a stale page's error keeps Apply active; "
           "invalid value 422 and stale page 409 write nothing; Remote Access Password mismatch refused, "
           "then written 0600 without radio restarts; a chosen BrandMeister master shows Hotspot Security at once "
           "(no write, no reload), yellow with a hint while empty or the host default, and one Apply writes the master "
@@ -706,12 +853,10 @@ def exercise_modes(v, stand, origin, original):
         v.js("document.getElementById(arguments[0]).click()", "toggle-" + name)
 
     def applied():
-        wait("page reloaded after Apply", lambda: v.js(
-            "return !window.qaBeforeApply && document.body.innerText.includes('Your configuration has been applied.')"
-            " && !document.body.innerText.includes('Reloading') && document.querySelectorAll('.section h2').length > 3"), timeout=25)
+        return wait_applied(v)
 
     def apply_first():
-        v.js("window.qaBeforeApply = 1; document.querySelector('.section input[value=\"Apply Changes\"]').click()")
+        click_apply(v)
 
     load()
     equal("DMR switched on", v.js("return document.getElementById('toggle-MMDVMModeDMR').checked"), True)
@@ -837,10 +982,8 @@ def exercise_profiles(v, stand, origin, original, folder):
                 print("configuration: not loaded (network change?); retrying once", flush=True)
 
     def config_apply():
-        v.js("window.qaBeforeApply = 1; document.querySelector('.section input[value=\"Apply Changes\"]').click()")
-        wait("page reloaded after Apply", lambda: v.js(
-            "return !window.qaBeforeApply && document.body.innerText.includes('Your configuration has been applied.')"
-            " && !document.body.innerText.includes('Reloading') && document.querySelectorAll('.section h2').length > 3"), timeout=25)
+        click_apply(v)
+        wait_applied(v)
 
     def choose(label, value):
         v.js("const s=document.querySelector(`select[aria-label=\"${arguments[0]}\"]`); s.value=arguments[1];"
@@ -917,8 +1060,19 @@ def exercise_profiles(v, stand, origin, original, folder):
         return shown_preview()
 
     def confirm():
+        # Issue #33: the dialog shows progress, then stays open with the summary card.
+        v.js("window.qaProgress = ''; new MutationObserver(() => {"
+             " const p = document.querySelector('dialog[open] [data-testid=apply-progress]'); if (p) window.qaProgress = p.innerText.trim(); })"
+             ".observe(document.body, {subtree: true, childList: true, characterData: true})")
         v.click("dialog[open] [data-action=confirm]")
-        return message()
+        result = message()
+        wait("summary in the dialog", lambda: v.js("return !!document.querySelector('dialog[open] [data-testid=apply-result]')"), timeout=10)
+        return result
+
+    def dialog_card():
+        # A long key list starts folded; open it to read every key.
+        return v.js("const c = document.querySelector('dialog[open] [data-testid=apply-result]');"
+                    " c.querySelector('details')?.setAttribute('open', ''); return [c.dataset.state, c.innerText]")
 
     def cancel_dialog():
         v.js("[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent.trim() === 'Cancel').click()")
@@ -1005,6 +1159,15 @@ def exercise_profiles(v, stand, origin, original, folder):
     ok, err = confirm()
     if err or "applied" not in ok:
         raise AssertionError("apply A: " + (err or ok))
+    state, text = dialog_card()
+    for fragment in (r"Profile BM DMR 438\.800 applied\.", r"Restarted:\s+dmrgateway, mmdvmhost\b",
+                     r"mmdvmhost \[DMR\] Enable: 0 → 1", r"mmdvmhost \[Info\] RXFrequency: 433450000 → 438800000"):
+        assert state == "ok" and re.search(fragment, text), (fragment, state, text)
+    no_secret("summary in the dialog", text)
+    progress = v.js("return window.qaProgress")
+    assert re.fullmatch(r"Writing files… Restarting radio services… \d+ s", progress), progress
+    v.click("dialog[open] [data-action=close]")
+    wait("dialog closed by Close", lambda: v.js("return !document.querySelector('dialog[open]')"), timeout=5)
     a1 = triple()
     history += RESTARTS
     equal("apply A restarts", stand.restarts(), history)
@@ -1065,6 +1228,8 @@ def exercise_profiles(v, stand, origin, original, folder):
     ok, err = confirm()
     if not err or "previous settings restored" not in err:
         raise AssertionError(f"injected failure not reported: {ok!r} {err!r}")
+    state, text = dialog_card()
+    equal("failure in the dialog", (state, "previous settings restored" in text, "put back" in text), ("error", True, True))
     history += FAILED_AND_RECOVERED
     equal("failed apply files", triple(), a2)
     equal("failed apply restarts", stand.restarts(), history)
@@ -1284,7 +1449,8 @@ def exercise_profiles(v, stand, origin, original, folder):
           "startup YSF00001) saved from the Configuration page as gospot-wizard 0600 JSON with only PROFILE_CONTROLS; "
           f"apply A, B, A through the card's Switch -> confirm dialog: B changed only {sorted(got)}, equal to the state "
           "Configuration made; callsign, IDs, [Modem], DMRGateway network and owners/modes unchanged; each apply "
-          "restarted DMRGateway then MMDVMHost; A -> B -> A byte-identical (" + sha(a2) + "); first A vs the original A "
+          "restarted DMRGateway then MMDVMHost, the dialog showing the progress line and then its summary card (files, "
+          "restarts, masked keys) until Close, the failure with the rollback note (issue #33); A -> B -> A byte-identical (" + sha(a2) + "); first A vs the original A "
           f"state differs only in {extra_a or 'nothing'}; identical apply writes and restarts nothing; injected MMDVMHost "
           "failure rolled back with the error shown and the active profile kept; stale difference 409; dashboard and "
           "admin header show the profile and '(modified)'; ON AIR card with 'modified' and Back to; Update profile "
@@ -2953,10 +3119,8 @@ while not os.path.exists('/run/gospot-qa/stop-sampler'):
         wait("configuration did not load", lambda: v.js("return document.querySelectorAll('.section h2').length > 3"))
 
     def config_apply():
-        v.js("window.qaBeforeApply = 1; document.querySelector('.section input[value=\"Apply Changes\"]').click()")
-        wait("page reloaded after Apply", lambda: v.js(
-            "return !window.qaBeforeApply && document.body.innerText.includes('Your configuration has been applied.')"
-            " && !document.body.innerText.includes('Reloading') && document.querySelectorAll('.section h2').length > 3"), timeout=20)
+        click_apply(v)
+        wait_applied(v, timeout=20)
 
     def expert(fragment, ready):
         v.command("/url", {"url": origin + "/manage/#expert"})

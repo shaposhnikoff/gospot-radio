@@ -214,6 +214,12 @@ func serveExpert(w http.ResponseWriter, r *http.Request, run configHelperFunc) {
 		}
 		body, _ := json.Marshal(req)
 		out, err := run(r.Context(), "apply", body)
+		if err == nil {
+			// The page's summary (issue #33): the helper's files and units
+			// plus the keys changed, password-like values masked.
+			writeJSON(w, 200, cfgApplyReply(&cfgContext{St: state}, req, out))
+			return
+		}
 		switch {
 		case errors.Is(err, errConfigStale):
 			http.Error(w, "The file changed since this page was loaded; reload it", 409)
@@ -224,8 +230,6 @@ func serveExpert(w http.ResponseWriter, r *http.Request, run configHelperFunc) {
 				e.Error = "Apply failed"
 			}
 			http.Error(w, e.Error, 422)
-		default:
-			writeJSON(w, 200, map[string]bool{"ok": true})
 		}
 	default:
 		w.Header().Set("Allow", "GET, POST")

@@ -2,12 +2,17 @@
   // Switching to a profile (PROF-01): the "was -> will be" difference first,
   // then an explicit confirm. Used by the Profiles page (Switch, quick keys,
   // Back to, Revert) and the admin dashboard's header menu.
+  // Issue #33: while the switch applies, the dialog shows progress with the
+  // elapsed seconds; then it stays open with the summary card (keys changed,
+  // services restarted) or the error with the rollback note, until closed.
   import { untrack } from 'svelte';
   import Sheet from './Sheet.svelte';
+  import ApplyStatus from './ApplyStatus.svelte';
   import './profiles.css';
   import {
     appliedMessage, changePlace, changeValue, postProfiles, type ApplyReply, type ProfilePreview, type SwitchTarget,
   } from './profiles';
+  import { applyResult, failureResult, radioPhases, type ApplyResult } from './apply';
 
   let { target, csrf, onclose, ondone }: {
     target: SwitchTarget | null; csrf: string; onclose: () => void;
@@ -17,11 +22,13 @@
   let preview = $state<ProfilePreview | null>(null);
   let failure = $state('');
   let busy = $state(false);
+  let applying = $state<{ started: number; phases: string[] } | null>(null);
+  let outcome = $state<ApplyResult | null>(null);
   let seq = 0;
 
   async function load(t: SwitchTarget) {
     const mine = ++seq;
-    preview = null; failure = '';
+    preview = null; failure = ''; outcome = null;
     const r = await postProfiles<ProfilePreview>(csrf, { action: 'preview', id: t.id });
     if (mine !== seq) return;
     if (r.ok) preview = r.data; else failure = r.error;
@@ -30,18 +37,24 @@
   $effect(() => {
     const t = target;
     if (t) untrack(() => { void load(t); });
-    else { seq++; preview = null; failure = ''; }
+    else { seq++; preview = null; failure = ''; outcome = null; }
   });
 
   async function confirm() {
-    if (!target || !preview || busy) return;
+    if (!target || !preview || busy || outcome) return;
     const t = target, pv = preview;
     busy = true;
+    applying = { started: Date.now(), phases: pv.restart ? radioPhases : ['Writing files…'] };
     try {
       const r = await postProfiles<ApplyReply>(csrf, { action: 'apply', id: t.id, revision: pv.revision });
-      if (!r.ok) { ondone({ error: r.error }); return; }
+      if (!r.ok) {
+        outcome = failureResult(r.error, r.status);
+        ondone({ error: r.error });
+        return;
+      }
+      outcome = applyResult(`Profile ${t.name} applied.`, r.data);
       ondone({ message: appliedMessage(t.name, r.data), error: r.data.warning });
-    } finally { busy = false; }
+    } finally { busy = false; applying = null; }
   }
 
   const title = $derived(!target ? '' : target.verb === 'reapply' ? `Re-apply ${target.name}?`
@@ -54,6 +67,8 @@
     <div class="pf-alert" role="alert">{failure}</div>
   {:else if !preview}
     <p class="pf-note" aria-live="polite">Reading the current settings…</p>
+  {:else if applying || outcome}
+    <ApplyStatus busy={applying} result={outcome} />
   {:else}
     {@const pv = preview}
     {#if same}
@@ -83,10 +98,14 @@
     {#if pv.skipped.length}<p class="pf-note">Not applied (not shown on the Configuration page with this profile): {pv.skipped.join(', ')}</p>{/if}
   {/if}
   {#snippet actions()}
-    <button type="button" class="pf-btn" disabled={busy} onclick={onclose}>Cancel</button>
-    <button type="button" class="pf-btn primary" data-action="confirm" disabled={busy || !preview} onclick={confirm}>
-      {busy ? 'Switching…' : target?.verb === 'reapply' ? 'Confirm re-apply' : target?.verb === 'revert' ? 'Confirm revert' : 'Confirm switch'}
-    </button>
+    {#if outcome}
+      <button type="button" class="pf-btn primary" data-action="close" onclick={onclose}>Close</button>
+    {:else}
+      <button type="button" class="pf-btn" disabled={busy} onclick={onclose}>Cancel</button>
+      <button type="button" class="pf-btn primary" data-action="confirm" disabled={busy || !preview} onclick={confirm}>
+        {busy ? 'Switching…' : target?.verb === 'reapply' ? 'Confirm re-apply' : target?.verb === 'revert' ? 'Confirm revert' : 'Confirm switch'}
+      </button>
+    {/if}
   {/snippet}
 </Sheet>
 
