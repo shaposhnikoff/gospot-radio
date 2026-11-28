@@ -1,125 +1,125 @@
-$ qa/real-write/run.sh --modes   # 2026-11-28T00:13:12Z gospot-radio regression 11 (18/18, 0.9.0; logs passed on the retry)
+$ qa/real-write/run.sh --modes   # 2026-11-28T10:19:20Z gospot-radio regression 12 (18/18 on the first try, 0.11.0)
 Version=255.4-1ubuntu8.18
 sha256:165f3e79b3b3acdd9343cab6a959a00ac3c2590af613ddda93500c0b59b6dec4
 
 > gospot@0.1.0 build
-> vite build --outDir /tmp/write.q6d4LPpu/dist
+> vite build --outDir /tmp/write.3cSWSiBy/dist
 
 vite v6.4.6 building for production...
 
-(!) outDir /tmp/write.q6d4LPpu/dist is not inside project root and will not be emptied.
+(!) outDir /tmp/write.3cSWSiBy/dist is not inside project root and will not be emptied.
 Use --emptyOutDir to override.
 
 transforming...
-✓ 182 modules transformed.
+✓ 180 modules transformed.
 rendering chunks...
 computing gzip size...
-../../../../tmp/write.q6d4LPpu/dist/index.html                             0.47 kB │ gzip:  0.30 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/20red-B-_qfCMi.png              1.21 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/20green-ceMno_fs.png            1.25 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/hoseline-worklet-DOwi2MbX.js    1.55 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/download-tLl-Qzvv.png          12.38 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/restore-D3zqf6F6.png           13.80 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/shutdown-CR2YgvIK.png          22.50 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/reboot-DpJgoipL.png            34.31 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Calibration-DNRPrF-2.css        0.04 kB │ gzip:  0.06 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/LiveLogs-WTGlQNCZ.css           0.31 kB │ gzip:  0.17 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Profiles-BvHkHkyX.css           0.44 kB │ gzip:  0.27 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Wifi-CiyWBFML.css               1.83 kB │ gzip:  0.55 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Configure-BmX2Y4eN.css          1.84 kB │ gzip:  0.63 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/GoSpotFrame-TCfMmwOX.css        2.18 kB │ gzip:  0.74 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/ClassicDashboard-BEgoZynZ.css   3.51 kB │ gzip:  1.01 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Kiosk-evkf8UHf.css              8.97 kB │ gzip:  2.16 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/AdminWorkspace-BezAAsQM.css    10.71 kB │ gzip:  2.73 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/App-Dua_lmBq.css               14.37 kB │ gzip:  4.31 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/20red-DVEDofAN.js               0.07 kB │ gzip:  0.09 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/download-9rs-mlON.js            0.08 kB │ gzip:  0.10 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/style-CnTw7FXV.js               0.27 kB │ gzip:  0.22 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/class-C8vs_-6Q.js               0.37 kB │ gzip:  0.29 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/attributes-B08B5jt4.js          0.43 kB │ gzip:  0.30 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/this-DKplPrS7.js                0.45 kB │ gzip:  0.30 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/select-Deu_dNRN.js              1.53 kB │ gzip:  0.83 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/hoseline-BNEpBG9c.js            1.68 kB │ gzip:  0.88 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/input-BGwM0mzB.js               1.75 kB │ gzip:  0.90 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Update-CP0nynb1.js              2.73 kB │ gzip:  1.53 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Power-Bv3yxkPz.js               2.75 kB │ gzip:  1.43 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/runtime-CrF_gy48.js             2.78 kB │ gzip:  1.51 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/GoSpotFrame-DzHLgB56.js         3.10 kB │ gzip:  1.54 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/BackupRestore-D2vgsMP_.js       3.14 kB │ gzip:  1.66 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/classic-7q4aDqPY.js             3.17 kB │ gzip:  1.54 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/index-D3KG7IUd.js               5.83 kB │ gzip:  2.32 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/LiveLogs-DSomKlB0.js            6.60 kB │ gzip:  3.09 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Configure-DONutHFx.js           8.60 kB │ gzip:  3.60 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/disclose-version-CIrRM5qw.js    8.61 kB │ gzip:  3.83 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Calibration-rklNAe-N.js        11.19 kB │ gzip:  4.73 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/BrandMeister-67FdhFX3.js       11.34 kB │ gzip:  4.55 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Kiosk-8GhLGAJZ.js              12.36 kB │ gzip:  4.73 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Profiles-Y7oVpL_q.js           12.86 kB │ gzip:  4.87 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Wifi-BsyUMSUj.js               13.86 kB │ gzip:  5.08 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/Expert-BXMY_ruQ.js             18.54 kB │ gzip:  6.98 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/App-BMYA7OSB.js                41.25 kB │ gzip: 16.00 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/render-qJUXzcxo.js             42.39 kB │ gzip: 16.22 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/AdminWorkspace-zUZlni-m.js     42.46 kB │ gzip: 15.42 kB
-../../../../tmp/write.q6d4LPpu/dist/assets/ClassicDashboard-vFoitns8.js   52.38 kB │ gzip: 16.78 kB
-✓ built in 4.02s
-Admin UI source: /tmp/write.q6d4LPpu/dist; verifying container files against source hashes
+../../../../tmp/write.3cSWSiBy/dist/index.html                             0.47 kB │ gzip:  0.30 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/20red-B-_qfCMi.png              1.21 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/20green-ceMno_fs.png            1.25 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/hoseline-worklet-DOwi2MbX.js    1.55 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/download-tLl-Qzvv.png          12.38 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/restore-D3zqf6F6.png           13.80 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/shutdown-CR2YgvIK.png          22.50 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/reboot-DpJgoipL.png            34.31 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Calibration-DNRPrF-2.css        0.04 kB │ gzip:  0.06 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/LiveLogs-WTGlQNCZ.css           0.31 kB │ gzip:  0.17 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Profiles-BvHkHkyX.css           0.44 kB │ gzip:  0.27 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Wifi-CiyWBFML.css               1.83 kB │ gzip:  0.55 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Configure-BmX2Y4eN.css          1.84 kB │ gzip:  0.63 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/GoSpotFrame-TCfMmwOX.css        2.18 kB │ gzip:  0.74 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/ClassicDashboard-BEgoZynZ.css   3.51 kB │ gzip:  1.01 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/AdminWorkspace-CoEW8zy0.css     8.88 kB │ gzip:  2.39 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Kiosk-evkf8UHf.css              8.97 kB │ gzip:  2.16 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/App-Dua_lmBq.css               14.37 kB │ gzip:  4.31 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/20red-DVEDofAN.js               0.07 kB │ gzip:  0.09 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/download-9rs-mlON.js            0.08 kB │ gzip:  0.10 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/style-C1qrSDoZ.js               0.27 kB │ gzip:  0.22 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/class-Dlrg43vX.js               0.37 kB │ gzip:  0.29 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/attributes-B08B5jt4.js          0.43 kB │ gzip:  0.30 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/this-DHvHdgOZ.js                0.45 kB │ gzip:  0.30 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/select-Dr_zmzVI.js              1.53 kB │ gzip:  0.83 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/hoseline-BNEpBG9c.js            1.68 kB │ gzip:  0.88 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/input-x6fFsbB1.js               1.75 kB │ gzip:  0.89 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Update-Bg6ihy6J.js              2.73 kB │ gzip:  1.53 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Power-C5yGNTCH.js               2.75 kB │ gzip:  1.42 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/runtime-Dz2zrun5.js             2.78 kB │ gzip:  1.51 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/GoSpotFrame-CImanD-n.js         3.10 kB │ gzip:  1.54 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/BackupRestore-BvzkkfbC.js       3.14 kB │ gzip:  1.66 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/classic-7q4aDqPY.js             3.17 kB │ gzip:  1.54 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/index-B3mo50VS.js               5.83 kB │ gzip:  2.32 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/LiveLogs-Brxa-Gei.js            6.60 kB │ gzip:  3.09 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Configure-Y2IJwhz6.js           8.60 kB │ gzip:  3.60 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/disclose-version-DijPu1Rq.js    8.61 kB │ gzip:  3.83 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Calibration-CBAmuKkO.js        11.19 kB │ gzip:  4.73 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/BrandMeister-DYD3lj4_.js       11.34 kB │ gzip:  4.55 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Kiosk-BAetB9Qy.js              12.36 kB │ gzip:  4.73 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Profiles-xTbPqwPa.js           12.86 kB │ gzip:  4.87 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Wifi-DFdwFrr8.js               13.86 kB │ gzip:  5.08 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/Expert-GidYIKdR.js             18.54 kB │ gzip:  6.98 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/AdminWorkspace-CHvKroxq.js     36.12 kB │ gzip: 13.35 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/App-ZvWYPjoO.js                41.25 kB │ gzip: 15.99 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/render-Ct9g-rWE.js             42.39 kB │ gzip: 16.22 kB
+../../../../tmp/write.3cSWSiBy/dist/assets/ClassicDashboard-CjbdPvy6.js   52.38 kB │ gzip: 16.77 kB
+✓ built in 1.78s
+Admin UI source: /tmp/write.3cSWSiBy/dist; verifying container files against source hashes
 index.html: OK
 assets/20green-ceMno_fs.png: OK
 assets/20red-B-_qfCMi.png: OK
 assets/20red-DVEDofAN.js: OK
-assets/AdminWorkspace-BezAAsQM.css: OK
-assets/AdminWorkspace-zUZlni-m.js: OK
-assets/App-BMYA7OSB.js: OK
+assets/AdminWorkspace-CHvKroxq.js: OK
+assets/AdminWorkspace-CoEW8zy0.css: OK
 assets/App-Dua_lmBq.css: OK
+assets/App-ZvWYPjoO.js: OK
 assets/attributes-B08B5jt4.js: OK
-assets/BackupRestore-D2vgsMP_.js: OK
-assets/BrandMeister-67FdhFX3.js: OK
+assets/BackupRestore-BvzkkfbC.js: OK
+assets/BrandMeister-DYD3lj4_.js: OK
+assets/Calibration-CBAmuKkO.js: OK
 assets/Calibration-DNRPrF-2.css: OK
-assets/Calibration-rklNAe-N.js: OK
-assets/class-C8vs_-6Q.js: OK
+assets/class-Dlrg43vX.js: OK
 assets/classic-7q4aDqPY.js: OK
 assets/ClassicDashboard-BEgoZynZ.css: OK
-assets/ClassicDashboard-vFoitns8.js: OK
+assets/ClassicDashboard-CjbdPvy6.js: OK
 assets/Configure-BmX2Y4eN.css: OK
-assets/Configure-DONutHFx.js: OK
-assets/disclose-version-CIrRM5qw.js: OK
+assets/Configure-Y2IJwhz6.js: OK
+assets/disclose-version-DijPu1Rq.js: OK
 assets/download-9rs-mlON.js: OK
 assets/download-tLl-Qzvv.png: OK
-assets/Expert-BXMY_ruQ.js: OK
-assets/GoSpotFrame-DzHLgB56.js: OK
+assets/Expert-GidYIKdR.js: OK
+assets/GoSpotFrame-CImanD-n.js: OK
 assets/GoSpotFrame-TCfMmwOX.css: OK
 assets/hoseline-BNEpBG9c.js: OK
 assets/hoseline-worklet-DOwi2MbX.js: OK
-assets/index-D3KG7IUd.js: OK
-assets/input-BGwM0mzB.js: OK
-assets/Kiosk-8GhLGAJZ.js: OK
+assets/index-B3mo50VS.js: OK
+assets/input-x6fFsbB1.js: OK
+assets/Kiosk-BAetB9Qy.js: OK
 assets/Kiosk-evkf8UHf.css: OK
-assets/LiveLogs-DSomKlB0.js: OK
+assets/LiveLogs-Brxa-Gei.js: OK
 assets/LiveLogs-WTGlQNCZ.css: OK
-assets/Power-Bv3yxkPz.js: OK
+assets/Power-C5yGNTCH.js: OK
 assets/Profiles-BvHkHkyX.css: OK
-assets/Profiles-Y7oVpL_q.js: OK
+assets/Profiles-xTbPqwPa.js: OK
 assets/reboot-DpJgoipL.png: OK
-assets/render-qJUXzcxo.js: OK
+assets/render-Ct9g-rWE.js: OK
 assets/restore-D3zqf6F6.png: OK
-assets/runtime-CrF_gy48.js: OK
-assets/select-Deu_dNRN.js: OK
+assets/runtime-Dz2zrun5.js: OK
+assets/select-Dr_zmzVI.js: OK
 assets/shutdown-CR2YgvIK.png: OK
-assets/style-CnTw7FXV.js: OK
-assets/this-DKplPrS7.js: OK
-assets/Update-CP0nynb1.js: OK
-assets/Wifi-BsyUMSUj.js: OK
+assets/style-C1qrSDoZ.js: OK
+assets/this-DHvHdgOZ.js: OK
+assets/Update-Bg6ihy6J.js: OK
 assets/Wifi-CiyWBFML.css: OK
+assets/Wifi-DFdwFrr8.js: OK
 /etc/sudoers: parsed OK
 /etc/sudoers.d/README: parsed OK
 /etc/sudoers.d/gospot-wizard: parsed OK
 HTTPS /manage/ without credentials: 401
-2026/11/28 02:12:59.152359 cmd_run.go:1607: WARNING: cannot start document portal: Can't mount path /run/user/1000/doc
+2026/11/28 12:19:03.722274 cmd_run.go:1607: WARNING: cannot start document portal: Message recipient disconnected from message bus without replying
 PASS Chromium modes (CFG-01): with DMR on, switching YSF on shows the YSF section at once with no write, reload or restart; one Apply sets [System Fusion] and [System Fusion Network] Enable=1 and WiresX passthrough in ysfgateway, [General]/[DMR]/[DMR Network]/[Modem], owner and mode unchanged, MMDVMHost restarted; reopened through the menu it shows the saved value; switching YSF off hides the section, writes Enable=0 and keeps the YSF settings; on a 390 px phone the switch reveals the section and leaving without Apply writes and restarts nothing
-pstar-write-qa-52419131e6-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-52419131e6-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-52419131e6-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-52419131e6-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-b2e1aec6b6-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-b2e1aec6b6-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-b2e1aec6b6-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-b2e1aec6b6-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
 active
 active
 exit code: 0
