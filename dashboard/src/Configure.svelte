@@ -100,6 +100,22 @@
   // "--"), the row is highlighted and a banner at the top says so; both go
   // as soon as a modem is selected (before Apply) and stay gone after it.
   const noModem = $derived(!!sections && sections.some(s => s.rows.some(r => r.id === 'confHardware')) && form.confHardware === '');
+  // Issue #32: a field the board marks "required" (Hotspot Security for a
+  // BrandMeister master) is highlighted while it is empty or still the host
+  // file's default the board names; the rule and the default come from the
+  // board, the page only compares the typed value.
+  function attention(ctl: Control): boolean {
+    if (ctl.attrs?.required !== '1' || !ctl.name) return false;
+    const v = form[ctl.name] ?? '';
+    return v === '' || v === (ctl.attrs.defaultValue ?? '');
+  }
+  const attentionRow = (row: { cells: Cell[] }) => row.cells.some(c => (c.controls ?? []).some(attention));
+
+  function selected(ctl: Control, e: Event) {
+    form[ctl.name!] = (e.currentTarget as HTMLSelectElement).value;
+    if (ctl.attrs?.reveal === '1') void preview();
+  }
+
   function showModemRow(e: Event) {
     e.preventDefault();
     const row = document.getElementById('confHardware');
@@ -125,9 +141,11 @@
   {#if ctl.kind === 'text' || ctl.kind === 'password'}
     <input type={ctl.kind} bind:value={form[ctl.name!]} size={ctl.attrs?.size ? Number(ctl.attrs.size) : undefined}
       maxlength={ctl.attrs?.maxlength ? Number(ctl.attrs.maxlength) : undefined} placeholder={ctl.attrs?.placeholder}
-      style={ctl.attrs?.style} id={ctl.attrs?.id} aria-label={ctl.attrs?.label ?? ctl.name} autocomplete="off" />
+      style={ctl.attrs?.style} id={ctl.attrs?.id} aria-label={ctl.attrs?.label ?? ctl.name} autocomplete="off"
+      aria-describedby={attention(ctl) ? 'hint-' + ctl.name : undefined} />
+    {#if attention(ctl)}<span class="modem-hint field-hint" id={'hint-' + ctl.name}><span aria-hidden="true">&#9888;</span> {ctl.attrs?.hint}</span>{/if}
   {:else if ctl.kind === 'select'}
-    <select bind:value={form[ctl.name!]} style={ctl.attrs?.style} aria-label={ctl.attrs?.label ?? ctl.name}
+    <select bind:value={form[ctl.name!]} onchange={e => selected(ctl, e)} style={ctl.attrs?.style} aria-label={ctl.attrs?.label ?? ctl.name}
       aria-describedby={ctl.name === 'confHardware' && noModem ? 'modem-hint' : undefined}>
       {#each ctl.options ?? [] as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
     </select>
@@ -171,7 +189,7 @@
         <table>
           <tbody>
             {#each s.rows as row, ri (row.id ?? ri)}
-              <tr id={row.id} class:no-modem-row={row.id === 'confHardware' && noModem}>
+              <tr id={row.id} class:no-modem-row={(row.id === 'confHardware' && noModem) || attentionRow(row)}>
                 {#each row.cells as cell}
                   {#if cell.header}
                     <th colspan={cell.colspan} style={cell.style}>{@render tooltip(cell)}</th>

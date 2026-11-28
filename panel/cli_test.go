@@ -870,6 +870,55 @@ func TestCLIConfig(t *testing.T) {
 	}
 }
 
+// Issue #32: a BrandMeister master chosen in the same command reveals its
+// Hotspot Security row; --secret sets it in the same Apply, read from stdin.
+func TestCLIConfigSecretOfARevealedRow(t *testing.T) {
+	f := newCLIFixture(t)
+	f.secrets = append(f.secrets, "Hotspot-Pass-7")
+	bm := "44.131.4.1,passw0rd,62031,BM_2341_United_Kingdom"
+	masters := []linkOption{{"89.185.97.38,PASSWORD,55555,DMR+_IPSC2-QUADNET", "DMR+_IPSC2-QUADNET"}, {bm, "BM_2341_United_Kingdom"}}
+	page := func(withBM bool) cfgPage {
+		rows := []cfgRow{{Cells: []cfgCell{th("DMR Master", nil), td(cfgRevealing(selectBox("dmrMasterHost", masters[0].Value, masters)))}}}
+		if withBM {
+			rows = append(rows, cfgRow{ID: "bmHSSecurity", Cells: []cfgCell{th("Hotspot Security", nil),
+				td(cfgControl{Kind: "password", Name: "bmHSSecurity"})}})
+		}
+		return cfgPage{CSRF: cliTestToken, Revision: "rev-1", Sections: []cfgSection{{ID: "dmr", Title: "DMR Configuration", Apply: true, Rows: rows}}}
+	}
+	f.reply("GET /manage/api/configure", 200, page(false))
+	var applied []map[string]string
+	previews := 0
+	f.route("POST /manage/api/configure", func(w http.ResponseWriter, r *http.Request, body []byte) {
+		var in struct {
+			Form    map[string]string `json:"form"`
+			Preview bool              `json:"preview"`
+		}
+		json.Unmarshal(body, &in)
+		if in.Preview {
+			previews++
+			if _, ok := in.Form["bmHSSecurity"]; ok {
+				t.Error("the preview carried the secret")
+			}
+			writeJSON(w, 200, map[string]any{"revision": "rev-1", "sections": page(in.Form["dmrMasterHost"] == bm).Sections})
+			return
+		}
+		applied = append(applied, in.Form)
+		writeJSON(w, 200, map[string]any{"ok": true, "changed": []string{"mmdvmhost"}, "restarted": []string{"mmdvmhost.service"}})
+	})
+	f.run("Hotspot-Pass-7\n", "config", "set", "dmrMasterHost=BM_2341_United_Kingdom", "--secret", "bmHSSecurity").want(t, 0)
+	if previews != 1 || len(applied) != 1 || applied[0]["dmrMasterHost"] != bm || applied[0]["bmHSSecurity"] != "Hotspot-Pass-7" {
+		t.Fatalf("previews %d, applied %v", previews, applied)
+	}
+	// Given as an argument it is refused, also when only the preview shows it.
+	before := len(applied)
+	f.run("", "config", "set", "dmrMasterHost=BM_2341_United_Kingdom", "bmHSSecurity=x").want(t, 2)
+	if len(applied) != before {
+		t.Fatal("a password from the arguments was applied")
+	}
+	// Without the master the row is not there.
+	f.run("Hotspot-Pass-7\n", "config", "set", "--secret", "bmHSSecurity").want(t, 1)
+}
+
 // cliErrorText leaves the CLI's own messages alone and masks the rest:
 // server replies, log lines, and own text wrapped with anything else.
 func TestCLIErrorTextMasksOnlyForeignText(t *testing.T) {

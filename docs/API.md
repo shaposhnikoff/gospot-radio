@@ -665,12 +665,18 @@ A section has `id`, `title`, `rows`, `apply` (shows Apply Changes) and `form`
 `align`, `style`, `label`, `tooltip` and `controls`; a control has `kind`
 (`text`, `password`, `select`, `radio`, `toggle`, `hidden`, `static`,
 `button`), `name`, `value`, `text`, `options` (`[{value, label}]`) and
-`attrs`. The control names are the form keys.
+`attrs`. The control names are the form keys. `attrs.reveal: "1"` marks a
+control whose value decides which sections or rows are shown (the mode
+switches, the DMR Master): the page previews on change. `attrs.required: "1"`
+with `defaultValue` and `hint` marks a field the page highlights while it is
+empty or equal to `defaultValue` (Hotspot Security of a BrandMeister master,
+issue #32).
 
 `POST` body: `{"revision": "<from GET>", "form": {"<control name>": "<value>", …}, "preview": false}`.
 Only the controls you send are considered; toggles are `ON`/`OFF`. With
 `"preview": true` nothing is written and the reply is
-`{"revision", "sections"}` as the changed mode switches would show them.
+`{"revision", "sections"}` as the changed mode switches and the chosen DMR
+Master would show them.
 Otherwise the changes are validated, written atomically and the radio
 services restarted:
 

@@ -204,6 +204,7 @@ sudo gospot config set dmrColorCode=7
 sudo gospot config set MMDVMModeFUSION=ON ysfStartupHost=YSF00001
 sudo gospot config set --secret adminPassword  # Remote Access Password, спрашивается дважды
 echo "$psk" | sudo gospot config set --secret autoapPsk
+sudo gospot config set dmrMasterHost=BM_2341_United_Kingdom --secret bmHSSecurity
 ```
 
 Имена — это имена элементов страницы Configuration (`config show` их
@@ -211,7 +212,10 @@ echo "$psk" | sudo gospot config set --secret autoapPsk
 `off`, `0`, `no`); списки — значение варианта или его подпись. Если
 переключатель режима открывает новые элементы, CLI сначала спрашивает у платы
 страницу с новыми переключателями (как это делает страница), поэтому открытые
-элементы можно задать той же командой. Элементы отдельной формы Remote Access
+элементы можно задать той же командой. Так же работает DMR Master: выбор
+мастера BrandMeister или TGIF открывает его строку Hotspot Security, и
+`--secret bmHSSecurity` (или `tgifHSSecurity`) задаёт пароль тем же Apply
+(issue #32). Элементы отдельной формы Remote Access
 Password задаются отдельно. Ответ называет изменённые файлы и перезапущенные
 службы:
 

@@ -609,6 +609,21 @@ The master list comes from `/usr/local/etc/DMR_Hosts.txt`.
 Hotspot Security is the password your DMR master expects — it is not the
 dashboard password and not the BrandMeister API key.
 
+The rows follow the master **chosen in the list**, not only the one already
+saved (issue #32): picking a BrandMeister or TGIF master (or `DMRGateway`, or
+another BrandMeister Master in gateway mode) asks the board for the section
+as that choice would show it, before anything is written, so the
+`Hotspot Security` field is there at once. Type the password and press
+`Apply Changes` once: the master and the password are written together, and
+the host file's default password (`passw0rd` for BrandMeister) is not
+written over what you typed. Choosing the old master again removes the row
+and writes nothing. For a BrandMeister master (in gateway mode: while
+`BrandMeister Network Enable` is on) the field is highlighted in yellow with
+"⚠ Set your BrandMeister Hotspot Security password" while it is empty or
+still the host file's default, because BrandMeister refuses a hotspot
+without its own password. The password is never shown: the field is a
+password input.
+
 ### 4.7 D-Star Configuration
 
 * `RPT1 Callsign:` — your callsign plus a module letter you choose.

@@ -201,6 +201,7 @@ sudo gospot config set dmrColorCode=7
 sudo gospot config set MMDVMModeFUSION=ON ysfStartupHost=YSF00001
 sudo gospot config set --secret adminPassword  # Remote Access Password, asked twice
 echo "$psk" | sudo gospot config set --secret autoapPsk
+sudo gospot config set dmrMasterHost=BM_2341_United_Kingdom --secret bmHSSecurity
 ```
 
 Names are the control names of the Configuration page (`config show` lists
@@ -208,6 +209,9 @@ them). Switches take `ON`/`OFF` (also `on`, `1`, `yes`, `off`, `0`, `no`);
 selects take the option value or its label. A mode switch that reveals more
 controls makes the CLI ask the board for the page with the new switches first
 (as the page does), so the revealed controls can be set in the same command.
+A DMR Master does the same: choosing a BrandMeister or TGIF master reveals its
+Hotspot Security row, and `--secret bmHSSecurity` (or `tgifHSSecurity`) sets
+the password in the same Apply (issue #32).
 Controls of the separate Remote Access Password form are set on their own.
 The reply names the files changed and the services restarted:
 

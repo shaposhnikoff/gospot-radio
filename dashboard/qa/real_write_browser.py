@@ -588,6 +588,63 @@ def exercise_configure(v, stand, origin, original):
     equal("password form restarts", stand.restarts(), history)
     equal("HTTPS service restart scheduled", stand.read("/run/gospot-qa/systemd-run"),
           b"--quiet --collect --on-active=2 /usr/bin/systemctl restart gospot-wizard.service\n")
+    # 6. issue #32: choosing a BrandMeister master shows Hotspot Security at
+    # once (no Apply, no write), highlighted while empty or the host default;
+    # one Apply writes the master and the typed password, never the default;
+    # the password is not shown anywhere.
+    print("configure step: 6. a chosen BrandMeister master shows Hotspot Security before Apply; one Apply writes the "
+          "typed password", flush=True)
+    hosts_dir = conf["GOSPOT_HOSTS_DIR"]
+    stand.exec("sh", "-c", 'mkdir -p "$1"; printf "%s" "$2" >"$1/DMR_Hosts.txt"; chmod 644 "$1/DMR_Hosts.txt"',
+               "sh", hosts_dir, BM_HOSTS)
+    hotspot = "QaHotspot-Pass-1"
+    load()
+    hs = lambda: v.js("""const row = document.getElementById('bmHSSecurity'), hint = document.getElementById('hint-bmHSSecurity');
+      return row ? {type: row.querySelector('input').type, marked: row.classList.contains('no-modem-row'),
+        hint: hint ? hint.innerText.trim() : '', bg: getComputedStyle(row.querySelector('td')).backgroundColor} : null""")
+    equal("no Hotspot Security before a BrandMeister master", hs(), None)
+    equal("DMR Master before", v.js("return document.querySelector('select[aria-label=\"dmrMasterHost\"]').value"), "")
+    v.js("window.qaNoReload = 1; const s=document.querySelector('select[aria-label=\"dmrMasterHost\"]');"
+         "s.value='192.0.2.41,passw0rd,62031,BM_2341_United_Kingdom'; s.dispatchEvent(new Event('change',{bubbles:true}))")
+    wait("Hotspot Security revealed", lambda: hs() is not None, timeout=10)
+    equal("revealed without a reload", v.js("return window.qaNoReload"), 1)
+    want_mark = {"type": "password", "marked": True, "hint": "⚠ Set your BrandMeister Hotspot Security password",
+                 "bg": "rgb(255, 243, 160)"}
+    equal("empty Hotspot Security highlighted", hs(), want_mark)
+    same_pair("choosing the master writes nothing", stand.pair(), (hostb, gw))
+    equal("choosing the master restarts nothing", stand.restarts(), history)
+    v.type_into('input[aria-label="bmHSSecurity"]', "passw0rd")
+    equal("host default still highlighted", hs(), want_mark)
+    for name, (width, height, mobile) in (("configuration-hotspot-security", (1280, 900, False)),
+                                          ("configuration-hotspot-security-mobile", (390, 844, True))):
+        v.js("document.getElementById('bmHSSecurity').scrollIntoView({block: 'center'})")
+        shot(name, width, height, mobile)
+    v.type_into('input[aria-label="bmHSSecurity"]', hotspot)
+    equal("typed password: no highlight", {k: hs()[k] for k in ("type", "marked", "hint")},
+          {"type": "password", "marked": False, "hint": ""})
+    v.js("""window.qaBodies = []; const f = window.fetch; window.fetch = async (...a) => { const r = await f(...a);
+      if ((a[1] || {}).method === 'POST') r.clone().text().then(t => { sessionStorage.setItem('qaBody', t); });
+      return r; }""")
+    apply_first()
+    applied()
+    after = ini_sections(stand.read("/etc/MMDVM-Host.ini").decode())
+    equal("BrandMeister master written", {k: after["DMR Network"].get(k) for k in ("Address", "Port", "Password", "Type")},
+          {"Address": "192.0.2.41", "Port": "62031", "Password": f'"{hotspot}"', "Type": "Direct"})
+    assert b"passw0rd" not in stand.read("/etc/MMDVM-Host.ini"), "host default password written"
+    equal("marker password", ini_sections(stand.read(marker).decode()).get("BrandMeister"), {"Password": f'"{hotspot}"'})
+    equal("gateway mode untouched: DMRGateway", stand.pair()[1], gw)
+    history += ["dmrgateway.service ok", "mmdvmhost.service ok"]
+    equal("Hotspot Security Apply restarts", stand.restarts(), history)
+    equal("reread: master", v.js("return document.querySelector('select[aria-label=\"dmrMasterHost\"]').value"),
+          "192.0.2.41,passw0rd,62031,BM_2341_United_Kingdom")
+    equal("reread: masked field, no highlight", {k: hs()[k] for k in ("type", "marked", "hint")},
+          {"type": "password", "marked": False, "hint": ""})
+    reply = v.js("return sessionStorage.getItem('qaBody') || ''")
+    assert reply and hotspot not in reply, f"Apply reply shows the password: {reply!r}"
+    assert hotspot not in v.js("return document.body.innerText"), "the page shows the password"
+    subprocess.run(["docker", "exec", "-i", "--user", "0", stand.name, "sh", "-c", 'cat >"$1"', "sh", "/etc/MMDVM-Host.ini"],
+                   input=hostb, check=True, timeout=15)
+    stand.exec("rm", "-f", f"{hosts_dir}/DMR_Hosts.txt")
     stand.exec("rm", "-f", marker, "/etc/gospot/wizard/admin-password", "/usr/bin/systemd-run", "/run/gospot-qa/systemd-run")
     print("PASS Chromium Configuration: fresh install (issue #28): no marker hides MMDVMHost Configuration, "
           "seed-configs as the gospot-radio postinst runs it creates [Modem] Hardware= root:root 0644 and the page shows "
@@ -599,7 +656,10 @@ def exercise_configure(v, stand, origin, original):
           "Apply without a marker creates it; sections " + ", ".join(titles) + "; untouched Apply writes and restarts nothing; "
           "Colour Code 1 -> 7 changes exactly that line and restarts DMRGateway then MMDVMHost, the page reloads and shows 7; "
           "invalid value 422 and stale page 409 write nothing; Remote Access Password mismatch refused, "
-          "then written 0600 without radio restarts", flush=True)
+          "then written 0600 without radio restarts; a chosen BrandMeister master shows Hotspot Security at once "
+          "(no write, no reload), yellow with a hint while empty or the host default, and one Apply writes the master "
+          "and the typed password to [DMR Network] and the marker, never passw0rd, the password shown nowhere (issue #32)",
+          flush=True)
 
 
 def ini_sections(text):

@@ -158,6 +158,12 @@ type cfgSectionImpl struct {
 	// itself whether its files are in use; files that do not exist are never
 	// created.
 	EveryWrite func(c *cfgContext, p *cfgPlan)
+	// Reveal stages the keys that decide which of the section's rows the page
+	// shows for a posted form, as the mode switches do for whole sections
+	// (CFG-01): the DMR Master decides the Hotspot Security rows (issue #32).
+	// It runs on the state the mode switches leave, must decide itself whether
+	// its section is shown, and stages nothing for a value it does not accept.
+	Reveal func(c *cfgContext, form cfgForm, p *cfgPlan)
 }
 
 var cfgSections []cfgSectionImpl
@@ -201,19 +207,35 @@ func buildCfgPage(c *cfgContext) []cfgSection {
 // cfgEffective is c as the mode switches in form would leave it (CFG-01):
 // the MMDVMHost Configuration toggles stage Enable/Enabled keys, and those
 // keys decide which sections the page shows. Only those keys are overlaid;
-// a form the general applier refuses leaves c as it is.
+// a form the general applier refuses leaves the sections as they are. Then each section's
+// Reveal overlays the keys that decide its own rows (issue #32: the DMR
+// Master and the Hotspot Security rows), so the page and the appliers show
+// and read the rows of the posted choice before anything is saved.
 func cfgEffective(c *cfgContext, form cfgForm) *cfgContext {
 	p := &cfgPlan{ctx: c}
-	if applyCtl(c, form, p) != nil {
-		return c
+	eff := c
+	if applyCtl(c, form, p) == nil {
+		eff = cfgOverlay(c, p.change.Changes, func(key string) bool { return key == "Enable" || key == "Enabled" })
 	}
+	r := &cfgPlan{ctx: eff}
+	for _, s := range cfgSections {
+		if s.Reveal != nil {
+			s.Reveal(eff, form, r)
+		}
+	}
+	return cfgOverlay(eff, r.change.Changes, func(string) bool { return true })
+}
+
+// cfgOverlay is c with the planned changes to keys that keep accepts applied
+// to the files that exist; c itself when nothing differs.
+func cfgOverlay(c *cfgContext, changes map[string]map[string]map[string]*string, keep func(key string) bool) *cfgContext {
 	files := map[string]map[string]map[string]string{}
 	maps.Copy(files, c.St.Files)
 	cloned := map[string]bool{} // files copied before the first change
-	for file, sections := range p.change.Changes {
+	for file, sections := range changes {
 		for section, keys := range sections {
 			for key, v := range keys {
-				if key != "Enable" && key != "Enabled" || files[file] == nil {
+				if !keep(key) || files[file] == nil {
 					continue
 				}
 				cur, present := files[file][section][key]
@@ -614,6 +636,17 @@ func selectBox(name, value string, options []linkOption) cfgControl {
 }
 
 func static(s string) cfgControl { return cfgControl{Kind: "static", Text: s} }
+
+// cfgRevealing marks a control whose value decides which sections or rows the
+// page shows: changing it asks the server for the page as the form now is
+// (the preview), before anything is saved.
+func cfgRevealing(ctl cfgControl) cfgControl {
+	if ctl.Attrs == nil {
+		ctl.Attrs = map[string]string{}
+	}
+	ctl.Attrs["reveal"] = "1"
+	return ctl
+}
 
 // on reports whether a posted toggle is ON.
 func (f cfgForm) on(name string) bool { return strings.EqualFold(f[name], "ON") }

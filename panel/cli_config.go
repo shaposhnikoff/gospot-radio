@@ -166,20 +166,6 @@ func cliConfigSet(c *cli, args []string) error {
 			return usagef("%s is a password: pass it with --secret %s (read from stdin), never as an argument", ch.name, ch.name)
 		}
 	}
-	for _, name := range *secrets {
-		if !slices.ContainsFunc(controls, func(x cliControl) bool { return x.Name == name && x.Kind == "password" }) {
-			return ownf("--secret %s: no password control of that name on the Configuration page", name)
-		}
-		v, err := c.readSecret(name, c.env.stdinTTY, false)
-		if err != nil {
-			return err
-		}
-		changes = append(changes, change{name, v})
-		// A password with a confirmation field (Remote Access Password, Auto AP PSK).
-		if _, ok := findControl(controls, name+"Confirm"); ok {
-			changes = append(changes, change{name + "Confirm", v})
-		}
-	}
 	form := map[string]string{}
 	for _, ctl := range controls {
 		form[ctl.Name] = ctl.Value
@@ -208,6 +194,8 @@ func cliConfigSet(c *cli, args []string) error {
 				reveal = reveal || ctl.Reveal
 			case "select", "radio":
 				v = optionValue(ctl.Options, v)
+				// A DMR Master reveals its Hotspot Security row (issue #32).
+				reveal = reveal || ctl.Reveal
 			}
 			form[ch.name] = v
 		}
@@ -234,6 +222,30 @@ func cliConfigSet(c *cli, args []string) error {
 		}
 		if pending = rest; len(rest) == 0 {
 			break
+		}
+	}
+	for _, ch := range changes {
+		if ctl, ok := findControl(controls, ch.name); ok && ctl.Kind == "password" {
+			return usagef("%s is a password: pass it with --secret %s (read from stdin), never as an argument", ch.name, ch.name)
+		}
+	}
+	// Secrets are read once the page shows their controls: a password row the
+	// other changes reveal (Hotspot Security of a chosen BrandMeister master)
+	// is set in the same Apply.
+	for _, name := range *secrets {
+		if !slices.ContainsFunc(controls, func(x cliControl) bool { return x.Name == name && x.Kind == "password" }) {
+			return ownf("--secret %s: no password control of that name on the Configuration page", name)
+		}
+		v, err := c.readSecret(name, c.env.stdinTTY, false)
+		if err != nil {
+			return err
+		}
+		changes = append(changes, change{name, v})
+		form[name] = v
+		// A password with a confirmation field (Remote Access Password, Auto AP PSK).
+		if _, ok := findControl(controls, name+"Confirm"); ok {
+			changes = append(changes, change{name + "Confirm", v})
+			form[name+"Confirm"] = v
 		}
 	}
 	formName := ""
