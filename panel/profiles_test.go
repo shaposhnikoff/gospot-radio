@@ -576,3 +576,188 @@ func TestDashboardShowsActiveProfile(t *testing.T) {
 		t.Fatal("not republished")
 	}
 }
+
+func replyProfileID(t *testing.T, body string) string {
+	t.Helper()
+	var out struct{ Profile profileSummary }
+	if err := json.Unmarshal([]byte(body), &out); err != nil || out.Profile.ID == "" {
+		t.Fatalf("no profile in %s", body)
+	}
+	return out.Profile.ID
+}
+
+type profileListView struct {
+	Active *struct {
+		ID       string
+		Name     string
+		Modified bool
+		Previous *struct{ ID, Name string }
+	}
+	Profiles []profileSummary
+}
+
+func profileList(t *testing.T, h *profileHelper) profileListView {
+	t.Helper()
+	code, body := profileCall(t, h, "GET", "/manage/api/profiles", "")
+	if code != 200 {
+		t.Fatal(code, body)
+	}
+	var v profileListView
+	if err := json.Unmarshal([]byte(body), &v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestProfilePinPreviousUpdateDuplicate(t *testing.T) {
+	profileEnv(t)
+	h := &profileHelper{st: standState(t)}
+	post := func(body string) (int, string) {
+		return profileCall(t, h, "POST", "/manage/api/profiles", body)
+	}
+	_, body := post(`{"action":"save","name":"B one","description":""}`)
+	one := replyProfileID(t, body)
+	exp, _ := loadProfile(one)
+	values := map[string]string{}
+	for k, v := range exp.Values {
+		values[k] = v
+	}
+	values["dmrColorCode"] = "7"
+	imp, _ := json.Marshal(map[string]any{"action": "import", "profile": profileExport{GoSpotProfile: 1, Name: "A two", Values: values}})
+	_, body = post(string(imp))
+	two := replyProfileID(t, body)
+
+	// Pin: stored in the profile, listed first, published by name for /kiosk.
+	if code, body := post(`{"action":"pin","id":"` + one + `"}`); code != 400 {
+		t.Fatalf("pin without the flag: %d %s", code, body)
+	}
+	before, _ := loadProfile(one)
+	if code, body := post(`{"action":"pin","id":"` + one + `","pinned":true}`); code != 200 || !strings.Contains(body, `"pinned":true`) {
+		t.Fatal(code, body)
+	}
+	if p, _ := loadProfile(one); !p.Pinned || !p.Updated.Equal(before.Updated) || !mapsEqual(p.Values, before.Values) {
+		t.Fatalf("pinned profile %+v", p)
+	}
+	if l := profileList(t, h); l.Profiles[0].ID != one || !l.Profiles[0].Pinned || l.Profiles[1].Pinned {
+		t.Fatalf("pinned not first: %+v", l.Profiles)
+	}
+	st := readProfileState(profileCfg.stateFile)
+	if st == nil || st.Name != "" || !slices.Equal(st.Pinned, []string{"B one"}) {
+		t.Fatalf("published %+v", st)
+	}
+	if dashboardProfile(st, radioConfigStamp()) != nil {
+		t.Fatal("a pin alone shows an active profile")
+	}
+	raw, _ := os.ReadFile(profileCfg.stateFile)
+	if strings.Contains(string(raw), one) || strings.Contains(string(raw), two) {
+		t.Fatalf("ids published: %s", raw)
+	}
+	// The export format is unchanged by the pin.
+	if _, body := profileCall(t, h, "GET", "/manage/api/profiles/export?id="+one, ""); strings.Contains(body, "pinned") {
+		t.Fatalf("pin exported: %s", body)
+	}
+
+	// Previous: apply one, then two; two remembers one; a re-apply keeps it.
+	apply := func(id string) {
+		t.Helper()
+		_, body := post(`{"action":"preview","id":"` + id + `"}`)
+		var pv profilePreview
+		json.Unmarshal([]byte(body), &pv)
+		if code, body := post(`{"action":"apply","id":"` + id + `","revision":"` + pv.Revision + `"}`); code != 200 {
+			t.Fatal(code, body)
+		}
+	}
+	apply(one)
+	if l := profileList(t, h); l.Active == nil || l.Active.ID != one || l.Active.Previous != nil {
+		t.Fatalf("after one: %+v", l.Active)
+	}
+	apply(two)
+	l := profileList(t, h)
+	if l.Active == nil || l.Active.ID != two || l.Active.Previous == nil || l.Active.Previous.ID != one || l.Active.Previous.Name != "B one" {
+		t.Fatalf("after two: %+v", l.Active)
+	}
+	apply(two)
+	if l := profileList(t, h); l.Active.Previous == nil || l.Active.Previous.ID != one {
+		t.Fatalf("re-apply lost the previous profile: %+v", l.Active)
+	}
+	if st := readProfileState(profileCfg.stateFile); st == nil || st.Name != "A two" || st.PrevID != "" || !slices.Equal(st.Pinned, []string{"B one"}) {
+		t.Fatalf("published %+v", st)
+	}
+
+	// Update: capture shows profile -> current, update needs the revision.
+	edit := h.st.Files["mmdvmhost"]["DMR"]
+	edit["ColorCode"] = "3"
+	h.st.Revision = "r9"
+	code, body := post(`{"action":"capture","id":"` + two + `"}`)
+	var cap profileCapture
+	json.Unmarshal([]byte(body), &cap)
+	if code != 200 || cap.Revision != "r9" || len(cap.Controls) != 1 || cap.Controls[0] != (profileControlChange{"dmrColorCode", "7", "3"}) {
+		t.Fatalf("capture: %d %s", code, body)
+	}
+	if code, _ := post(`{"action":"update","id":"` + two + `","revision":"r1"}`); code != 409 {
+		t.Fatalf("stale update: %d", code)
+	}
+	if p, _ := loadProfile(two); p.Values["dmrColorCode"] != "7" {
+		t.Fatal("stale update stored")
+	}
+	if code, body := post(`{"action":"update","id":"` + two + `","revision":"r9"}`); code != 200 || !strings.Contains(body, `"changed":1`) {
+		t.Fatal(code, body)
+	}
+	if p, _ := loadProfile(two); p.Values["dmrColorCode"] != "3" || !p.Updated.Equal(time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)) {
+		t.Fatalf("updated %+v", p)
+	}
+	if code, body := post(`{"action":"update","id":"0000000000000000","revision":"r9"}`); code != 404 {
+		t.Fatal(code, body)
+	}
+	if code, _ := post(`{"action":"capture","id":"` + two + `"}`); code != 200 {
+		t.Fatal(code)
+	}
+
+	// Duplicate: same values, new name, not pinned; a taken name is refused.
+	if code, _ := post(`{"action":"duplicate","id":"` + one + `","name":"a TWO"}`); code != 422 {
+		t.Fatalf("duplicate onto a taken name: %d", code)
+	}
+	code, body = post(`{"action":"duplicate","id":"` + one + `","name":"B one copy"}`)
+	if code != 200 {
+		t.Fatal(code, body)
+	}
+	dup, _ := loadProfile(replyProfileID(t, body))
+	if src, _ := loadProfile(one); dup.Pinned || !mapsEqual(dup.Values, src.Values) || dup.Description != src.Description {
+		t.Fatalf("duplicate %+v", dup)
+	}
+
+	// Rename and unpin republish the names; deleting the previous profile drops "Back to".
+	post(`{"action":"rename","id":"` + one + `","name":"B first","description":""}`)
+	if st := readProfileState(profileCfg.stateFile); !slices.Equal(st.Pinned, []string{"B first"}) {
+		t.Fatalf("rename not republished: %+v", st)
+	}
+	if code, _ := post(`{"action":"delete","id":"` + one + `"}`); code != 200 {
+		t.Fatal(code)
+	}
+	if l := profileList(t, h); l.Active.Previous != nil || readActiveProfile().PrevID != "" {
+		t.Fatalf("deleted previous profile still offered: %+v", l.Active)
+	}
+	if st := readProfileState(profileCfg.stateFile); st.Name != "A two" || len(st.Pinned) != 0 {
+		t.Fatalf("after delete %+v", st)
+	}
+	// Deleting the active profile with no pins left removes the published file.
+	post(`{"action":"delete","id":"` + two + `"}`)
+	if _, err := os.Stat(profileCfg.stateFile); !os.IsNotExist(err) {
+		t.Fatalf("state file kept: %v", err)
+	}
+}
+
+func TestDashboardShowsPinnedProfiles(t *testing.T) {
+	profileEnv(t)
+	os.WriteFile(profileCfg.stateFile, []byte(`{"name":"","pinned":["YSF 433.450","BM DMR"]}`), 0o644)
+	d := gatherDashboard(time.Now())
+	if d.Profile != nil || !slices.Equal(d.PinnedProfiles, []string{"YSF 433.450", "BM DMR"}) {
+		t.Fatalf("%+v %v", d.Profile, d.PinnedProfiles)
+	}
+	for _, bad := range []string{`{"name":"","pinned":["bad\u0007"]}`, `{"name":""}`, `{"name":" x"}`} {
+		os.WriteFile(profileCfg.stateFile, []byte(bad), 0o644)
+		if st := readProfileState(profileCfg.stateFile); st != nil {
+			t.Errorf("%s accepted: %+v", bad, st)
+		}
+	}
+}

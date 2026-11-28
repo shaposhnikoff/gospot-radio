@@ -6,6 +6,7 @@ import base64
 from hashlib import pbkdf2_hmac, sha256
 from ipaddress import ip_address
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -549,10 +550,13 @@ def exercise_modes(v, stand, origin, original):
 def exercise_profiles(v, stand, origin, original, folder):
     """PROF-01: configuration profiles. Profile A (DMR, simplex 438.800, colour
     code 1) and profile B (YSF on, 433.450, a YSF startup host) are saved from
-    the Configuration page, then switched on the Profiles page: diff, confirm,
-    apply; independent checks of the INIs, owners, modes and restarts; a
-    rollback on an injected failure; stale 409; export/import/rename/delete;
-    nothing secret in responses, the page or the export (desktop and phone)."""
+    the Configuration page, then switched on the Profiles page with the card's
+    Switch button and the confirm dialog: diff, confirm, apply; independent
+    checks of the INIs, owners, modes and restarts; a rollback on an injected
+    failure; stale 409; Update profile after a manual edit; pin (first in the
+    list, published for /kiosk); quick key; Back to the previous profile; the
+    admin header menu; export/import/rename/delete from the card menu; nothing
+    secret in responses, the page or the export (desktop and phone)."""
     host0, gw0 = original
     conf = stand_settings(stand)
     marker, ysf_file = "/etc/dstar-radio.mmdvmhost", conf["CONF_YSFGATEWAY"]
@@ -578,10 +582,19 @@ def exercise_profiles(v, stand, origin, original, folder):
                 raise AssertionError(f"{stage}: a secret is shown")
 
     def configuration():
-        v.command("/url", {"url": origin + "/manage/#expert"})
-        wait("menu", lambda: v.js("return !![...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Configuration')"))
-        v.js("[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Configuration').click()")
-        wait("configuration did not load", lambda: v.js("return document.querySelectorAll('.section h2').length > 3"), timeout=20)
+        for attempt in (1, 2):
+            v.command("/url", {"url": origin + "/manage/#expert"})
+            wait("menu", lambda: v.js("return !![...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Configuration')"))
+            v.js("[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Configuration').click()")
+            try:
+                wait("configuration did not load", lambda: v.js("return document.querySelectorAll('.section h2').length > 3"), timeout=20)
+                return
+            except AssertionError:
+                # Other stands starting change the host's Docker networks
+                # (net::ERR_NETWORK_CHANGED aborts the page's fetch). Retry once.
+                if attempt == 2:
+                    raise
+                print("configuration: not loaded (network change?); retrying once", flush=True)
 
     def config_apply():
         v.js("window.qaBeforeApply = 1; document.querySelector('.section input[value=\"Apply Changes\"]').click()")
@@ -599,7 +612,7 @@ def exercise_profiles(v, stand, origin, original, folder):
         configuration()
         for attempt in (1, 2):
             v.js("[...document.querySelectorAll('.header a')].find(a => a.textContent.trim() === 'Profiles').click()")
-            wait("profiles page", lambda: v.js("return !!document.querySelector('[data-testid=profile-list], [data-testid=profile-error]')"), timeout=15)
+            wait("profiles page", lambda: v.js("return !!document.querySelector('[data-testid=profile-count], [data-testid=profile-error]')"), timeout=15)
             err = v.js("return document.querySelector('[data-testid=profile-error]')?.innerText || ''")
             if not err:
                 return
@@ -620,7 +633,7 @@ def exercise_profiles(v, stand, origin, original, folder):
         profiles_page()
         v.type_into('input[aria-label="Profile name"]', name)
         v.type_into('input[aria-label="Profile description"]', description)
-        v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Save Profile').click()")
+        v.click("button[data-action=save]")
         ok, err = message()
         if err or "saved" not in ok:
             raise AssertionError(f"save {name}: {err or ok}")
@@ -636,21 +649,47 @@ def exercise_profiles(v, stand, origin, original, folder):
                 out[p["name"]] = p
         return out
 
+    card = lambda name: f'article[data-profile="{name}"]'
+
     def row(name):
-        wait(f"profile row {name}", lambda: v.js("return !!document.querySelector(`tr[data-profile=\"${arguments[0]}\"]`)", name), timeout=15)
+        wait(f"profile card {name}", lambda: v.js("return !!document.querySelector(arguments[0])", card(name)), timeout=15)
+
+    def menu(name, action):
+        # The card's "…" menu, then one of its items.
+        v.click(card(name) + " [data-action=menu]")
+        wait("card menu", lambda: v.js("return !!document.querySelector(arguments[0])", card(name) + " [role=menu]"), timeout=5)
+        v.click(card(name) + f" [role=menu] [data-action={action}]")
+
+    def shown_preview():
+        wait("difference shown", lambda: v.js("return !!document.querySelector('dialog[open] [data-testid=profile-preview]')"), timeout=20)
+        text = v.js("return document.querySelector('dialog[open]').innerText")
+        no_secret("preview on the page", text)
+        return text
 
     def preview(name):
         profiles_page()
         row(name)
-        v.js("document.querySelector(`tr[data-profile=\"${arguments[0]}\"] input[data-action=activate]`).click()", name)
-        wait("difference shown", lambda: v.js("return !!document.querySelector('[data-testid=profile-preview]')"), timeout=20)
-        text = v.js("return document.querySelector('[data-testid=profile-preview]').innerText")
-        no_secret("preview on the page", text)
-        return text
+        # The card's Switch button; the active card has none: its menu re-applies.
+        if v.js("return !!document.querySelector(arguments[0])", card(name) + " [data-action=activate]"):
+            v.click(card(name) + " [data-action=activate]")
+        else:
+            menu(name, "reapply")
+        return shown_preview()
 
     def confirm():
-        v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Confirm Activate').click()")
+        v.click("dialog[open] [data-action=confirm]")
         return message()
+
+    def cancel_dialog():
+        v.js("[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent.trim() === 'Cancel').click()")
+        wait("dialog closed", lambda: v.js("return !document.querySelector('dialog[open]')"), timeout=5)
+
+    def press(k):
+        v.cdp("Input.dispatchKeyEvent", {"type": "keyDown", "key": k, "code": "Digit" + k, "text": k, "windowsVirtualKeyCode": ord(k)})
+        v.cdp("Input.dispatchKeyEvent", {"type": "keyUp", "key": k, "code": "Digit" + k, "windowsVirtualKeyCode": ord(k)})
+
+    def hero():
+        return v.js("return document.querySelector('[data-testid=profile-active]').innerText")
 
     def dashboard():
         return v.command('/execute/async', {'script': """const done = arguments[arguments.length - 1];
@@ -811,16 +850,113 @@ def exercise_profiles(v, stand, origin, original, folder):
         "return document.querySelector('[data-testid=dashboard-profile]')?.innerText || ''"), timeout=15)
     edit_ini(stand, "/etc/MMDVM-Host.ini", "s/^Beacons=1$/Beacons=0/")
 
+    # 8a. ON AIR card: A is active, modified, and offers "Back to" B.
+    profiles_page()
+    text = hero()
+    for fragment in ("ON AIR", "BM DMR 438.800", "modified", "438.800 000 MHz simplex", "Back to YSF 433.450", "Unsaved changes"):
+        assert fragment in text, (fragment, text)
+    equal("active card marked", v.js("return !!document.querySelector(arguments[0])", card("BM DMR 438.800") + " [data-testid=profile-is-active]"), True)
+
+    # 8b. Update profile: a manual edit of a profile setting goes into A, then back.
+    def update_profile(want_rows):
+        profiles_page()
+        v.click("button[data-action=update]")
+        wait("update difference", lambda: v.js("return !!document.querySelector('dialog[open] [data-testid=profile-update]')"), timeout=20)
+        dialog_text = v.js("return document.querySelector('dialog[open]').innerText")
+        no_secret("update dialog", dialog_text)
+        for fragment in want_rows:
+            assert fragment in dialog_text, (fragment, dialog_text)
+        before, restarts = triple(), stand.restarts()
+        v.click("dialog[open] [data-action=confirm-update]")
+        ok, err = message()
+        if err or "updated" not in ok:
+            raise AssertionError("update: " + (err or ok))
+        equal("update writes no radio file", triple(), before)
+        equal("update restarts nothing", stand.restarts(), restarts)
+        wait("banner gone after the update", lambda: not v.js("return !!document.querySelector('[data-testid=profile-unsaved]')"), timeout=10)
+        wait("not modified after the update", lambda: (dashboard() or {}).get("Modified") is False, timeout=10)
+
+    edit_ini(stand, "/etc/MMDVM-Host.ini", "/^\\[DMR\\]$/,/^\\[/ s/^ColorCode=1$/ColorCode=2/")
+    update_profile(["dmrColorCode\t1\t2"])
+    equal("A updated: colour code", stored()["BM DMR 438.800"]["values"].get("dmrColorCode"), "2")
+    edit_ini(stand, "/etc/MMDVM-Host.ini", "/^\\[DMR\\]$/,/^\\[/ s/^ColorCode=2$/ColorCode=1/")
+    update_profile(["dmrColorCode\t2\t1"])
+    equal("A updated back: the original values", stored()["BM DMR 438.800"]["values"], a["values"])
+    equal("radio files after the manual edits", triple(), a2)
+
+    # 8c. Pin B: stored with the profile, listed first (quick key 1), published for /kiosk.
+    profiles_page()
+    v.click(card("YSF 433.450") + " [data-action=pin]")
+    ok, err = message()
+    if err or "pinned" not in ok:
+        raise AssertionError("pin: " + (err or ok))
+    equal("B pinned on disk", stored()["YSF 433.450"].get("pinned"), True)
+    equal("A not pinned on disk", "pinned" in stored()["BM DMR 438.800"], False)
+    equal("pinned first", v.js("return [...document.querySelectorAll('article[data-profile]')].map(a => a.dataset.profile)"),
+          ["YSF 433.450", "BM DMR 438.800"])
+    equal("quick key of the pinned card", v.js("return document.querySelector(arguments[0]).innerText", card("YSF 433.450") + " .qk").split(), ["Quick", "key", "1"])
+    published = json.loads(stand.read(state_file))
+    equal("published pinned names", published.get("pinned"), ["YSF 433.450"])
+    assert "id" not in published and "prevId" not in published, published
+    code, body = panel_get(stand, "/api/dashboard")
+    equal("status panel lists the pinned profile for /kiosk", (code, json.loads(body).get("PinnedProfiles")), (200, ["YSF 433.450"]))
+
+    # 8d. Admin header menu: pinned first, a choice opens the same confirm; Cancel writes nothing.
+    v.command("/url", {"url": origin + "/manage/"})
+    wait("header profile menu", lambda: v.js("return !!document.querySelector('.profile-toggle')"), timeout=15)
+    v.click(".profile-toggle")
+    equal("header menu order", v.js("return [...document.querySelectorAll('.pmenu [data-profile]')].map(b => b.dataset.profile)"),
+          ["YSF 433.450", "BM DMR 438.800"])
+    v.click('.pmenu [data-profile="YSF 433.450"]')
+    text = shown_preview()
+    assert "Switch to YSF 433.450?" in text and "mmdvmhost [System Fusion] Enable" in text, text
+    cancel_dialog()
+    equal("header menu cancel writes nothing", triple(), a2)
+    equal("header menu cancel restarts nothing", stand.restarts(), history)
+
+    # 8e. Quick key: ignored while typing, then 1 opens the switch to B; confirm applies it.
+    profiles_page()
+    v.type_into('input[aria-label="Profile name"]', "1")
+    time.sleep(0.5)
+    equal("quick key while typing", v.js("return !!document.querySelector('dialog[open]')"), False)
+    v.type_into('input[aria-label="Profile name"]', "")
+    v.js("document.activeElement.blur()")
+    press("1")
+    text = shown_preview()
+    assert "Switch to YSF 433.450?" in text, text
+    ok, err = confirm()
+    if err or "applied" not in ok:
+        raise AssertionError("quick key switch: " + (err or ok))
+    history += RESTARTS
+    equal("quick key switch restarts", stand.restarts(), history)
+    equal("quick key switch = B", triple(), b1)
+    equal("dashboard profile after the quick key", (dashboard() or {}).get("Name"), "YSF 433.450")
+
+    # 8f. Back to the previous profile (A) from the ON AIR card.
+    profiles_page()
+    assert "Back to BM DMR 438.800" in hero(), hero()
+    v.click("button[data-action=back]")
+    text = shown_preview()
+    assert "Switch to BM DMR 438.800?" in text, text
+    ok, err = confirm()
+    if err or "applied" not in ok:
+        raise AssertionError("back to A: " + (err or ok))
+    history += RESTARTS
+    equal("back to A restarts", stand.restarts(), history)
+    equal("back to A byte-identical", triple(), a2)
+    wait("Back to B offered", lambda: "Back to YSF 433.450" in hero(), timeout=10)
+
     # 9. Export, import under another name, rename, delete.
     profiles_page()
     row("BM DMR 438.800")
     saved = folder / "GoSpot_Profile_BM_DMR_438.800.json"
     saved.unlink(missing_ok=True)
+    v.click(card("BM DMR 438.800") + " [data-action=menu]")
     status, body = v.command('/execute/async', {'script': """const done = arguments[arguments.length - 1];
-      fetch(document.querySelector('tr[data-profile="BM DMR 438.800"] a.export').href).then(async r =>
+      fetch(document.querySelector('article[data-profile="BM DMR 438.800"] a.export').href).then(async r =>
         done([r.status, r.headers.get('Content-Disposition') + '\\n' + await r.text()]))""", 'args': []})
     equal("export response", (status, body.split("\n", 1)[0]), (200, f'attachment; filename="{saved.name}"'))
-    v.click('tr[data-profile="BM DMR 438.800"] a.export')
+    v.click(card("BM DMR 438.800") + ' a.export')
     try:
         wait("browser download of the profile", lambda: saved.exists() and saved.stat().st_size > 0, timeout=15)
     except AssertionError:
@@ -831,8 +967,9 @@ def exercise_profiles(v, stand, origin, original, folder):
     equal("export values", exported["values"], a["values"])
     no_secret("export", saved.read_bytes())
     v.choose_file("#profile-import-file", saved)
+    wait("chosen file shown", lambda: v.js("return !!document.querySelector('input[aria-label=\"Import name\"]')"), timeout=5)
     v.type_into('input[aria-label="Import name"]', "Imported A")
-    v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Import Profile').click()")
+    v.click("button[data-action=import]")
     ok, err = message()
     if err or "imported" not in ok:
         raise AssertionError("import: " + (err or ok))
@@ -843,14 +980,15 @@ def exercise_profiles(v, stand, origin, original, folder):
     assert "confCallsign" in body, body
     profiles_page()
     row("Imported A")
-    v.js("document.querySelector('tr[data-profile=\"Imported A\"] input[value=Rename]').click()")
-    v.type_into('input[aria-label="New name"]', "Imported A2")
-    v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Save').click()")
+    menu("Imported A", "rename")
+    v.type_into('dialog[open] input[aria-label="New name"]', "Imported A2")
+    v.click("dialog[open] [data-action=rename-save]")
     ok, err = message()
     if err or "renamed" not in ok:
         raise AssertionError("rename: " + (err or ok))
     row("Imported A2")
-    v.js("window.confirm = () => true; document.querySelector('tr[data-profile=\"Imported A2\"] input[value=Delete]').click()")
+    menu("Imported A2", "delete")
+    v.click("dialog[open] [data-action=confirm-delete]")
     ok, err = message()
     if err or "deleted" not in ok:
         raise AssertionError("delete: " + (err or ok))
@@ -872,19 +1010,47 @@ def exercise_profiles(v, stand, origin, original, folder):
         preview("YSF 433.450")
         equal(f"{width} px horizontal overflow", v.js("return document.documentElement.scrollWidth <= window.innerWidth"), True)
         equal(f"{width} px difference rows", v.js("return document.querySelectorAll('[data-testid=profile-diff] tr').length > 3"), True)
-        v.js("[...document.querySelectorAll('input[type=button]')].find(b => b.value === 'Cancel').click()")
+        equal(f"{width} px dialog inside the screen", v.js(
+            "const r = document.querySelector('dialog[open]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth"), True)
+        cancel_dialog()
     v.cdp("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": False})
     equal("cancelled preview writes nothing", triple(), a2)
+
+    # Documentation pictures (PROFILES_SCREENSHOTS=<dir>), after every check:
+    # two duplex profiles (RX 1 Hz below TX) and A modified by a manual edit.
+    shots = os.environ.get("PROFILES_SCREENSHOTS")
+    if shots:
+        base = {k: v_ for k, v_ in a["values"].items() if k != "confFREQ"}
+        for name, desc, extra in (("DMR duplex", "", {}),
+                                  ("Multimode", "Club repeater", {"MMDVMModeDSTAR": "ON", "MMDVMModeFUSION": "ON", "MMDVMModeNXDN": "ON"})):
+            values = dict(base, confFREQrx="438.799999", confFREQtx="438.800000", **extra)
+            status, body = api({"action": "import", "profile": {"gospotProfile": 1, "name": name, "description": desc, "values": values}})
+            equal(f"screenshot profile {name}", status, 200)
+        edit_ini(stand, "/etc/MMDVM-Host.ini", "s/^Beacons=0$/Beacons=1/")
+        for fname, (width, height, mobile) in (("profiles", (1280, 900, False)), ("profiles-mobile", (390, 844, True))):
+            v.cdp("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": mobile})
+            profiles_page()
+            row("Multimode")
+            time.sleep(1)
+            full = v.js("return document.documentElement.scrollHeight")
+            data = v.cdp("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True,
+                                                    "clip": {"x": 0, "y": 0, "width": width, "height": full, "scale": 1}})["data"]
+            Path(shots, fname + ".png").write_bytes(base64.b64decode(data))
+            print(f"saved {shots}/{fname}.png", flush=True)
+        v.cdp("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": False})
     stand.exec("rm", "-f", marker)
     sha = lambda t: ", ".join(f"{Path(f).name} {sha256(x).hexdigest()[:16]}" for f, x in zip(files, t))
     print("PASS Chromium profiles (PROF-01): profile A (DMR, 438.800 MHz, CC1) and B (YSF on, DMR off, 433.450 MHz, "
           "startup YSF00001) saved from the Configuration page as gospot-wizard 0600 JSON with only PROFILE_CONTROLS; "
-          f"apply A, B, A through difference -> Confirm Activate: B changed only {sorted(got)}, equal to the state "
+          f"apply A, B, A through the card's Switch -> confirm dialog: B changed only {sorted(got)}, equal to the state "
           "Configuration made; callsign, IDs, [Modem], DMRGateway network and owners/modes unchanged; each apply "
           "restarted DMRGateway then MMDVMHost; A -> B -> A byte-identical (" + sha(a2) + "); first A vs the original A "
           f"state differs only in {extra_a or 'nothing'}; identical apply writes and restarts nothing; injected MMDVMHost "
           "failure rolled back with the error shown and the active profile kept; stale difference 409; dashboard and "
-          "admin header show the profile and '(modified)'; export/import (unknown control 422)/rename/delete; no secret "
+          "admin header show the profile and '(modified)'; ON AIR card with 'modified' and Back to; Update profile "
+          "after a manual ColorCode edit stores 2 then 1 (no write, no restart); pin stored, first, published for /kiosk; "
+          "admin header menu opens the same confirm; quick key ignored while typing, 1 switches to B; Back to A "
+          "byte-identical; export/import (unknown control 422)/rename/delete from the card menu; no secret "
           "in responses, page or export; 1280 px and 390 px without horizontal scroll", flush=True)
 
 
@@ -2612,6 +2778,26 @@ while not os.path.exists('/run/gospot-qa/stop-sampler'):
     same_pair("guards write nothing", stand.pair(), current)
     equal("guards restart nothing", stand.restarts(), history)
 
+    # 4a. Profiles (PROF-01): save, pin/unpin, update after a manual edit, delete;
+    # none of them writes a radio file or restarts a service.
+    print("cli step: 4a. gospot profiles save, pin, unpin, update, delete", flush=True)
+    current = stand.pair()
+    gospot("profiles", "save", "CLI profile", "--description", "from the CLI")
+    gospot("profiles", "pin", "cli PROFILE")
+    out, _ = gospot("--json", "profiles", "list")
+    mine = [p for p in json.loads(out)["profiles"] if p["name"] == "CLI profile"]
+    equal("CLI profile pinned and first", (len(mine), mine[0]["pinned"], json.loads(out)["profiles"][0]["name"]), (1, True, "CLI profile"))
+    out, _ = gospot("profiles", "list")
+    assert "pin" in out.split("\n")[1], out
+    gospot("profiles", "unpin", "CLI profile")
+    out, _ = gospot("profiles", "update", "CLI profile", "--yes")
+    assert "updated" in out, out
+    gospot("profiles", "delete", "CLI profile", "--yes")
+    out, _ = gospot("--json", "profiles", "list")
+    equal("CLI profile deleted", [p["name"] for p in json.loads(out)["profiles"]], [])
+    same_pair("profile commands write no radio file", stand.pair(), current)
+    equal("profile commands restart nothing", stand.restarts(), history)
+
     # 5. No secret in process arguments, environments or logs.
     stand.exec("touch", "/run/gospot-qa/stop-sampler")
     time.sleep(0.3)
@@ -2632,7 +2818,7 @@ while not os.path.exists('/run/gospot-qa/stop-sampler'):
           "(DMRGateway then MMDVMHost; MMDVMHost), the page shows the CLI's value, an invalid value is 422 with no write; "
           "the BrandMeister key read from stdin gives the same /etc/bmapi.key bytes, owner and mode as the page; "
           "without sudo the management commands refuse with the unmasked \"run it with sudo\" message; power, factory-reset and restore refuse without --yes; "
-          "service restart reports the missing API route; the key and the admin password never appeared in "
+          "service restart reports the missing API route; profiles save/pin/unpin/update/delete write and restart nothing; the key and the admin password never appeared in "
           f"{samples} sampled process command lines and environments, the CLI output or the logs", flush=True)
 
 

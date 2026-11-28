@@ -1,0 +1,76 @@
+/* Profiles page (PROF-01) and its dialogs: one small design system, scoped
+   to .pf-scope and the dialogs. The classic frame styles every table, link
+   and input inside it, so the rules here are deliberately more specific. */
+
+.pf-scope, dialog.sheet {
+  --pf-bg: #f4f3f1;
+  --pf-card: #ffffff;
+  --pf-ink: #1d1b19;
+  --pf-muted: #6b6661;
+  --pf-line: #e4e1dc;
+  --pf-line-strong: #d3cfc8;
+  --pf-red: color-mix(in srgb, var(--ps-banners, #dd4b39) 86%, #000);
+  --pf-red-hover: color-mix(in srgb, var(--ps-banners, #dd4b39) 72%, #000);
+  --pf-green: #1f9d55;
+  --pf-amber-bg: #fdf6e3;
+  --pf-amber-line: #ecd9a0;
+  --pf-amber-ink: #6f4c00;
+  --pf-focus: #2f6fdb;
+  --pf-mono: ui-monospace, "SFMono-Regular", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+}
+
+.pf-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box;
+  min-height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--pf-line-strong);
+  background: var(--pf-card); color: var(--pf-ink); font: 600 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.pf-btn:hover { background: #f6f5f3; }
+.pf-btn.primary { background: var(--pf-red); border-color: var(--pf-red); color: #fff; }
+.pf-btn.primary:hover { background: var(--pf-red-hover); border-color: var(--pf-red-hover); }
+.pf-btn.ghost { background: transparent; border-color: transparent; }
+.pf-btn.ghost:hover { background: rgba(0, 0, 0, .05); }
+.pf-btn.danger { background: #b42318; border-color: #b42318; color: #fff; }
+.pf-btn:disabled { opacity: .55; cursor: default; }
+.pf-btn svg { flex: none; }
+.pf-scope .pf-btn:focus-visible, dialog.sheet .pf-btn:focus-visible { outline: 3px solid var(--pf-focus); outline-offset: 2px; }
+
+.pf-chip {
+  display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px;
+  font: 600 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; white-space: nowrap;
+  background: #eeeeee; color: #444;
+}
+.pf-chip.mode-dmr { background: #e6eefc; color: #1f4fbf; }
+.pf-chip.mode-dstar { background: #efe8fb; color: #6b36c7; }
+.pf-chip.mode-fusion { background: #e3f5ee; color: #13795b; }
+.pf-chip.mode-nxdn { background: #fdeee2; color: #b4470c; }
+.pf-chip.mode-p25 { background: #e5f3f8; color: #0f6a85; }
+.pf-chip.mode-m17 { background: #fbe9f1; color: #a8326a; }
+.pf-chip.mode-pocsag { background: #f1f0e6; color: #5e5915; }
+.pf-chip.modified { background: #fbefcf; color: #7a5300; }
+
+/* "was -> will be" tables in the dialogs (beat .gospot-frame table). */
+.pf-table.pf-table.pf-table {
+  width: 100%; border: 1px solid var(--pf-line); border-collapse: separate; border-spacing: 0; border-radius: 10px;
+  background: var(--pf-card); color: var(--pf-ink); white-space: normal; text-align: left; overflow: hidden;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 6px 0 12px;
+}
+.pf-table.pf-table.pf-table tr:nth-child(n) { background: var(--pf-card); }
+.pf-table.pf-table.pf-table th:nth-child(n) {
+  background: #f6f5f3; color: var(--pf-muted); text-shadow: none; border: 0; border-bottom: 1px solid var(--pf-line);
+  font: 600 12px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; text-transform: uppercase; letter-spacing: .03em;
+  padding: 8px 10px; text-align: left;
+}
+.pf-table.pf-table.pf-table td:nth-child(n) {
+  color: var(--pf-ink); border: 0; border-top: 1px solid var(--pf-line); padding: 7px 10px; vertical-align: top;
+  font: 13px/1.4 var(--pf-mono); overflow-wrap: anywhere;
+}
+.pf-table.pf-table.pf-table tr:nth-child(2) td { border-top: 0; }
+.pf-table.pf-table.pf-table td.arrow { color: var(--pf-muted); }
+
+.pf-note { color: var(--pf-muted); margin: 6px 0; }
+.pf-alert {
+  display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; margin: 0 0 12px;
+  border: 1px solid #f1b8b2; background: #fdecea; color: #8a1c12;
+}
+.pf-ok { border-color: #b7dfc6; background: #ebf7ef; color: #165c32; }

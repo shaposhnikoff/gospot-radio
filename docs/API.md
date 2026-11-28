@@ -257,6 +257,7 @@ if encoding fails.
 | `Theme` | CSS Tool colours (hex without `#`) and lookup service |
 | `Monitor` | Only when the network status monitor runs (`MONITOR_ENABLE=1`) and its state is fresh: `Action` (`restart`/`notify`), `Paused` (settling after a change), `Down` (modes reported down, same objects as [`/manage/api/monitor`](#get-manageapimonitor)) |
 | `Profile` | Only after a configuration profile was applied (PROF-01): `Name`, `AppliedAt` (UTC) and `Modified` (`true` once a radio configuration file changed after the apply); see [Profiles](#profiles-get-post-manageapiprofiles-get-manageapiprofilesexport) |
+| `PinnedProfiles` | Only when profiles are pinned: their names, pinned order (shown on `/kiosk`) |
 
 Row fields (`Heard`, `Local`): `time` call start (UTC), `clock`, `mode`
 (`DMR Slot 2`, `D-Star`, `YSF`, `P25`, `NXDN`, `M17`, `POCSAG`), `callsign`,
@@ -774,15 +775,23 @@ Station settings and passwords are never part of a profile.
 ```json
 {"csrf": "…", "limit": 32,
  "controls": ["MMDVMModeDMR", "MMDVMModeFUSION", "confFREQ", "dmrColorCode", "ysfStartupHost", "…"],
- "active": {"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "appliedAt": "2026-11-28T00:46:50Z", "modified": false},
- "profiles": [{"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "description": "DMR, CC1",
-               "created": "2026-11-28T00:45:10Z", "updated": "2026-11-28T00:45:10Z",
-               "controls": 21, "modes": ["DMR"], "frequency": "438.800000 MHz"}]}
+ "active": {"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "appliedAt": "2026-11-28T00:46:50Z", "modified": false,
+            "previous": {"id": "9a0be1c27d5e4f10", "name": "YSF 433.450"}},
+ "profiles": [{"id": "9a0be1c27d5e4f10", "name": "YSF 433.450", "description": "",
+               "created": "2026-11-28T00:40:02Z", "updated": "2026-11-28T00:40:02Z", "controls": 18, "modes": ["FUSION"],
+               "frequency": "433.450000 MHz", "rx": "433.450000", "tx": "433.450000", "pinned": true},
+              {"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "description": "DMR, CC1",
+               "created": "2026-11-28T00:45:10Z", "updated": "2026-11-28T00:45:10Z", "controls": 21, "modes": ["DMR"],
+               "frequency": "438.800000 MHz", "rx": "438.800000", "tx": "438.800000", "pinned": false}]}
 ```
 
 `active` is `null` before the first apply; `modified` is `true` once a radio
-configuration file changed after it. `controls` in a profile is the number of
-stored values; `modes` the mode switches it turns on (`DMR`, `FUSION`, …).
+configuration file changed after it; `previous` (only while that profile
+exists) is the profile active before it, for "Back to". The list is pinned
+profiles first, then by name. `controls` in a profile is the number of stored
+values; `modes` the mode switches it turns on (`DMR`, `FUSION`, …); `rx` and
+`tx` the stored frequency in MHz (equal on a simplex profile; `frequency`
+starts with `RX` on a duplex one); `pinned` the pin flag.
 
 `POST /manage/api/profiles` takes `{"action": …}`:
 
@@ -819,6 +828,23 @@ stored values; `modes` the mode switches it turns on (`DMR`, `FUSION`, …).
   (`operation failed; previous settings restored`).
 * `{"action": "import", "profile": {"gospotProfile": 1, "name": "…", "description": "…", "values": {"<control>": "<value>"}}}`
   stores an exported profile as a new one → `{"ok": true, "profile": {…}}`.
+* `{"action": "pin", "id": "…", "pinned": true|false}` sets the pin flag
+  (stored in the profile; values and `updated` unchanged) and republishes the
+  pinned names for the status panel → `{"ok": true, "profile": {…}}`; `400`
+  without `pinned`.
+* `{"action": "duplicate", "id": "…", "name": "…"}` stores a copy (same
+  values and description, not pinned) under a new name →
+  `{"ok": true, "profile": {…}}`.
+* `{"action": "capture", "id": "…"}` shows, without writing, what `update`
+  would store: the values the Configuration page shows now against the
+  profile's →
+  `{"revision": "89d96d5f…", "controls": [{"control": "dmrColorCode", "from": "1", "to": "2"}]}`
+  (`from` the profile, `to` now; `(not stored)` for a missing side).
+* `{"action": "update", "id": "…", "revision": "<from capture>"}` replaces
+  the profile's values with the current ones (as `save` takes them); for the
+  active profile the record takes the current stamp, so `modified` is `false`
+  again. The radio is not changed → `{"ok": true, "profile": {…}, "changed": <rows of capture>}`;
+  `409` when the configuration changed since `capture`.
 
 Codes: `400` unknown action or field, `403` CSRF, `404` unknown id, `415` not
 JSON, `422` invalid name, description or value, a control not in
@@ -1201,3 +1227,7 @@ the status code.
   port is gone (`/` redirects to `/manage/`); `POST /manage/api/config` takes
   JSON with the `X-GoSpot-CSRF` header and answers `204` instead of the form
   `POST /` with a `csrf` field and `303`.
+* 2026-11-28 — PROF-01 page redesign: `POST /manage/api/profiles` gains
+  `pin`, `duplicate`, `capture` and `update`; the list gives `rx`, `tx` and
+  `pinned` per profile (pinned first) and `active.previous`;
+  `/api/dashboard` gains `PinnedProfiles`. The export format is unchanged.

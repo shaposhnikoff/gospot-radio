@@ -260,6 +260,7 @@ adminpass
 | `Theme` | Цвета CSS Tool (hex без `#`) и сервис поиска позывных |
 | `Monitor` | Только если монитор сетей работает (`MONITOR_ENABLE=1`) и его состояние свежее: `Action` (`restart`/`notify`), `Paused` (пауза после изменения), `Down` (режимы, признанные упавшими, те же объекты, что в [`/manage/api/monitor`](#get-manageapimonitor)) |
 | `Profile` | Только после применения профиля конфигурации (PROF-01): `Name`, `AppliedAt` (UTC) и `Modified` (`true`, как только файл радиоконфигурации изменился после применения); см. [Профили](#профили-get-post-manageapiprofiles-get-manageapiprofilesexport) |
+| `PinnedProfiles` | Только когда есть закреплённые профили: их имена в порядке закрепления (показываются на `/kiosk`) |
 
 Поля строки (`Heard`, `Local`): `time` — начало вызова (UTC), `clock`, `mode`
 (`DMR Slot 2`, `D-Star`, `YSF`, `P25`, `NXDN`, `M17`, `POCSAG`), `callsign`,
@@ -781,15 +782,23 @@ gs_admin /manage/api/backup/classic -o gospot-backup.zip
 ```json
 {"csrf": "…", "limit": 32,
  "controls": ["MMDVMModeDMR", "MMDVMModeFUSION", "confFREQ", "dmrColorCode", "ysfStartupHost", "…"],
- "active": {"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "appliedAt": "2026-11-28T00:46:50Z", "modified": false},
- "profiles": [{"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "description": "DMR, CC1",
-               "created": "2026-11-28T00:45:10Z", "updated": "2026-11-28T00:45:10Z",
-               "controls": 21, "modes": ["DMR"], "frequency": "438.800000 MHz"}]}
+ "active": {"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "appliedAt": "2026-11-28T00:46:50Z", "modified": false,
+            "previous": {"id": "9a0be1c27d5e4f10", "name": "YSF 433.450"}},
+ "profiles": [{"id": "9a0be1c27d5e4f10", "name": "YSF 433.450", "description": "",
+               "created": "2026-11-28T00:40:02Z", "updated": "2026-11-28T00:40:02Z", "controls": 18, "modes": ["FUSION"],
+               "frequency": "433.450000 MHz", "rx": "433.450000", "tx": "433.450000", "pinned": true},
+              {"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "description": "DMR, CC1",
+               "created": "2026-11-28T00:45:10Z", "updated": "2026-11-28T00:45:10Z", "controls": 21, "modes": ["DMR"],
+               "frequency": "438.800000 MHz", "rx": "438.800000", "tx": "438.800000", "pinned": false}]}
 ```
 
 `active` — `null` до первого применения; `modified` — `true`, как только файл
-радиоконфигурации изменился после него. `controls` в профиле — число
-сохранённых значений; `modes` — включаемые им режимы (`DMR`, `FUSION`, …).
+радиоконфигурации изменился после него; `previous` (пока такой профиль
+существует) — профиль, активный до него, для «Back to». В списке сначала
+закреплённые профили, затем по имени. `controls` в профиле — число
+сохранённых значений; `modes` — включаемые им режимы (`DMR`, `FUSION`, …);
+`rx` и `tx` — сохранённая частота в МГц (у симплексного профиля равны; у
+дуплексного `frequency` начинается с `RX`); `pinned` — признак закрепления.
 
 `POST /manage/api/profiles` принимает `{"action": …}`:
 
@@ -827,6 +836,23 @@ gs_admin /manage/api/backup/classic -o gospot-backup.zip
   (`operation failed; previous settings restored`).
 * `{"action": "import", "profile": {"gospotProfile": 1, "name": "…", "description": "…", "values": {"<элемент>": "<значение>"}}}`
   сохраняет экспортированный профиль как новый → `{"ok": true, "profile": {…}}`.
+* `{"action": "pin", "id": "…", "pinned": true|false}` ставит или снимает
+  закрепление (хранится в профиле; значения и `updated` не меняются) и заново
+  публикует имена закреплённых для панели статуса →
+  `{"ok": true, "profile": {…}}`; без `pinned` — `400`.
+* `{"action": "duplicate", "id": "…", "name": "…"}` сохраняет копию (те же
+  значения и описание, без закрепления) под новым именем →
+  `{"ok": true, "profile": {…}}`.
+* `{"action": "capture", "id": "…"}` без записи показывает, что сохранит
+  `update`: значения, которые сейчас показывает страница Configuration,
+  против значений профиля →
+  `{"revision": "89d96d5f…", "controls": [{"control": "dmrColorCode", "from": "1", "to": "2"}]}`
+  (`from` — профиль, `to` — сейчас; `(not stored)` — значения нет).
+* `{"action": "update", "id": "…", "revision": "<из capture>"}` заменяет
+  значения профиля текущими (так же, как их берёт `save`); у активного
+  профиля запись получает текущую отметку, и `modified` снова `false`. Радио
+  не меняется → `{"ok": true, "profile": {…}, "changed": <строк capture>}`;
+  `409` — конфигурация изменилась после `capture`.
 
 Коды: `400` — неизвестное действие или поле, `403` — CSRF, `404` —
 неизвестный id, `415` — не JSON, `422` — неверные имя, описание или
@@ -1213,3 +1239,7 @@ Hoseline, API страницы Station Settings (`/manage/api/config`), спис
   управления больше нет (`/` перенаправляет на `/manage/`);
   `POST /manage/api/config` принимает JSON с заголовком `X-GoSpot-CSRF` и
   отвечает `204` вместо формы `POST /` с полем `csrf` и `303`.
+* 2026-11-28 — переделка страницы PROF-01: в `POST /manage/api/profiles`
+  добавлены `pin`, `duplicate`, `capture` и `update`; список отдаёт `rx`, `tx`
+  и `pinned` у каждого профиля (закреплённые первыми) и `active.previous`;
+  в `/api/dashboard` добавлено `PinnedProfiles`. Формат экспорта прежний.

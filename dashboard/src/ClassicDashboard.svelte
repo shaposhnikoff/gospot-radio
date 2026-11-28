@@ -12,6 +12,8 @@
   import DStarPanels from './DStarPanels.svelte';
   import DStarLinkManager from './DStarLinkManager.svelte';
   import { dstarVisibility } from './dstar';
+  import ProfileSwitch from './ProfileSwitch.svelte';
+  import { loadProfiles, type ProfileSummary, type SwitchTarget } from './profiles';
 
   // admin: the /admin/ variant of index.php, served by the HTTPS management UI.
   let { admin = false }: { admin?: boolean } = $props();
@@ -23,6 +25,18 @@
   let operator = $state('/');
   let d = $state<Dashboard | null>(null);
   let failed = $state(false);
+  // Admin header: the profile menu (pinned first) for a quick switch through
+  // the same "was -> will be" confirm as the Profiles page.
+  let plist = $state<ProfileSummary[]>([]);
+  let pcsrf = $state('');
+  let pactive = $state('');
+  let pmenu = $state(false);
+  let pswitch = $state<SwitchTarget | null>(null);
+  let presult = $state<{ message?: string; error?: string } | null>(null);
+  async function loadPlist() {
+    const r = await loadProfiles();
+    if (r.ok) { plist = r.data.profiles; pcsrf = r.data.csrf; pactive = r.data.active?.id ?? ''; }
+  }
   const dstar = $derived(dstarVisibility(d?.Controller, d?.DStarInfo, admin));
   const pairs = <T,>(items: T[] | null) => {
     const out: T[][] = [];
@@ -55,7 +69,13 @@
       try { sys = await readJSON('/manage/api/system') as SystemInfo; } catch { /* keep the last values */ }
       if (!stop) sysTimer = setTimeout(pollSystem, 15000);
     }
+    const closeMenu = (e: Event) => {
+      if (pmenu && (e.type === 'click' ? !(e.target as Element | null)?.closest?.('.profile-menu') : (e as KeyboardEvent).key === 'Escape')) pmenu = false;
+    };
     if (admin) {
+      void loadPlist();
+      window.addEventListener('click', closeMenu);
+      window.addEventListener('keydown', closeMenu);
       void pollSystem();
       void readJSON('/runtime.json').then(c => {
         const port = c && typeof c === 'object' && 'operatorPort' in c ? c.operatorPort : null;
@@ -63,7 +83,10 @@
         if (origin) operator = origin + '/';
       }).catch(() => {});
     }
-    return () => { stop = true; clearTimeout(timer); clearTimeout(sysTimer); document.body.classList.remove('gospot-classic'); };
+    return () => {
+      stop = true; clearTimeout(timer); clearTimeout(sysTimer); document.body.classList.remove('gospot-classic');
+      window.removeEventListener('click', closeMenu); window.removeEventListener('keydown', closeMenu);
+    };
   });
 
   // system.php: CPU temperature colours and `uptime -p` wording.
@@ -147,7 +170,29 @@
     <h1>GoSpot Digital Voice Dashboard for {d?.Callsign ?? ''}</h1>
     {#if d?.Theme?.BannerH1}<h1>{d.Theme.BannerH1}</h1>{/if}
     {#if d?.Theme?.BannerExt}<p style="text-align: center; color: #ffffff;">{d.Theme.BannerExt}</p>{/if}
-    {#if profileLabel(d)}<p class="profile" style="text-align: center; color: #ffffff;" data-testid="dashboard-profile">{profileLabel(d)}</p>{/if}
+    {#if admin && plist.length}
+      <div class="profile-menu">
+        <p class="profile" style="text-align: center; color: #ffffff;">
+          <button type="button" class="profile-toggle" aria-haspopup="menu" aria-expanded={pmenu} onclick={() => { pmenu = !pmenu; presult = null; }}
+            title="Switch to another profile"><span data-testid="dashboard-profile">{profileLabel(d) || 'Profiles'}</span> <span aria-hidden="true">▾</span></button>
+        </p>
+        {#if pmenu}
+          <div class="pmenu" role="menu" aria-label="Switch profile">
+            {#each plist as p (p.id)}
+              <button type="button" role="menuitem" data-profile={p.name} onclick={() => { pmenu = false; pswitch = { id: p.id, name: p.name, verb: p.id === pactive ? 'reapply' : 'switch' }; }}>
+                <span class="mark" aria-hidden="true">{p.id === pactive ? '✓' : p.pinned ? '★' : ''}</span>{p.name}{#if p.id === pactive}<span class="sr"> (active)</span>{:else if p.pinned}<span class="sr"> (pinned)</span>{/if}
+              </button>
+            {/each}
+            <a role="menuitem" href="/manage/#profiles">Manage profiles…</a>
+          </div>
+        {/if}
+        {#if presult}
+          <p style="text-align: center; color: #ffffff;" role="status" data-testid="dashboard-profile-result">{presult.error || presult.message}</p>
+        {/if}
+      </div>
+      <ProfileSwitch target={pswitch} csrf={pcsrf} onclose={() => { pswitch = null; }}
+        ondone={r => { pswitch = null; presult = r; void loadPlist(); }} />
+    {:else if profileLabel(d)}<p class="profile" style="text-align: center; color: #ffffff;" data-testid="dashboard-profile">{profileLabel(d)}</p>{/if}
     <p style="padding-right: 5px; text-align: right; color: #ffffff;">
       {#if admin}
         <a href={operator} style="color: #ffffff;">Dashboard</a> |
@@ -374,6 +419,22 @@
   .container :global(a) { text-decoration: none; }
   .container :global(a:link), .container :global(a:visited) { text-decoration: none; color: #0000e0; font-weight: normal; }
   h1 { text-shadow: 2px 2px var(--ps-banner-drop, #303030); text-align: center; font-size: 2em; margin: 0.67em 0; }
+  /* The admin header's profile menu: the label reads as before, it only opens a list. */
+  .profile-menu { position: relative; }
+  .profile-toggle { border: 0; background: none; padding: 0 2px; color: inherit; font: inherit; cursor: pointer; }
+  .profile-toggle:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+  .pmenu {
+    position: absolute; z-index: 30; left: 50%; top: 100%; transform: translateX(-50%); margin-top: -8px; min-width: 220px; max-height: 60vh; overflow: auto;
+    padding: 6px; display: grid; background: #ffffff; border: 1px solid #c0c0c0; border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, .25); text-align: left;
+  }
+  .pmenu > button, .pmenu > a {
+    display: flex; gap: 6px; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: #1d1b19; text-align: left;
+    font: 13px verdana, arial, sans-serif; cursor: pointer;
+  }
+  .container .pmenu > a:link, .container .pmenu > a:visited { color: #1d1b19; border-top: 1px solid #e4e1dc; border-radius: 0 0 6px 6px; }
+  .pmenu > button:hover, .pmenu > a:hover, .pmenu > button:focus-visible, .pmenu > a:focus-visible { background: #f3f1ee; outline: none; }
+  .pmenu .mark { width: 1.2em; color: #b07800; flex: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .container :global(a.tooltip), .container :global(a.tooltip:link), .container :global(a.tooltip:visited), .container :global(a.tooltip:active) { text-decoration: none; position: relative; color: #ffffff; }
   .container :global(a.tooltip:hover) { text-shadow: none; color: #ffffff; background: transparent; }
   .container :global(a.tooltip span) { text-shadow: none; display: none; }

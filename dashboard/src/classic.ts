@@ -29,6 +29,8 @@ export type Dashboard = {
   // The network status monitor (MON-01), when it runs: the modes it reports down.
   Monitor?: { Action: string; Paused: boolean; Down: MonitorMode[] | null } | null;
   Profile?: { Name: string; AppliedAt: string; Modified: boolean } | null;
+  // The names of the pinned profiles, pinned order (PROF-01).
+  PinnedProfiles?: string[] | null;
 };
 
 /** "Profile: <name>" of the configuration profile applied last, "(modified)" after a manual change. */
@@ -36,6 +38,13 @@ export function profileLabel(d: Dashboard | null | undefined): string {
   const p = d?.Profile;
   if (!p || typeof p.Name !== 'string' || p.Name === '') return '';
   return `Profile: ${p.Name}${p.Modified ? ' (modified)' : ''}`;
+}
+
+/** The pinned profiles to show next to the active one (the active one left out). */
+export function pinnedProfiles(d: Dashboard | null | undefined): string[] {
+  const list = Array.isArray(d?.PinnedProfiles) ? d!.PinnedProfiles!.filter(n => typeof n === 'string' && n !== '') : [];
+  const active = d?.Profile?.Name;
+  return list.filter(n => n !== active);
 }
 
 export type MonitorMode = {

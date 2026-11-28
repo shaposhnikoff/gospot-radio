@@ -750,10 +750,14 @@ in **Control Software** and apply — that is expected, not a failure.
 
 ### 4.17 Profiles
 
+![The Profiles page](screenshots/profiles.png)
+
 `/manage/#profiles`, in the admin menu and in the Configuration page's menu.
 As on an openSPOT, a **profile** is a named set of radio settings you switch
 between in one action — for example `BM DMR 438.800`, `YSF 433.450` and
-`YSF 145.375` (the same mode on another frequency).
+`YSF 145.375` (the same mode on another frequency). The page keeps the
+classic GoSpot header and footer; its body is a card layout (phone layout:
+[profiles-mobile.png](screenshots/profiles-mobile.png)).
 
 **What a profile holds.** Only the Configuration controls listed in
 `PROFILE_CONTROLS` in `gospot.conf`. By default: the mode switches of
@@ -768,49 +772,101 @@ modem, calibration, passwords (Hotspot Security, Remote Access, Auto AP),
 Wi-Fi, time zone and display stay shared, and the board refuses a
 `PROFILE_CONTROLS` entry that names a password or key control.
 
-**Save current settings as profile** takes the values the Configuration page
-shows now, for the listed controls the page shows — a mode that is switched
-off hides its section, so a YSF-off profile does not carry a YSF reflector.
-Give a name (1 to 40 printable characters, unique regardless of case) and an
-optional description (up to 200). At most 32 profiles are kept.
-
-**Activate** (switches the board to the profile; on the active profile it reads **Re-apply**) first shows the difference, *was → will be*: one table per
-setting (`confFREQ 438.800000 → 433.450000`, `MMDVMModeFUSION OFF → ON`)
-and one per file key (`mmdvmhost [System Fusion] Enable: 0 → 1`), with the
-value of any password-like key shown as `••••`. Nothing is written until you
-press **Confirm Activate**. The board then posts the form the Configuration page
-would post after you typed the profile's values — every control as shown,
-the profile's values over them, and the sections its mode switches reveal —
-so the rules of [§4.15](#415-how-apply-works) apply unchanged: untouched
-values write nothing, a mode switched on reveals and applies its section,
-the radio services restart after the files are written, and a failed step
-restores every file and answers `operation failed; previous settings
-restored`. A profile control the page would not show (RX/TX on a simplex
-modem, a section whose mode the profile switches off) is listed as *Not
-applied*. If the configuration changed after the difference was shown, the
-apply is refused — `The configuration changed since the difference was
-shown; review it again`. A profile that already matches writes and restarts
-nothing; it is only marked active.
-
-**The active profile** is shown as `Profile: <name>` on the dashboard and
-admin header and in the `/kiosk` header; `(modified)` is added once a radio
+**ON AIR.** The card at the top shows the active profile: its name, mode
+chips, the frequency (`433.900 000 MHz simplex`, or `RX … · TX … MHz
+duplex`) and when it was applied, plus a `modified` badge once a radio
 configuration file changed after the apply (a manual edit, Configuration
-Apply, Expert). It is recorded in `PROFILES_DIR/active.state` and published
-for the status panel in `PROFILE_STATE_FILE` (name, time and a stamp of the
-radio files, no id).
+Apply, Expert). **Back to <profile>** offers the profile that was active
+before this one and opens the normal switch (below) for it. While the
+profile is modified, an **Unsaved changes** banner offers:
 
-**Rename**, **Delete** (asks first; the radio settings are not changed),
-**Export** (downloads `GoSpot_Profile_<name>.json`: `gospotProfile`, `name`,
-`description`, `values`) and **Import** (optionally under another name;
-unknown controls, bad values and duplicate names are refused). Exports hold
-no password: the DMR master entries are the option values of the
-Configuration page, built from the public `DMR_Hosts.txt`.
+- **Update profile** — stores the values the Configuration page shows now in
+  the active profile. A dialog lists *setting: in the profile → current*
+  first; nothing on the radio changes, and the profile then matches the board
+  again (also when the change was outside the profile's settings, such as a
+  Beacons edit in Expert). If the configuration changes between the dialog
+  and the confirm, the update is refused (`409`).
+- **Save as new…** — fills a free name (`<name> copy`) into the save form at
+  the bottom and focuses it.
+- **Revert** — switches to the active profile again (the same switch dialog),
+  which writes its values back over the edits.
+
+**The list.** `Profiles N of 32 used`, mode filters (`All · n`, `DMR · n`,
+`D-Star · n`, `YSF · n`, `NXDN · n`, and P25, M17, POCSAG or a cross-mode
+when a profile switches it on), **Import** (opens the file chooser of the
+import card) and **New from current** (focuses the save form). Each profile
+is a card — four in a row on a desktop, two on a tablet, one on a phone —
+with its name, description (or *No description*), mode chips (one colour per
+mode everywhere, always with the mode's name), the frequency (simplex: one
+line and `Simplex`; duplex: RX and TX lines), its quick key, and **Switch**;
+the active profile's card is outlined and reads **✓ Active**.
+
+- When RX and TX differ by exactly 1 Hz, the card warns *RX and TX differ by
+  1 Hz. Probably a typo: check the frequencies.* — GoSpot's own Controller
+  Mode handler sets RX = TX − 1 Hz when it switches a node to duplex, so a
+  profile saved right after that carries the split; enter the real RX and TX
+  on the Configuration page and use **Update profile**.
+- **☆ / ★ Pin**: pinned profiles come first in the list (so they get the low
+  quick keys), in the admin dashboard header menu and on the `/kiosk` screen.
+  The flag is stored with the profile; it does not change its settings and is
+  not part of an export.
+- **Quick keys**: the first nine cards (pinned first, then by name, regardless
+  of the mode filter) show `Quick key 1`…`9`. Pressing that digit while the
+  page has the focus opens the same switch dialog — it never switches
+  without the confirm. Keys are ignored while you type in a field, while a
+  dialog or menu is open, and with Ctrl, Alt or Meta.
+- **…** menu: **Re-apply** (active profile only), **Rename**, **Duplicate**
+  (same settings and description under a new name), **Export**, **Delete…**
+  (asks first; the radio settings are not changed).
+
+**Switch** first shows the difference, *was → will be*, in a dialog: one
+table per setting (`confFREQ 438.800000 → 433.450000`, `MMDVMModeFUSION OFF →
+ON`) and one per file key (`mmdvmhost [System Fusion] Enable: 0 → 1`), with
+the value of any password-like key shown as `••••`. Nothing is written until
+you press **Confirm switch**; **Cancel** or Escape closes the dialog. The
+board then posts the form the Configuration page would post after you typed
+the profile's values — every control as shown, the profile's values over
+them, and the sections its mode switches reveal — so the rules of
+[§4.15](#415-how-apply-works) apply unchanged: untouched values write
+nothing, a mode switched on reveals and applies its section, the radio
+services restart after the files are written, and a failed step restores
+every file and answers `operation failed; previous settings restored`. A
+profile control the page would not show (RX/TX on a simplex modem, a section
+whose mode the profile switches off) is listed as *Not applied*. If the
+configuration changed after the difference was shown, the switch is refused —
+`The configuration changed since the difference was shown; review it again`.
+A profile that already matches writes and restarts nothing; it is only marked
+active.
+
+**Elsewhere.** The dashboard and admin headers and the `/kiosk` header show
+`Profile: <name>`, with `(modified)` as above. On the admin dashboard
+(`/manage/`) that label opens a menu of the profiles, pinned first, and a
+choice opens the same switch dialog. `/kiosk` (operator port, read only)
+lists the pinned profiles next to the active one (`★ name · name`) and
+cannot switch. The active profile is recorded in `PROFILES_DIR/active.state`
+(with the previously active one) and published for the status panel in
+`PROFILE_STATE_FILE` (name, time, a stamp of the radio files and the pinned
+names, no ids).
+
+**Save current settings as a new profile** (bottom left) takes the values
+the Configuration page shows now, for the listed controls the page shows — a
+mode that is switched off hides its section, so a YSF-off profile does not
+carry a YSF reflector. Give a name (1 to 40 printable characters, unique
+regardless of case) and an optional description (up to 200). At most 32
+profiles are kept.
+
+**Import profile** (bottom right): drop an exported `.json` on the box or
+**Browse…**, optionally type another name, then **Import profile**. Unknown
+controls, bad values and duplicate names are refused. **Export** downloads
+`GoSpot_Profile_<name>.json` (`gospotProfile`, `name`, `description`,
+`values`). Exports hold no password: the DMR master entries are the option
+values of the Configuration page, built from the public `DMR_Hosts.txt`.
 
 **Storage.** One JSON file per profile in `PROFILES_DIR`
 (`/var/lib/gospot-profiles`, a `StateDirectory` of `gospot-wizard`), named by
-a random id, mode `0600`, owner `gospot-wizard`. **Backup/Restore does not
-include profiles yet** (the restore helper accepts only flat archive
-members); export the ones you want to keep.
+a random id, mode `0600`, owner `gospot-wizard`; the pin is a `pinned` field
+in it. **Backup/Restore does not include profiles yet** (the restore helper
+accepts only flat archive members); export the ones you want to keep.
 
 ---
 

@@ -154,7 +154,7 @@ func init() {
 		{"power", "power reboot|shutdown [--yes]", "Reboot or shut down the board (sudo)", []string{"reboot", "shutdown"}, cliPower},
 		{"wifi", "wifi show | wifi scan | wifi add SSID [--open] | wifi remove SSID | wifi country CC | wifi up | wifi down|reset [--yes]", "Wi-Fi networks; the PSK is read from stdin (sudo)", []string{"show", "scan", "add", "remove", "country", "up", "down", "reset"}, cliWifi},
 		{"factory-reset", "factory-reset [--yes]", "Reset every radio configuration to the defaults (sudo)", nil, cliFactoryReset},
-		{"profiles", "profiles list | save NAME [--description D] | preview NAME | apply NAME [--yes] | export NAME [-o FILE] | import FILE [--name N] | delete NAME [--yes]", "Configuration profiles (sudo)", []string{"list", "save", "preview", "apply", "export", "import", "delete"}, cliProfiles},
+		{"profiles", "profiles list | save NAME [--description D] | preview NAME | apply NAME [--yes] | update NAME [--yes] | pin NAME | unpin NAME | export NAME [-o FILE] | import FILE [--name N] | delete NAME [--yes]", "Configuration profiles (sudo)", []string{"list", "save", "preview", "apply", "update", "pin", "unpin", "export", "import", "delete"}, cliProfiles},
 		{"hoseline", "hoseline TG", "BrandMeister Hoseline audio of one talkgroup to stdout (8 kHz mu-law)", nil, cliHoseline},
 		{"api", "api [-X GET|POST] PATH [--data FILE|-]", "Call one GoSpot API route (/manage/... needs sudo)", nil, cliAPI},
 		{"version", "version", "CLI and board versions", nil, cliVersion},

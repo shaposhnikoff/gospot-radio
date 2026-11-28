@@ -970,7 +970,7 @@ func cliProfiles(c *cli, args []string) error {
 				active += "+"
 			}
 		}
-		rows := [][]string{{"", "NAME", "MODES", "FREQUENCY", "CONTROLS", "UPDATED", "ID"}}
+		rows := [][]string{{"", "NAME", "PIN", "MODES", "FREQUENCY", "CONTROLS", "UPDATED", "ID"}}
 		for _, p := range list.Profiles {
 			mark := ""
 			if strings.TrimSuffix(active, "+") == p.ID {
@@ -979,7 +979,11 @@ func cliProfiles(c *cli, args []string) error {
 					mark = "*+"
 				}
 			}
-			rows = append(rows, []string{mark, p.Name, joinOr(p.Modes, "-"), orDash(p.Frequency), strconv.Itoa(p.Controls), p.Updated.UTC().Format("2006-01-02 15:04"), p.ID})
+			pin := ""
+			if p.Pinned {
+				pin = "pin"
+			}
+			rows = append(rows, []string{mark, p.Name, pin, joinOr(p.Modes, "-"), orDash(p.Frequency), strconv.Itoa(p.Controls), p.Updated.UTC().Format("2006-01-02 15:04"), p.ID})
 		}
 		c.table(rows)
 		return nil
@@ -1058,9 +1062,22 @@ func cliProfiles(c *cli, args []string) error {
 			c.printf("Profile %q deleted\n", p.Name)
 		}
 		return nil
+	case "pin", "unpin":
+		var reply map[string]any
+		if err := post(map[string]any{"action": "pin", "id": p.ID, "pinned": sub == "pin"}, &reply); err != nil {
+			return err
+		}
+		if c.json {
+			c.printJSON(reply)
+		} else {
+			c.printf("Profile %q %sned\n", p.Name, sub)
+		}
+		return nil
+	case "update":
+		return cliProfileUpdate(c, p, *yes, post)
 	case "preview", "apply":
 	default:
-		return usagef("usage: gospot profiles list|save|preview|apply|export|import|delete")
+		return usagef("usage: gospot profiles list|save|preview|apply|update|pin|unpin|export|import|delete")
 	}
 	var pv struct {
 		Revision string   `json:"revision"`
@@ -1122,5 +1139,45 @@ func cliProfiles(c *cli, args []string) error {
 		return out
 	}
 	c.pairs([][2]string{{"Applied", p.Name}, {"Changed", joinOr(list2("changed"), "-")}, {"Restarted", joinOr(list2("restarted"), "-")}})
+	return nil
+}
+
+// cliProfileUpdate stores the current Configuration values in a profile:
+// the difference first (capture), then update with its revision.
+func cliProfileUpdate(c *cli, p profileSummary, yes bool, post func(map[string]any, any) error) error {
+	var cap struct {
+		Revision string `json:"revision"`
+		Controls []struct {
+			Control, From, To string
+		} `json:"controls"`
+	}
+	if err := post(map[string]any{"action": "capture", "id": p.ID}, &cap); err != nil {
+		return err
+	}
+	if !c.json {
+		if len(cap.Controls) == 0 {
+			c.printf("The profile %q already holds the current settings\n", p.Name)
+		} else {
+			rows := [][]string{{"CONTROL", "IN PROFILE", "CURRENT"}}
+			for _, x := range cap.Controls {
+				rows = append(rows, []string{x.Control, x.From, x.To})
+			}
+			c.table(rows)
+		}
+	}
+	if len(cap.Controls) > 0 {
+		if err := c.confirm(yes, "Store the current settings in the profile "+p.Name+"?", "yes"); err != nil {
+			return err
+		}
+	}
+	var reply map[string]any
+	if err := post(map[string]any{"action": "update", "id": p.ID, "revision": cap.Revision}, &reply); err != nil {
+		return err
+	}
+	if c.json {
+		c.printJSON(reply)
+	} else {
+		c.printf("Profile %q updated\n", p.Name)
+	}
 	return nil
 }

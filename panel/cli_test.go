@@ -1139,6 +1139,8 @@ func TestCLIProfiles(t *testing.T) {
 				"changes":  []any{map[string]any{"file": "mmdvmhost", "section": "Info", "key": "RXFrequency", "from": "438800000", "to": "433450000"}}})
 		case "apply":
 			writeJSON(w, 200, map[string]any{"ok": true, "profile": "YSF", "changed": []string{"mmdvmhost"}, "restarted": []string{"mmdvmhost.service"}})
+		case "capture":
+			writeJSON(w, 200, map[string]any{"revision": "c-rev", "controls": []any{map[string]string{"control": "dmrColorCode", "from": "1", "to": "7"}}})
 		default:
 			writeJSON(w, 200, map[string]any{"ok": true})
 		}
@@ -1160,6 +1162,12 @@ func TestCLIProfiles(t *testing.T) {
 	exp := filepath.Join(f.dir, "p.json")
 	f.run("", "profiles", "export", "YSF", "-o", exp).want(t, 0)
 	f.run("", "profiles", "import", exp, "--name", "YSF copy").want(t, 0)
+	f.run("", "profiles", "pin", "ysf").want(t, 0)
+	f.run("", "profiles", "unpin", "BM DMR").want(t, 0)
+	f.run("", "profiles", "update", "BM DMR").want(t, 2)
+	if r := f.run("", "profiles", "update", "BM DMR", "--yes").want(t, 0); !strings.Contains(r.out, "dmrColorCode") || !strings.Contains(r.out, "updated") {
+		t.Fatalf("update:\n%s", r.out)
+	}
 	want := []string{
 		`{"action":"save","description":"club","name":"Club net"}`,
 		`{"action":"preview","id":"0000000000000001"}`,
@@ -1168,6 +1176,11 @@ func TestCLIProfiles(t *testing.T) {
 		`{"action":"apply","id":"0000000000000001","revision":"p-rev"}`,
 		`{"action":"delete","id":"0000000000000001"}`,
 		`{"action":"import","profile":{"description":"","gospotProfile":1,"name":"YSF copy","values":{"confFREQ":"433.450000"}}}`,
+		`{"action":"pin","id":"0000000000000001","pinned":true}`,
+		`{"action":"pin","id":"3cc428bfe60dfe24","pinned":false}`,
+		`{"action":"capture","id":"3cc428bfe60dfe24"}`, // update without --yes stops after the difference
+		`{"action":"capture","id":"3cc428bfe60dfe24"}`,
+		`{"action":"update","id":"3cc428bfe60dfe24","revision":"c-rev"}`,
 	}
 	if strings.Join(actions, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("profile bodies:\n%s", strings.Join(actions, "\n"))
