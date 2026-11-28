@@ -24,6 +24,7 @@ GoSpot — это совместимый с Pi-Star дашборд хотспо�
 | Админка | `https://<host>:8788/manage/` | `gospot-wizard.service` |
 | API состояния (только loopback) | `http://127.0.0.1:8787/` | `gospot-panel.service` |
 | Командная строка | `gospot` на плате ([раздел 16](#16-командная-строка-gospot)) | — |
+| Настройки и секреты на плате | [FILES.ru.md](FILES.ru.md) | — |
 
 Один и тот же бинарник `/usr/lib/gospot/panel` работает во всех трёх ролях;
 роль задаёт флаг в юните:

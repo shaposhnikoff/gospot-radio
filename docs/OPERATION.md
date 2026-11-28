@@ -21,6 +21,7 @@ port, unit name and limit comes from the settings file — the repository copy
 | Admin dashboard | `https://<host>:8788/manage/` | `gospot-wizard.service` |
 | Status/data API (loopback) | `http://127.0.0.1:8787/` | `gospot-panel.service` |
 | Command line | `gospot` on the board ([section 16](#16-the-command-line-gospot)) | — |
+| Settings and secrets on the board | [FILES.md](FILES.md) | — |
 
 One binary, `/usr/lib/gospot/panel`, runs in all three roles; the role is a
 command-line flag set in each unit:
