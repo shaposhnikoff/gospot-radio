@@ -236,7 +236,8 @@ adminpass
   "Theme": {"Page": "edf0f5", "Content": "ffffff", "Banners": "dd4b39", "BannerText": "ffffff",
             "BannerDrop": "303030", "HeadDrop": "8b0000", "Text": "000000", "Even": "f7f7f7",
             "Odd": "d0d0d0", "BannerH1": "", "BannerExt": "", "Lookup": "RadioID"},
-  "Monitor": {"Action": "restart", "Paused": false, "Down": []}
+  "Monitor": {"Action": "restart", "Paused": false, "Down": []},
+  "Profile": {"Name": "BM DMR 438.800", "AppliedAt": "2026-11-28T00:46:50Z", "Modified": false}
 }
 ```
 
@@ -260,6 +261,7 @@ adminpass
 | `TimeZone`, `Now` | Сокращение часового пояса платы и текущее время (UTC) |
 | `Theme` | Цвета CSS Tool (hex без `#`) и сервис поиска позывных |
 | `Monitor` | Только если монитор сетей работает (`MONITOR_ENABLE=1`) и его состояние свежее: `Action` (`restart`/`notify`), `Paused` (пауза после изменения), `Down` (режимы, признанные упавшими, те же объекты, что в [`/manage/api/monitor`](#get-manageapimonitor)) |
+| `Profile` | Только после применения профиля конфигурации (PROF-01): `Name`, `AppliedAt` (UTC) и `Modified` (`true`, как только файл радиоконфигурации изменился после применения); см. [Профили](#профили-get-post-manageapiprofiles-get-manageapiprofilesexport) |
 
 Поля строки (`Heard`, `Local`): `time` — начало вызова (UTC), `clock`, `mode`
 (`DMR Slot 2`, `D-Star`, `YSF`, `P25`, `NXDN`, `M17`, `POCSAG`), `callsign`,
@@ -784,6 +786,85 @@ gs_admin /manage/api/backup/classic -o gospot-backup.zip
   записывает `RXOffset` (и `TXOffset`, если он есть) в MMDVMHost →
   `{"ok": true, "revision", "rxOffset"}`; `409` устаревшая ревизия, `422`.
 
+### Профили: `GET POST /manage/api/profiles`, `GET /manage/api/profiles/export`
+
+Профили конфигурации (`panel/profiles.go`, PROF-01): именованные наборы
+элементов Configuration из списка `PROFILE_CONTROLS`, переключаемые одним
+действием. Станционные настройки и пароли в профиль не входят никогда.
+
+`GET /manage/api/profiles` возвращает список:
+
+```json
+{"csrf": "…", "limit": 32,
+ "controls": ["MMDVMModeDMR", "MMDVMModeFUSION", "confFREQ", "dmrColorCode", "ysfStartupHost", "…"],
+ "active": {"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "appliedAt": "2026-11-28T00:46:50Z", "modified": false},
+ "profiles": [{"id": "3cc428bfe60dfe24", "name": "BM DMR 438.800", "description": "DMR, CC1",
+               "created": "2026-11-28T00:45:10Z", "updated": "2026-11-28T00:45:10Z",
+               "controls": 21, "modes": ["DMR"], "frequency": "438.800000 MHz"}]}
+```
+
+`active` — `null` до первого применения; `modified` — `true`, как только файл
+радиоконфигурации изменился после него. `controls` в профиле — число
+сохранённых значений; `modes` — включаемые им режимы (`DMR`, `FUSION`, …).
+
+`POST /manage/api/profiles` принимает `{"action": …}`:
+
+* `{"action": "save", "name": "…", "description": "…"}` сохраняет значения,
+  которые страница Configuration показывает сейчас, для перечисленных
+  элементов → `{"ok": true, "profile": {<сводка как выше>}}`. Имя — 1–40
+  печатных символов, уникальное без учёта регистра; описание — до 200; не
+  более 32 профилей.
+* `{"action": "rename", "id": "…", "name": "…", "description": "…"}` →
+  `{"ok": true, "profile": {…}}`.
+* `{"action": "delete", "id": "…"}` → `{"ok": true}`; настройки радио не
+  меняются.
+* `{"action": "preview", "id": "…"}` планирует профиль без записи:
+
+  ```json
+  {"revision": "89d96d5f…", "restart": true, "system": [], "skipped": [],
+   "controls": [{"control": "confFREQ", "from": "438.800000", "to": "433.450000"},
+                {"control": "MMDVMModeFUSION", "from": "OFF", "to": "ON"}],
+   "changes": [{"file": "mmdvmhost", "section": "Info", "key": "RXFrequency", "from": "438800000", "to": "433450000"},
+               {"file": "mmdvmhost", "section": "System Fusion", "key": "Enable", "from": "0", "to": "1"}]}
+  ```
+
+  `changes` — ключи файлов, которые запишет применение (`from` `null` —
+  новый ключ, `to` `null` — удаляется); у ключей, похожих на пароли,
+  парольные фразы, PSK, секреты, токены или ключи, — `masked: true` и
+  значения `••••`. `skipped` — элементы профиля, которых страница не
+  показала бы (RX/TX на симплексном модеме, раздел режима, который профиль
+  выключает).
+* `{"action": "apply", "id": "…", "revision": "<из preview>"}` пишет тот же
+  план через помощник Configuration (атомарно, с перезапуском служб и откатом
+  при сбое) и отмечает профиль активным →
+  `{"ok": true, "profile": "<имя>", "changed": ["mmdvmhost", …], "restarted": ["mmdvmhost.service", …]}`;
+  `changed` пуст, если профиль уже совпадает. `409` — конфигурация изменилась
+  после preview, `422` — с причиной от помощника
+  (`operation failed; previous settings restored`).
+* `{"action": "import", "profile": {"gospotProfile": 1, "name": "…", "description": "…", "values": {"<элемент>": "<значение>"}}}`
+  сохраняет экспортированный профиль как новый → `{"ok": true, "profile": {…}}`.
+
+Коды: `400` — неизвестное действие или поле, `403` — CSRF, `404` —
+неизвестный id, `415` — не JSON, `422` — неверные имя, описание или
+значение, элемент не из `PROFILE_CONTROLS`, повторное имя или достигнут
+предел, `500` — сбой хранилища, `502` — не удалось прочитать конфигурацию.
+
+`GET /manage/api/profiles/export?id=<id>` скачивает один профиль как
+`GoSpot_Profile_<имя>.json` — в том формате, который принимает `import`:
+
+```sh
+gs_admin '/manage/api/profiles/export?id=3cc428bfe60dfe24' -o profile.json
+jq -c '{action: "import", profile: (. + {name: "BM DMR copy"})}' profile.json > import.json
+gs_write /manage/api/profiles "$(cat import.json)" | jq -r .profile.name
+```
+
+```
+BM DMR copy
+```
+
+В экспорте — `gospotProfile` (`1`), `name`, `description` и `values`
+(имя элемента → значение, без паролей).
+
 ### BrandMeister: `GET /manage/api/bm/peer`, `GET /manage/api/bm/profile`, `GET /manage/api/bm/talkgroup`, `POST /manage/api/bm/key`, `POST /manage/api/bm/subscription`
 
 Страница BrandMeister (`panel/brandmeister.go`, BM-01). API BrandMeister —
@@ -1086,6 +1167,7 @@ gospot_monitor_down{mode="DMR"} 1
 | `GET /manage/api/livelog/sources`, `GET /manage/api/livelog`, `GET /manage/api/livelog/download` | управление |
 | `GET /manage/api/bm/profile`, `GET /manage/api/bm/talkgroup` | управление |
 | `GET /manage/api/backup/classic` (скачивание) | управление |
+| `GET /manage/api/profiles/export` (формат файла `gospotProfile: 1`) | управление |
 
 `GET /metrics` (панель состояния, если включён) тоже публичный: имена
 метрик, метки и смысл значений меняются только с записью в разделе
@@ -1098,7 +1180,8 @@ gospot_monitor_down{mode="DMR"} 1
 
 **Внутренние** — всё остальное, в частности каждый `POST`, ответы `GET`
 редакторов (их форма следует странице админки), `/runtime.json`, WebSocket
-Hoseline, мастер станции (`/`, `/manage/api/config`) и файлы интерфейса. Они
+Hoseline, мастер станции (`/`, `/manage/api/config`), список и действия
+профилей (`GET POST /manage/api/profiles`) и файлы интерфейса. Они
 работают и описаны, чтобы было видно, что делает админка, но меняются вместе
 с ней без предупреждения. Скрипт, который пишет, должен делать то же, что
 страница: прочитать, отправить обратно `revision`, проверить код ответа.
@@ -1130,3 +1213,7 @@ Hoseline, мастер станции (`/`, `/manage/api/config`) и файлы 
   `/` и `/api/last_heard.php` собираются из общих источников: `Source` вида
   `log: …`, `journal: …` или `process: …`, модем может быть `down`, а
   `/api/status` больше не отвечает `503` до первого снимка.
+* 2026-11-28 — PROF-01: профили конфигурации — `GET POST /manage/api/profiles`
+  (список, `save`, `rename`, `delete`, `preview`, `apply`, `import`) и
+  `GET /manage/api/profiles/export`; в `/api/dashboard` добавлено поле
+  `Profile` (`Name`, `AppliedAt`, `Modified`).
