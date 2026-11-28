@@ -24,23 +24,46 @@ English version: [INSTALL.md](INSTALL.md) · Обзор: [../README.ru.md](../RE
 
 ### Где лежит файл образа
 
-Образ собирается только локально; требования к машине и запуск
-`./image/build.sh` описаны в [`image/README.md`](../image/README.md). Каждый
-запуск создаёт новый каталог внутри `IMAGE_BUILD_PARENT` (по умолчанию
-`/var/tmp`), вне репозитория:
+**Из релиза.** К каждому релизу `v<версия>` приложен образ этой версии: его
+собирает CI (`.github/workflows/image.yml`) из двух пакетов самого релиза и
+проверяет офлайн-проверкой и проверкой запуском:
+<https://github.com/shaposhnikoff/gospot-radio/releases/latest>, раздел
+*Assets*:
 
 ```
-/var/tmp/gospot-image.XXXXXXXXXX/pi-gen/deploy/
+gospot-trixie-armhf-<версия>.img.xz            # сам образ
+gospot-trixie-armhf-<версия>.img.xz.sha256     # контрольная сумма
+gospot-trixie-armhf-<версия>.manifest          # коммит pi-gen, коммит исходников, версии пакетов
+image-verify-<версия>.txt, image-boot-<версия>.txt   # протоколы обеих проверок
+```
+
+В описании релиза образ и его SHA-256 указаны в разделе *OS image · Образ ОС*.
+Перед записью сверьте сумму скачанного файла:
+
+```sh
+sha256sum -c gospot-trixie-armhf-<версия>.img.xz.sha256
+```
+
+У только что созданного релиза образа может ещё не быть: сборка образа
+начинается сразу после релиза и идёт около четверти часа
+([BUILD.ru.md](BUILD.ru.md#образ-в-ci)).
+
+**Локальная сборка.** Требования к машине и запуск `./image/build.sh` описаны
+в [`image/README.md`](../image/README.md). Каждый запуск создаёт новый каталог
+внутри `IMAGE_BUILD_PARENT` (по умолчанию `/var/tmp`), вне репозитория:
+
+```
+/var/tmp/gospot-trixie-armhf-build.XXXXXXXXXX/pi-gen/deploy/
 ├── image_<дата>-gospot-trixie-armhf.img.xz           # сам образ
 ├── image_<дата>-gospot-trixie-armhf.img.xz.sha256    # контрольная сумма
 └── image_<дата>-gospot-trixie-armhf.manifest         # коммит pi-gen, коммит исходников, версии пакетов
 ```
 
-`gospot-trixie-armhf` — это `IMAGE_NAME`, `<дата>` подставляет pi-gen. В релизе
-лежат те же три файла. Перед записью сверьте сумму:
+`gospot-trixie-armhf` — это `IMAGE_NAME`, `<дата>` подставляет pi-gen. Сумма
+сверяется так же:
 
 ```sh
-cd /var/tmp/gospot-image.*/pi-gen/deploy
+cd /var/tmp/gospot-trixie-armhf-build.*/pi-gen/deploy
 sha256sum -c image_*-gospot-trixie-armhf.img.xz.sha256
 ```
 

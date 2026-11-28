@@ -183,7 +183,7 @@ OS. Оба пути, включая переход с существующей �
 | [`panel/`](panel) | Бэкенд на Go: панель, служба администрирования, запись конфигураций, root-помощники в `panel/helper/` |
 | [`dashboard/`](dashboard) | Интерфейс на Svelte (`src/`), файл настроек `gospot.conf`, пакет `gospot` (`debian/`, `scripts/`) и стенды Chromium (`qa/`) |
 | [`radio/`](radio) | Пакет `gospot-radio`: радиобинарники, пересборка D-Star, обработчики служб на Python 3, таблица переименований, перевод платы |
-| [`image/`](image) | Локальная сборка образа Trixie armhf (Docker + pi-gen), юнит первой загрузки, офлайн-проверка, запуск в QEMU |
+| [`image/`](image) | Сборка образа Trixie armhf (Docker + pi-gen; локально и в CI для каждого релиза), юнит первой загрузки, офлайн-проверка, проверка запуском в chroot |
 | `Pi-Star_DV_Dash/` (the classic Pi-Star dashboard, kept outside this repository) | Классическая панель, закреплённая как эталон поведения, только для чтения |
 | [`docs/`](docs) | Документация верхнего уровня на двух языках, в том числе справочник HTTP API с примерами `curl` и `jq`, [docs/API.ru.md](docs/API.ru.md), и командная строка, [docs/CLI.ru.md](docs/CLI.ru.md) |
 
@@ -227,6 +227,8 @@ OS. Оба пути, включая переход с существующей �
   У каждой версии тег `v<major>.<minor>.<patch>` и изменения в описании;
   новейшая — <https://github.com/shaposhnikoff/gospot-radio/releases/latest>,
   а пре-релизы `deb-<запуск>-<коммит>` — сборки CI каждого push.
+  Образ ОС каждой версии CI собирает из её пакетов и прикладывает к релизу
+  (`gospot-trixie-armhf-<версия>.img.xz` и его `.sha256`).
 
 ## Лицензии и авторство
 

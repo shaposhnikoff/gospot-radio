@@ -155,6 +155,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: write  # start image.yml for a new v<version>
     # Two pushes of one version must not both create v<version>.
     concurrency:
       group: release-${{ github.ref }}
@@ -249,4 +250,18 @@ jobs:
             echo "Sent gospot-release to $repo."
           else
             echo "::warning::Could not send gospot-release to $repo; it publishes this release on its hourly run."
+          fi
+      # The OS image of the new release (.github/workflows/image.yml): built
+      # from these packages and attached to v<version>. A workflow_dispatch made
+      # with GITHUB_TOKEN starts a run; a release event made with it would not.
+      - name: Start the image build for v${{ steps.version.outputs.version }}
+        if: ${{ steps.full.outputs.created == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh workflow run image.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f release="v$VERSION"; then
+            echo "Started image.yml for v$VERSION."
+          else
+            echo "::warning::Could not start image.yml; run it by hand: gh workflow run image.yml -f release=v$VERSION"
           fi

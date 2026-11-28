@@ -24,23 +24,46 @@ value, not the default printed here.
 
 ### Where the image file is
 
-The image is built locally; see [`image/README.md`](../image/README.md) for the
-build requirements and `./image/build.sh`. Each run creates a fresh directory
+**From a release.** Every release `v<version>` carries the image of that
+version, built by CI (`.github/workflows/image.yml`) from the release's own
+two packages and checked by the offline verifier and the boot test:
+<https://github.com/shaposhnikoff/gospot-radio/releases/latest>, under
+*Assets*:
+
+```
+gospot-trixie-armhf-<version>.img.xz            # the image
+gospot-trixie-armhf-<version>.img.xz.sha256     # its checksum
+gospot-trixie-armhf-<version>.manifest          # pi-gen commit, source commit, package versions
+image-verify-<version>.txt, image-boot-<version>.txt   # the reports of both checks
+```
+
+The release notes name the image and its SHA-256 under *OS image*. Check the
+download before flashing:
+
+```sh
+sha256sum -c gospot-trixie-armhf-<version>.img.xz.sha256
+```
+
+A release created minutes ago may not have its image yet: the image build
+starts right after the release and takes about a quarter of an hour
+([BUILD.md](BUILD.md#the-image-in-ci)).
+
+**Built locally.** See [`image/README.md`](../image/README.md) for the build
+requirements and `./image/build.sh`. Each run creates a fresh directory
 under `IMAGE_BUILD_PARENT` (default `/var/tmp`), outside the repository:
 
 ```
-/var/tmp/gospot-image.XXXXXXXXXX/pi-gen/deploy/
+/var/tmp/gospot-trixie-armhf-build.XXXXXXXXXX/pi-gen/deploy/
 ├── image_<date>-gospot-trixie-armhf.img.xz           # the image
 ├── image_<date>-gospot-trixie-armhf.img.xz.sha256    # its checksum
 └── image_<date>-gospot-trixie-armhf.manifest         # pi-gen commit, source commit, package versions
 ```
 
 `gospot-trixie-armhf` is `IMAGE_NAME`; `<date>` is the build date that pi-gen
-stamps in. Released images come with the same three files — check one before
-flashing:
+stamps in. Check it the same way:
 
 ```sh
-cd /var/tmp/gospot-image.*/pi-gen/deploy
+cd /var/tmp/gospot-trixie-armhf-build.*/pi-gen/deploy
 sha256sum -c image_*-gospot-trixie-armhf.img.xz.sha256
 ```
 

@@ -7,7 +7,7 @@ arm64 machine. Two Debian packages and one OS image come out of it:
 | --- | --- | --- |
 | `gospot_<version>_armhf.deb` (dashboard) | `dashboard/scripts/build-deb` | yes |
 | `gospot-radio_<version>_armhf.deb` (radio platform) | `radio/build-deb [bookworm\|trixie]` | no |
-| `gospot-<suite>-<arch>.img.xz` (OS image) | `image/build.sh` | **never** |
+| `gospot-<suite>-<arch>.img.xz` (OS image) | `image/build.sh` | yes, per release, from its packages (`image.yml`) |
 
 Russian version: [BUILD.ru.md](BUILD.ru.md). How the pieces fit together:
 [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -24,7 +24,7 @@ Russian version: [BUILD.ru.md](BUILD.ru.md). How the pieces fit together:
 | **`dpkg-deb`, `dpkg`** | both packages | `dpkg --validate-version` is called on the version |
 | **`qemu-user-static`** | running the armhf binary on an x86 host | `scripts/test-native-runtime.mjs` runs the packaged ARM binary under `qemu-arm-static`; CI installs the package explicitly |
 | **Docker (rootful)** | the radio libraries, the D-Star rebuild, the OS image, the QA stand | the image build needs privileged containers and loop devices |
-| **`binfmt_misc` with an ARM entry carrying the `F` flag** | the armhf containers and the image build | `qemu-user-static` / `qemu-user-binfmt` |
+| **`binfmt_misc` with an ARM entry carrying the `F` flag** | the armhf containers and the image build | `qemu-user-static` / `qemu-user-binfmt`; not needed for the image on an arm64 CPU with AArch32 |
 | **`openssl`, `sudo`, `visudo`, `socat`, `zip`/`unzip`** | credentials, sudoers validation, the QA relay, config seeding tests | |
 | **Chromium + a matching ChromeDriver** | `qa/real-write/run.sh` | `$CHROME_BIN` and `$CHROMEDRIVER` override discovery |
 | **~25 GB free under `/var/tmp`** | the OS image | `IMAGE_BUILD_PARENT` |
@@ -245,6 +245,51 @@ kernel and the firmware come from the live archive, so two builds of the same
 sources are not byte-identical — keep the manifest and the SHA-256 with a
 release.
 
+### The image in CI
+
+`.github/workflows/image.yml`, *Build the GoSpot OS image*, builds the image
+of one release `v<version>` and attaches it to that release. The release job
+of `deb-release.yml` starts it (`gh workflow run image.yml -f
+release=v<version>`) right after it creates a new release; run it by hand for
+any other one:
+
+```sh
+gh workflow run image.yml -f release=v0.12.1     # empty release: the latest one
+gh workflow run image.yml -f test_release=true   # attach to a new pre-release image-test-<run>
+```
+
+* **Runner `ubuntu-24.04-arm`.** Its Neoverse-N2 cores run armhf programs
+  themselves (AArch32 at EL0), so pi-gen (with the native base image that
+  `build.sh` selects on aarch64), `verify-artifact.sh` and `boot-test.sh` run
+  without qemu; the runner has no `qemu-arm` in `binfmt_misc` and needs none.
+  It has over 100 GB free under `/var/tmp`; below 40 GB the job first removes
+  preinstalled toolchains.
+* **Inputs.** The release's own packages, never rebuilt: `gospot_*_armhf.deb`
+  and the `gospot-radio` build for `IMAGE_SUITE` (`+trixie` while `trixie` is
+  not the first suite of `CI_RADIO_SUITES`), checked against the release's
+  `SHA256SUMS` and their upstream version against the tag. The sources are
+  the release's commit (so `gospot.conf` is the copy the package ships, which
+  `stage-local` and `verify-artifact.sh` insist on), with `image/` of the
+  workflow's commit, so a fixed tool also rebuilds older releases; the
+  manifest then says `image tools <commit>`.
+* **Checks.** `build.sh` (which runs `verify-artifact.sh` itself), then
+  `verify-artifact.sh` and `boot-test.sh` once more on the renamed image,
+  each into a report.
+* **Publishing.** The release gets `IMAGE_NAME-<version>.img.xz`, its
+  `.sha256`, its `.manifest` (the build's, plus the release tag, the image
+  tools commit if different and the run URL), `image-verify-<version>.txt`
+  and `image-boot-<version>.txt` (`gh release upload --clobber`). The notes
+  keep their text and get an *OS image · Образ ОС* block with the link, size
+  and SHA-256, between `<!-- gospot-image -->` markers, so a re-run replaces
+  it. The `SHA256SUMS` of the packages is not changed. The job then downloads
+  the published image and checks its `.sha256`. Reports and logs are also the
+  workflow artifact `image-<version>-reports`.
+* **Limits.** At most 330 minutes; one run per release at a time
+  (`concurrency`); permissions `contents: write` only. With `test_release`
+  the job only reads the release and publishes to a new pre-release
+  `image-test-<run id>` with a copy of its notes; delete that afterwards
+  (`gh release delete image-test-<id> --cleanup-tag`).
+
 ### Verifying an image
 
 `build.sh` runs the first of these itself:
@@ -256,8 +301,8 @@ image/boot-test.sh IMAGE
 
 `verify-artifact.sh` is an **offline** check: it attaches the root and boot
 partitions read-only through a loop device (needs `sudo`) and inspects them
-from the host, running `visudo`, `dpkg` and `ldd` *inside* the image through
-qemu-user. It asserts, among other things: both packages installed at the
+from the host, running `visudo`, `dpkg` and `ldd` *inside* the image (natively
+on an arm64 CPU with AArch32, otherwise through qemu-user). It asserts, among other things: both packages installed at the
 expected versions with files matching their `md5sums`; `IMAGE_ENABLE_UNITS`
 enabled and every radio unit **not** enabled; `IMAGE_MASK_UNITS` masked; no
 PHP, nginx or php-fpm packages or files and no `/var/www/dashboard`; no
@@ -282,7 +327,7 @@ back right after pi-gen's final `apt-get dist-upgrade`: otherwise that
 upgrade would replace the locally built packages with the repository's.
 
 `boot-test.sh` checks that the installed system actually runs: it enters a
-copy of the image with `chroot` through qemu-user, runs first boot, starts the
+copy of the image with `chroot` (natively or through qemu-user, as above), runs first boot, starts the
 three panel listeners as their units do and probes them on loopback (23
 checks: packages and units, first-boot credentials and TLS key pair, the
 status API, operator UI, kiosk, and `/manage/` refusing no or wrong
@@ -659,9 +704,15 @@ as pre-releases, and `v0.12.1` was created from the files of
 `--apply` to act: it creates `v<version>` from the newest `deb-*` release or
 `--from deb-…` with the notes since the first `deb-*` release, keeping the
 build workflow disabled meanwhile, then marks every `deb-*` release a
-pre-release). **The OS image is never built in CI**: it is built locally
-(`image/build.sh`) and checked by `image/verify-artifact.sh` and
-`image/boot-test.sh`.
+pre-release).
+
+When it created `v<version>` it also starts `image.yml` for it (the job has
+`actions: write` for that): a `workflow_dispatch` made with `GITHUB_TOKEN`
+starts a run, a release event would not. If the call fails it leaves a
+warning with the command to run by hand. The OS image of the release is then
+built from its packages, checked and attached to it
+([The image in CI](#the-image-in-ci)); the local build (`image/build.sh`)
+stays supported.
 
 ## 7. Deploying a release to a board
 

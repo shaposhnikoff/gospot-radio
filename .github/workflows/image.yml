@@ -49,7 +49,7 @@ jobs:
       - name: Choose the release
         id: release
         env:
-          WANTED: ${{ inputs.release }}
+          WANTED: ${{ inputs.release || (github.event_name == 'push' && 'v0.12.1' || '') }}
           TEST_RELEASE: ${{ github.event_name == 'push' || inputs.test_release }}
         run: |
           tag=${WANTED:-$(gh release view --repo "$REPO" --json tagName -q .tagName)}

@@ -1,7 +1,8 @@
 # GoSpot OS image (Raspberry Pi OS Trixie, armhf)
 
 `image/build.sh` builds a Raspberry Pi OS Lite **Trixie (Debian 13) armhf**
-image locally with Docker and a pinned [pi-gen](https://github.com/RPi-Distro/pi-gen).
+image with Docker and a pinned [pi-gen](https://github.com/RPi-Distro/pi-gen),
+locally or in CI.
 The GoSpot software comes from two local Debian packages installed with
 `apt-get install ./…deb` inside the image, so their dependencies resolve from
 the Raspberry Pi OS archive:
@@ -11,8 +12,9 @@ the Raspberry Pi OS archive:
 | `gospot-radio_*_armhf.deb` | `radio/build-deb trixie` (PS4 radio binaries, D-Star daemons rebuilt for wxWidgets 3.2, Pi-Star tools and units) |
 | `gospot_*_armhf.deb` | `dashboard/scripts/build-deb` (Go panel, UI, helpers; no PHP) |
 
-The image is built **only locally**. CI builds the `.deb` packages, never the
-image. Every path, name and port used by the build, the checks and the first
+CI builds the image of every release `v<version>` from that release's
+packages and attaches it to the release (see [In CI](#in-ci)); the local build
+stays supported. Every path, name and port used by the build, the checks and the first
 boot is in the settings file named by [`image/settings.path`](settings.path)
 (now [`dashboard/gospot.conf`](../dashboard/gospot.conf): `IMAGE_*`,
 `BOOT_*`, `RADIO_PACKAGE`, `DASHBOARD_PACKAGE`, `WIZARD_SECRETS_HELPER` and the
@@ -24,7 +26,8 @@ settings, so a renamed product rebuilds by changing the settings only.
 
 Requirements: Linux x86-64 or arm64 host, rootful Docker that allows
 privileged containers and loop devices, `binfmt_misc` with an ARM entry that
-has the `F` flag (`qemu-user-static`/`qemu-user-binfmt`), Git, Go, Node/npm
+has the `F` flag (`qemu-user-static`/`qemu-user-binfmt`; not needed on an
+arm64 CPU with AArch32, which runs armhf programs itself), Git, Go, Node/npm
 (dashboard UI), `dpkg-deb`, about 25 GB free under `/var/tmp` and network
 access to GitHub, Docker Hub and the Raspberry Pi OS archive. The radio build
 also needs the two Pi-Star binary checkouts outside this repository that
@@ -44,6 +47,35 @@ Each run creates `IMAGE_BUILD_PARENT/$IMAGE_NAME-build.XXXXXXXXXX/` (default
 end up in `pi-gen/deploy/`. `--arch` selects the architecture (`IMAGE_ARCH`,
 only `armhf` now); arm64 needs a pinned pi-gen `arm64` branch commit and arm64
 packages first.
+
+pi-gen builds in an i386 container on every 64-bit host. On an arm64 host
+`build.sh` gives it pi-gen's native base image instead (an arm64 host cannot
+run an i386 container without emulating all of it); with AArch32, as on
+GitHub's `ubuntu-24.04-arm` runners, the whole build then runs without qemu.
+
+## In CI
+
+`.github/workflows/image.yml` (*Build the GoSpot OS image*) runs on
+`ubuntu-24.04-arm`. The release job of `deb-release.yml` starts it right
+after it creates a release `v<version>`; by hand:
+
+```sh
+gh workflow run image.yml -f release=v0.12.1     # empty: the latest release
+gh workflow run image.yml -f test_release=true   # attach to a new pre-release image-test-<run> instead
+```
+
+It does not rebuild the packages: it downloads the release's `gospot` and the
+`gospot-radio` build for `IMAGE_SUITE` (`+trixie`), checks them against the
+release's `SHA256SUMS` and their version against the tag, and runs
+`RADIO_DEB=… DASHBOARD_DEB=… image/build.sh` on the release's commit with
+`image/` of the workflow's commit (the manifest names both when they differ).
+Then `verify-artifact.sh` and `boot-test.sh` run on the result, and the
+release gets `IMAGE_NAME-<version>.img.xz`, its `.sha256`, its `.manifest`,
+`image-verify-<version>.txt` and `image-boot-<version>.txt`; its notes get an
+*OS image* block with the link and SHA-256 (replaced, not repeated, on a
+re-run). Finally the workflow downloads the published image again and checks
+its `.sha256`. Reports and logs are also kept as the workflow artifact
+`image-<version>-reports`.
 
 Stages: `stage0 → stage1 → stage2` (Lite, not exported) `→ stage-local`:
 
@@ -122,8 +154,8 @@ openssl x509 -in /etc/gospot/wizard/tls-cert.pem -noout -fingerprint -sha256
   image), the Pi-Star layout, library resolution, the apt source (suite,
   address, `Signed-By`, unchanged from the package's copy, not left parked)
   and the fingerprint of its key, and the UART settings.
-- `image/boot-test.sh IMAGE` enters a copy of the image with `chroot` through
-  qemu-user, runs first boot, starts the three panel listeners as their units
+- `image/boot-test.sh IMAGE` enters a copy of the image with `chroot` (natively
+  on an arm64 CPU with AArch32, otherwise through qemu-user), runs first boot, starts the three panel listeners as their units
   do and probes the status API, the operator UI, `/kiosk` and `/manage/`
   (401 without or with wrong credentials, 200 with the first-boot password);
   23 checks. `image/test-boot-test.sh` keeps its safety rules (no host
