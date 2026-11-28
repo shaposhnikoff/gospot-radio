@@ -464,8 +464,12 @@ against a stub board: `ssh` runs the board script locally with `sh`, and
 board commands are logging stubs; the GitHub release comes from fixture
 packages. It checks the usage errors, `--apt` (`apt-get update`, then one
 `apt-get install gospot gospot-radio` keeping `gospot.conf`, the candidates
-installed), the failures on a radio unit that restarted, a candidate apt
-did not install, a missing source and a wrong host name, and the release
+installed), the failures on a radio unit that restarted (with the
+before/after diff and the units' journal), a candidate apt did not install,
+a missing source and a wrong host name; a management listener that fails
+the TLS handshake for its first probes (waited for, PASS) and one that never
+answers 401, an operator page that differs and an inactive GoSpot unit (each
+a named `FAIL`, exit 1); and the release
 mode's choice of the `gospot-radio` build for the board's suite, for a
 `deb-…` pre-release and for a `v…` release (every file from that tag).
 
@@ -768,15 +772,27 @@ and the `ActiveState` and `InvocationID` of `mmdvmhost.service` and
 new keys into it), runs `dpkg -V gospot gospot-radio` tolerating only the
 conffile line, checks that `gospot-stage`, `gospot-wizard`, `gospot-panel`
 and `gospot-hostfiles.timer` are active (the radio services keep whatever
-state they had), checks that the management listener answers `401` without
-credentials using the board's own certificate, checks that the operator page
-is byte-identical to the installed `index.html`, and re-takes the snapshot
-requiring it to be unchanged:
+state they had), waits for the management listener to answer `401` without
+credentials using the board's own certificate and for the operator page to
+be byte-identical to the installed `index.html` (each probed once a second,
+at most `DEPLOY_READY_SECONDS` times: the listeners the install restarted
+refuse or end the TLS handshake for a moment, which `curl --retry` does not
+cover), and re-takes the snapshot requiring it to be unchanged:
 
 ```
 PASS both packages installed (release): operator bytes match; both radio INIs,
      ownership, modes, unit states and InvocationIDs unchanged
 ```
+
+A check that fails prints `FAIL <check>` and the command's output, and the
+script exits 1. A changed snapshot prints `FAIL radio state`, the
+before/after diff and the journal of both radio units since the first
+snapshot. The comparison is strict: a radio unit that is inactive because
+its `ExecCondition` skips it (for example `dmrgateway.service` with the DMR
+network off) still gets a new `InvocationID` each time something starts it,
+and `gospot-watchdog` retries such units every few minutes; a run during
+which it did fails with `+InvocationID=…` on that unit and a `Skipped due to
+'exec-condition'` journal line, and the next run normally passes (issue #29).
 
 The other scripts in the tree are development aids, not release paths, and each
 says so: `panel/deploy.sh` and `panel/deploy-wizard.sh` install a
