@@ -686,8 +686,14 @@ Security мастера BrandMeister, issue #32).
 Тело `POST`: `{"revision": "<из GET>", "form": {"<имя элемента>": "<значение>", …}, "preview": false}`.
 Учитываются только присланные элементы; переключатели — `ON`/`OFF`. С
 `"preview": true` ничего не пишется, а ответ — `{"revision", "sections"}`
-такими, какими их покажут изменённые переключатели режимов и выбранный DMR
-Master. Иначе изменения
+такими, какими их покажут изменённые переключатели режимов, выбранный DMR
+Master и Controller Mode (Simplex/Duplex: строки RX и TX). С `"plan": true`
+тоже ничего не пишется: ответ — то, что запишет Apply той же формы,
+`{"revision", "changes", "system", "restart", "enable"}` (`changes` и
+`system` — как в ответе Apply ниже, секреты скрыты; `restart` — будут ли
+перезапущены радиослужбы; `enable` — какие юниты включатся при загрузке),
+либо тот же `422`, что получил бы Apply (сводка мастера быстрой настройки,
+WIZ-01). Иначе изменения
 проверяются, атомарно записываются, и радиослужбы перезапускаются:
 
 ```json
@@ -713,6 +719,48 @@ Master. Иначе изменения
 сказано, какое; также `Radio/Modem Type: choose your modem first ...` для
 Apply, после которого режим остался бы включён без типа модема), `502`
 конфигурацию не удалось прочитать.
+
+### Быстрая настройка: `GET /manage/api/setup`, `GET /manage/api/setup/modem`, `GET /manage/api/setup/radioid`
+
+Маршруты мастера быстрой настройки только для чтения (`panel/setup.go`,
+WIZ-01, страница админки `#setup`). Они никогда не пишут файлы и не
+запускают службы: мастер пишет через `/manage/api/configure` (и
+`/manage/api/wifi`, `/manage/api/profiles`).
+
+`GET /manage/api/setup` сообщает, настроена ли плата:
+
+```json
+{"configured": false, "reasons": ["callsign", "modem"], "callsign": "M1ABC", "modem": "",
+ "controller": "mmdvmhost", "factoryPassword": true, "factoryCallsigns": ["M1ABC", "NOCALL"], "revision": "89d96d5f…",
+ "modemPorts": {"zumspotusb": "/dev/ttyACM0", "zumspotgpio": "/dev/ttyAMA0", "…": "…"}}
+```
+
+`reasons` (в порядке шагов мастера): `callsign` — позывной узла пуст или
+один из `SETUP_FACTORY_CALLSIGNS`; `modem` — в маркере контроллера нет
+Radio/Modem Type (или маркера нет). `configured` — `true`, когда причин нет;
+пока он `false`, страница админки открывает мастер. `factoryPassword` —
+`true`, пока пароль админки заводской `raspberry` (мастер тогда требует
+новый); становится `false`, как только эта служба применила новый Remote
+Access Password. `controller` — `mmdvmhost`, `dstarrepeater` или `""`;
+`modemPorts` — последовательный порт, который задаёт каждый Radio/Modem Type
+(мастер показывает его рядом с выбором); `revision` — текущая ревизия конфигурации (для следующего
+`POST /manage/api/configure`, например формы пароля мастера после его Apply).
+
+`GET /manage/api/setup/modem` — кнопка мастера «Check modem»: что MMDVMHost
+последним сообщил о модеме, по данным панели состояния (как `gospot doctor`):
+
+```json
+{"running": true, "state": "up", "detail": "…", "firmware": "MMDVM_HS_Hat:v1.6.1", "tcxo": "14.7456 MHz", "controller": "mmdvmhost"}
+```
+
+`running` — `false`, пока MMDVMHost не запущен (тогда `state` — `down` и о
+модеме ничего не известно: проверка возможна после первого Apply, который
+запускает MMDVMHost). `502`, если панель состояния не отвечает.
+
+`GET /manage/api/setup/radioid?id=<DMR ID>` ищет ID в `DMRIds.dat`
+(`GOSPOT_HOSTS_DIR`): `{"id": "2345678", "name": "Alice", "found": true,
+"ready": true}`; `ready` — `false`, если файла нет. `400` для ID не из 1–10
+цифр.
 
 ### `POST /manage/api/configure/factory-reset`
 
@@ -837,7 +885,10 @@ gs_admin /manage/api/backup/classic -o gospot-backup.zip
 
 * `{"action": "save", "name": "…", "description": "…"}` сохраняет значения,
   которые страница Configuration показывает сейчас, для перечисленных
-  элементов → `{"ok": true, "profile": {<сводка как выше>}}`. Имя — 1–40
+  элементов (с `"form": {…}` — формой Configuration в том виде, в каком её
+  принимает `POST /manage/api/configure`: значения, которые эта форма
+  установила бы, без применения; форма, которую отклонил бы Apply, получает
+  тот же `422`; новый профиль мастера быстрой настройки, WIZ-01) → `{"ok": true, "profile": {<сводка как выше>}}`. Имя — 1–40
   печатных символов, уникальное без учёта регистра; описание — до 200; не
   более 32 профилей.
 * `{"action": "rename", "id": "…", "name": "…", "description": "…"}` →
@@ -1279,6 +1330,11 @@ Hoseline, API страницы Station Settings (`/manage/api/config`), спис
   управления больше нет (`/` перенаправляет на `/manage/`);
   `POST /manage/api/config` принимает JSON с заголовком `X-GoSpot-CSRF` и
   отвечает `204` вместо формы `POST /` с полем `csrf` и `303`.
+* 2026-11-28 — WIZ-01, быстрая настройка: `GET /manage/api/setup`,
+  `GET /manage/api/setup/modem`, `GET /manage/api/setup/radioid`;
+  `POST /manage/api/configure` принимает `"plan": true` (что запишет Apply,
+  без записи); `trxMode` — элемент с предпросмотром (`attrs.reveal`); `save`
+  в `POST /manage/api/profiles` принимает необязательный `form`.
 * 2026-11-28 — переделка страницы PROF-01: в `POST /manage/api/profiles`
   добавлены `pin`, `duplicate`, `capture` и `update`; список отдаёт `rx`, `tx`
   и `pinned` у каждого профиля (закреплённые первыми) и `active.previous`;

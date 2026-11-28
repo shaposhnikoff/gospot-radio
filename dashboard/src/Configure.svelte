@@ -10,6 +10,7 @@
     applyActive, applyResult, failureResult, formNames, keepOtherEdits, needsFullReload, radioPhases, shownValues,
     type ApplyReply, type ApplyResult,
   } from './apply';
+  import { setupReasonText, type SetupStatus } from './setup';
 
   type Option = { value: string; label: string };
   type Control = { kind: string; name?: string; value?: string; text?: string; options?: Option[]; attrs?: Record<string, string> };
@@ -30,6 +31,8 @@
   let error = $state('');
   let applying = $state<{ form: string; section: string; started: number; phases: string[] } | null>(null);
   let result = $state<{ section: string; r: ApplyResult } | null>(null);
+  // Quick Setup (WIZ-01): a banner while the board is not set up.
+  let setup = $state<SetupStatus | null>(null);
 
   // keep: values typed in other forms that survive an in-place rebuild.
   async function load(keep: Record<string, string> = {}): Promise<boolean> {
@@ -49,6 +52,7 @@
     let after: { section: string; scrollY: number; result: ApplyResult } | null = null;
     try { after = JSON.parse(sessionStorage.getItem(appliedKey) ?? 'null'); } catch { after = null; }
     sessionStorage.removeItem(appliedKey);
+    void fetch('/manage/api/setup', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { setup = d; }).catch(() => {});
     void load().then(async ok => {
       if (!ok || !after) return;
       result = { section: placed(after.section, 'config'), r: after.result };
@@ -202,7 +206,7 @@
   {:else if ctl.kind === 'radio'}
     {#each ctl.options ?? [] as o (o.value)}
       <label><input type="radio" name={ctl.name} value={o.value} bind:group={form[ctl.name!]}
-        onchange={() => { if (ctl.attrs?.alert && o.value === ctl.attrs.alertValue) alert(ctl.attrs.alert); }} />{o.label}</label>
+        onchange={() => { if (ctl.attrs?.alert && o.value === ctl.attrs.alertValue) alert(ctl.attrs.alert); if (ctl.attrs?.reveal === '1') void preview(); }} />{o.label}</label>
     {/each}
   {:else if ctl.kind === 'toggle'}
     <div class="switch">
@@ -224,6 +228,12 @@
 <GoSpotFrame title="Configuration" links={['Dashboard', 'Admin', 'Expert', 'Calibrate', 'Power', 'Update', 'Backup/Restore', 'Profiles', 'Factory Reset']} actions={{ 'Factory Reset': () => { void factoryReset(); } }}>
   {#if message}<table><tbody><tr><td style="background:#1d1; white-space: pre-line;">{message}</td></tr></tbody></table><br />{/if}
   {#if error}<table><tbody><tr><td style="background:#f33;">{error}</td></tr></tbody></table><br />{/if}
+  {#if setup && !setup.configured}
+    <table class="setup-banner" data-testid="setup-banner" role="status"><tbody><tr><td>
+      This board is not set up yet ({setupReasonText(setup)}). <a href="/manage/#setup">Quick Setup</a> walks you through
+      the station, modem, frequency and modes in a few steps.
+    </td></tr></tbody></table><br />
+  {/if}
   {#if noModem}
     <table class="no-modem" data-testid="no-modem-banner" role="status"><tbody><tr><td>
       <span aria-hidden="true">&#9888;</span> <b>No modem selected.</b> Choose your
@@ -274,6 +284,8 @@
   /* Issue #31: no Radio/Modem Type yet. Yellow with text and an icon, not colour alone. */
   .no-modem td { background: #ffd800; color: #000000; border: 2px solid #b38f00; text-align: left; white-space: normal; }
   .no-modem a { color: #000000; font-weight: bold; text-decoration: underline; }
+  .setup-banner td { background: #eef3ff; color: #000000; border: 2px solid #5b7fc7; text-align: left; white-space: normal; }
+  .setup-banner a { color: #0000e0 !important; font-weight: bold; text-decoration: underline !important; }
   tr.no-modem-row > td { background: #fff3a0 !important; color: #000000; box-shadow: inset 0 0 0 2px #e0b000; }
   .modem-hint { display: inline-block; margin-left: 6px; padding: 1px 6px; background: #ffd800; color: #000000; border: 1px solid #b38f00; border-radius: 3px; font-weight: bold; white-space: nowrap; }
   /* A phone: the hint on its own line, at the start of the cell, so it stays on screen. */

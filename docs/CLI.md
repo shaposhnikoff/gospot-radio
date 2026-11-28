@@ -220,6 +220,26 @@ Changed    dmrgateway, mmdvmhost
 Restarted  dmrgateway.service, mmdvmhost.service
 ```
 
+### Setup (sudo)
+
+```sh
+sudo gospot setup          # Quick Setup in the terminal
+sudo gospot setup --yes    # the same, without the final "Apply?" question
+```
+
+The steps of the admin page's Quick Setup (WIZ-01,
+[OPERATION § 4.18](OPERATION.md#418-quick-setup)) as questions: Node callsign
+(the factory one is refused), CCS7/DMR ID with the RadioID name, time zone,
+Radio/Modem Type, Simplex or duplex and the frequencies, the modes (a comma
+separated list: `dmr, ysf, dstar, p25, nxdn, m17, pocsag`) and the essential
+controls of each, the admin password (required while it is the factory
+`raspberry`, read twice without echo), then the board's plan (every key *was
+→ will be*, secrets masked) and, after `yes`, one Apply, an optional profile
+and the password last. Enter keeps the value in brackets, `?` lists the
+choices of a list, Ctrl-D cancels before anything is written. Like the page it
+posts the Configuration form (previews, `"plan": true`, Apply), so the board's
+rules decide what is written. It needs a terminal; scripts use `config set`.
+
 ### Expert (sudo)
 
 ```sh

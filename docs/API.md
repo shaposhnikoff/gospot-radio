@@ -675,8 +675,14 @@ issue #32).
 `POST` body: `{"revision": "<from GET>", "form": {"<control name>": "<value>", …}, "preview": false}`.
 Only the controls you send are considered; toggles are `ON`/`OFF`. With
 `"preview": true` nothing is written and the reply is
-`{"revision", "sections"}` as the changed mode switches and the chosen DMR
-Master would show them.
+`{"revision", "sections"}` as the changed mode switches, the chosen DMR
+Master and the Controller Mode (Simplex/Duplex: the RX and TX rows) would
+show them. With `"plan": true` nothing is written either: the reply is what
+an Apply of the same form would write, `{"revision", "changes", "system",
+"restart", "enable"}` (`changes` and `system` as in the Apply reply below,
+secret values masked; `restart` whether it restarts the radio services;
+`enable` the units it would enable at boot), or the `422` the Apply would get
+(Quick Setup's summary, WIZ-01).
 Otherwise the changes are validated, written atomically and the radio
 services restarted:
 
@@ -702,6 +708,49 @@ offers its Apply although nothing was edited. `409` stale
 revision, `422` invalid value (the message says which; also `Radio/Modem
 Type: choose your modem first ...` for an Apply that would leave a mode on
 with no modem type), `502` the configuration could not be read.
+
+### Quick Setup: `GET /manage/api/setup`, `GET /manage/api/setup/modem`, `GET /manage/api/setup/radioid`
+
+Read-only routes of the Quick Setup wizard (`panel/setup.go`, WIZ-01, the
+admin page `#setup`). They never write a file or start a service: the wizard
+writes through `/manage/api/configure` (and `/manage/api/wifi`,
+`/manage/api/profiles`).
+
+`GET /manage/api/setup` tells whether the board is set up:
+
+```json
+{"configured": false, "reasons": ["callsign", "modem"], "callsign": "M1ABC", "modem": "",
+ "controller": "mmdvmhost", "factoryPassword": true, "factoryCallsigns": ["M1ABC", "NOCALL"], "revision": "89d96d5f…",
+ "modemPorts": {"zumspotusb": "/dev/ttyACM0", "zumspotgpio": "/dev/ttyAMA0", "…": "…"}}
+```
+
+`reasons` (in wizard order): `callsign` — the Node Callsign is empty or one
+of `SETUP_FACTORY_CALLSIGNS`; `modem` — no Radio/Modem Type in the controller
+marker (or no marker). `configured` is `true` when there is none; the admin
+page opens the wizard while it is `false`. `factoryPassword` is `true` while
+the admin password is still the factory `raspberry` (the wizard then requires
+a new one); it turns `false` as soon as this service has applied a new
+Remote Access Password. `controller` is `mmdvmhost`, `dstarrepeater` or `""`;
+`modemPorts` the serial port each Radio/Modem Type sets (the wizard shows it
+with the choice); `revision` the configuration's current revision (for the next
+`POST /manage/api/configure`, such as the wizard's password form after its
+Apply).
+
+`GET /manage/api/setup/modem` is the wizard's "Check modem": what MMDVMHost
+last reported about the modem, from the status panel (as `gospot doctor`):
+
+```json
+{"running": true, "state": "up", "detail": "…", "firmware": "MMDVM_HS_Hat:v1.6.1", "tcxo": "14.7456 MHz", "controller": "mmdvmhost"}
+```
+
+`running` is `false` while MMDVMHost is not running (then `state` is `down`
+and nothing is known about the modem: it is checked after the first Apply
+starts MMDVMHost). `502` when the status panel does not answer.
+
+`GET /manage/api/setup/radioid?id=<DMR ID>` looks the ID up in `DMRIds.dat`
+(`GOSPOT_HOSTS_DIR`): `{"id": "2345678", "name": "Alice", "found": true,
+"ready": true}`; `ready` is `false` when the file is missing. `400` for an ID
+that is not 1–10 digits.
 
 ### `POST /manage/api/configure/factory-reset`
 
@@ -825,7 +874,10 @@ starts with `RX` on a duplex one); `pinned` the pin flag.
 `POST /manage/api/profiles` takes `{"action": …}`:
 
 * `{"action": "save", "name": "…", "description": "…"}` stores the values the
-  Configuration page shows now for the listed controls →
+  Configuration page shows now for the listed controls (with `"form": {…}`,
+  a Configuration form as `POST /manage/api/configure` takes it: the values
+  that form would set, without applying it; a form the Apply would refuse
+  gets the same `422`; Quick Setup's new profile, WIZ-01) →
   `{"ok": true, "profile": {<summary as above>}}`. Name 1–40 printable
   characters, unique without case; description up to 200; at most 32
   profiles.
@@ -1261,6 +1313,11 @@ the status code.
   port is gone (`/` redirects to `/manage/`); `POST /manage/api/config` takes
   JSON with the `X-GoSpot-CSRF` header and answers `204` instead of the form
   `POST /` with a `csrf` field and `303`.
+* 2026-11-28 — WIZ-01 Quick Setup: `GET /manage/api/setup`,
+  `GET /manage/api/setup/modem`, `GET /manage/api/setup/radioid`;
+  `POST /manage/api/configure` takes `"plan": true` (what an Apply would
+  write, nothing written); `trxMode` is a previewed control (`attrs.reveal`);
+  `save` in `POST /manage/api/profiles` takes an optional `form`.
 * 2026-11-28 — PROF-01 page redesign: `POST /manage/api/profiles` gains
   `pin`, `duplicate`, `capture` and `update`; the list gives `rx`, `tx` and
   `pinned` per profile (pinned first) and `active.previous`;

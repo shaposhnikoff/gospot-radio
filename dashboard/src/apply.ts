@@ -101,11 +101,16 @@ const systemNames: Record<string, string> = {
   hostname: 'hostname', timezone: 'time zone', password: 'Remote Access Password', autoap_psk: 'Auto AP PSK',
 };
 
+/** The operator's name of a system setting an Apply changes (never its value). */
+export function systemLabel(op: string): string {
+  return systemNames[op] ?? op;
+}
+
 /** The summary card of a successful Apply. */
 export function applyResult(title: string, r: ApplyReply): ApplyResult {
   const lines: [string, string][] = [];
   const changed = r.changed ?? [];
-  const system = (r.system ?? []).map(op => systemNames[op] ?? op);
+  const system = (r.system ?? []).map(systemLabel);
   if (!changed.length && !system.length) {
     return { ok: true, title, lines: [['Changed', 'nothing: the board already had these values']], keys: [] };
   }

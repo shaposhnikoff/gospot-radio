@@ -800,6 +800,40 @@ Issue: [#34](https://github.com/shaposhnikoff/gospot-radio/issues/34)
 секреты не попадают в ответы и журналы; скриншоты каждого шага на
 настольном и мобильном экране; документация EN и RU.
 
+**Результат (2026-11-28, ветка `wiz-01`):** страница `/manage/#setup`
+(`Setup.svelte`, помощники `setup.ts`) — шаги «Станция» (позывной с
+проверкой, DMR ID с именем из `DMRIds.dat`, часовой пояс, координаты по
+желанию), «Модем» (список Radio/Modem Type из Configuration с группами и
+поиском, порт рядом, «Check modem» через `GET /manage/api/setup/modem` —
+MMDVMHost не запускается, на новой плате мастер объясняет, что проверка
+заработает после Apply), «Частота» (Simplex/Duplex, RX/TX сразу,
+предупреждения о диапазоне и 1 Гц), «Режимы» с подшагом на каждый
+включённый режим (главные элементы раздела Configuration; DMR — мастер и
+Hotspot Security с подсветкой #32), «Безопасность» (пароль обязателен, пока
+он заводской; страна Wi-Fi), «Итог» (маскированный план платы
+`"plan": true`, один Apply, профиль с предложенным именем, Wi-Fi, пароль
+последним). Новый профиль: `#setup-profile` с шага частоты, сохранение без
+Apply (`save` с `form`) или с ним. Автозапуск: админка открывает мастер,
+пока `GET /manage/api/setup` говорит `configured: false`
+(`SETUP_FACTORY_CALLSIGNS`, нет модема), если браузер не выбрал «Skip, I'll
+use Configuration»; баннеры на админке и в Configuration. CLI:
+`sudo gospot setup`. Попутно в Configuration: DMR/NXDN ID из строки,
+открытой переключателем режима, сохраняется тем же Apply, а Controller Mode
+показывает RX/TX до Apply. Проверки: Go (`setup_test.go`,
+`cli_setup_test.go`), TS (`setup.test.ts`), стенд `--setup` (мастер и
+Configuration на одном свежем состоянии дают одну форму и побайтово те же
+файлы, маркер и пароль), скриншоты `docs/screenshots/setup-*.png`.
+Прогоны: `go vet`/`go test`, `npm run check`, `npm test` (91 + 7),
+помощники (88) и `radio` (118), `debian/test-gospot-conf-merge.sh`,
+`scripts/build-deb` и `test-deb-entry` (8 PASS), стенд `--setup`,
+`--configure`, `--profiles`, по умолчанию и `--cli` — зелёные.
+Отклонения: смена часового пояса на стенде не проверяется (в контейнере нет
+`timedatectl`); в файле ircDDBGateway без верного `ccsHost` любой Apply
+выбирает CCS-хост случайно (классическое правило), поэтому стенд сравнивает
+эту строку как «один из CCS701/702/704», остальное — побайтово; страна Wi-Fi — только когда `GET /manage/api/wifi` отвечает
+(на стенде без `--wifi` нет), картинок плат в списке модемов нет (группы и
+поиск вместо них).
+
 ### PS-01
 
 Issue: [#35](https://github.com/shaposhnikoff/gospot-radio/issues/35)

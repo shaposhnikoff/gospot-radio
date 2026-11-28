@@ -985,6 +985,94 @@ a random id, mode `0600`, owner `gospot-wizard`; the pin is a `pinned` field
 in it. **Backup/Restore does not include profiles yet** (the restore helper
 accepts only flat archive members); export the ones you want to keep.
 
+### 4.18 Quick Setup
+
+![Quick Setup: the station step](screenshots/setup-1-station.png)
+
+`/manage/#setup` — a short wizard for the first start of a board and for new
+profiles; **Configuration stays the place for everything else**. It keeps the
+classic GoSpot header and footer; each step is one screen with *Back* and
+*Next* and a row of step chips on top (phone layout:
+[setup-1-station-mobile.png](screenshots/setup-1-station-mobile.png)).
+
+**When it opens.** Entering the admin page (`/manage/`) while the board is
+not set up — the Node Callsign is empty or one of `SETUP_FACTORY_CALLSIGNS`
+(`M1ABC`, `NOCALL`), or the controller marker has no Radio/Modem Type —
+switches to `#setup`. *Skip, I'll use Configuration* opens Configuration and
+this browser stops opening the wizard (a `localStorage` flag); the admin and
+Configuration pages keep a *This board is not set up yet … Quick Setup* line
+until it is. A set-up board opens the admin page as always; `#setup` can be
+opened by hand at any time.
+
+**The steps.**
+
+1. **Station** — Node Callsign (checked as you type: letters and digits, up
+   to 7, not the factory one), the CCS7/DMR ID with the name RadioID gives
+   for it (from `DMRIds.dat`, so you see at once whether the number is
+   yours), the time zone, and — folded away — latitude, longitude, town and
+   country.
+2. **Modem** — the Radio/Modem Type list of Configuration, grouped (Raspberry
+   Pi hats, USB modems, others) and searchable; the serial port the type
+   sets is shown next to it. **Check modem** asks the board what MMDVMHost
+   last reported about the modem (firmware, TCXO — as `gospot doctor`). On a
+   new board MMDVMHost is not running yet: the wizard says so and that the
+   check works after the Apply; it never starts a radio service.
+   ![Modem](screenshots/setup-2-modem.png)
+3. **Frequency** — Simplex or Duplex. Choosing Duplex shows the RX and TX
+   fields at once (the board's preview, as in Configuration), with a warning
+   while RX is 1 Hz from TX (the placeholder the duplex switch leaves) or a
+   frequency is outside the amateur bands hotspot modems use.
+   ![Frequency, duplex](screenshots/setup-3-frequency-duplex.png)
+4. **Modes** — DMR, YSF, D-Star, P25, NXDN, M17, POCSAG (those the board's
+   MMDVMHost Configuration shows). Each mode switched on adds a short step
+   with only its essential controls, taken from the Configuration page:
+   DMR — the DMR master and, for BrandMeister, Hotspot Security (highlighted
+   until you set your own password, issue #32), colour code; YSF — the
+   startup reflector; D-Star — the default reflector and module; P25, NXDN,
+   M17 — the startup talkgroup or reflector; POCSAG — the DAPNET server,
+   callsign and AuthKey. Everything else of the mode stays in Configuration.
+   ![DMR](screenshots/setup-5-dmr.png)
+5. **Security** — a new admin password (the same form as Configuration →
+   Remote Access Password: the admin page and the `gospot` SSH account).
+   **Required while the board still uses the factory password `raspberry`**;
+   otherwise optional (*Skip*). The Wi-Fi country, when the board has Wi-Fi.
+6. **Summary** — what Apply will write, asked from the board without writing
+   anything (`"plan": true`): every key *was → will be*, passwords masked,
+   the system settings by name, whether the radio restarts and which units
+   start at boot. **Apply** then runs, in this order: the Configuration
+   Apply (revision check, rollback on failure, the progress line and the
+   summary card of § 4.15, and the first Apply of a usable radio enables
+   `mmdvmhost.service` at boot, issue #30); *Save as profile* with a name
+   built from the modes and frequency (`DMR+YSF 433.450`, editable); the
+   Wi-Fi country; and **the password last** — the HTTPS service restarts
+   with it a few seconds later and the browser asks for the new password.
+   A refusal names the field and offers *Go to <step>*.
+   ![Summary](screenshots/setup-8-summary.png)
+
+**The same as Configuration.** The wizard edits the Configuration page's own
+controls — the same names, options, previews and rules on the board — and
+posts the same form through the same `POST /manage/api/configure`; nothing in
+the browser decides what is written. The stand checks it: the same values
+typed into Configuration on the same fresh board post the identical form and
+leave every file byte-for-byte the same. Two Configuration details made this
+possible and apply to the page too: a DMR or NXDN ID typed into the row a
+switched-on mode reveals is saved by the same Apply, and choosing Duplex shows
+the RX and TX rows at once.
+
+**New profile with Quick Setup.** *Profiles → New with Quick Setup*
+(`/manage/#setup-profile`) starts from the current settings at the frequency
+step: frequency, modes and their steps, then **Save profile** — without
+applying (the board stores what that form would set) or, with *Apply it now
+too*, after the Apply. ![New profile](screenshots/setup-profile-2-summary.png)
+
+**Secrets.** Passwords live only in the page's memory: they are never shown,
+never stored in the browser, masked in every answer and never part of a
+profile.
+
+**In a terminal.** `sudo gospot setup` asks the same questions (Enter keeps
+the value in brackets, `?` lists the choices, passwords without echo) and
+posts the same forms; see [CLI](CLI.md#setup-sudo).
+
 ---
 
 ## 5. Expert

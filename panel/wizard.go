@@ -95,6 +95,9 @@ const wizardConfigPath = "/manage/api/config"
 
 func wizardHandler(helper wizardHelper, assetDir string) http.HandlerFunc {
 	password, ready := wizardCredential()
+	// Quick Setup requires a new password while the factory one is in use.
+	factory := sha256.Sum256([]byte(factoryAdminPassword))
+	factoryPassword := ready && subtle.ConstantTimeCompare(factory[:], password[:]) == 1
 	slot := make(chan struct{}, 1)
 	bm := newBMManager(runConfigureHelper)
 	cal := newCalibrator(startCalibrationHelper, runSudo)
@@ -158,6 +161,9 @@ func wizardHandler(helper wizardHelper, assetDir string) http.HandlerFunc {
 			return
 		case "/manage/api/configure":
 			serveConfigure(w, r, runConfigureHelper)
+			return
+		case "/manage/api/setup", "/manage/api/setup/modem", "/manage/api/setup/radioid":
+			serveSetup(w, r, runConfigureHelper, factoryPassword)
 			return
 		case "/manage/api/profiles", "/manage/api/profiles/export":
 			serveProfiles(w, r, runConfigureHelper, time.Now)

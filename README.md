@@ -44,7 +44,7 @@
   attached to every release.
 - **Scriptable.** The `gospot` command line does what the pages do, with
   `--json`, on top of a documented [HTTP API](docs/API.md).
-- **Tested.** Unit tests, 19 browser scenarios against the real backend, 85
+- **Tested.** Unit tests, 20 browser scenarios against the real backend, 85
   offline checks of the image and 24 checks of the booted system.
 
 ## Contents
@@ -169,6 +169,15 @@ the image or install on a clean system and restore a classic backup — see
 
 **Administration** — `https://<host>:8788/manage/`, login `gospot`:
 
+- **Quick Setup** — on the first start the admin page opens a short wizard:
+  station (callsign, DMR ID with the RadioID name), modem (with a modem
+  check), frequency, the modes with one short step each (BrandMeister master
+  and Hotspot Security, YSF reflector, …), a new password instead of the
+  factory one, and a summary of what will be written before one Apply; it can
+  save the result as a profile, and *Profiles → New with Quick Setup* builds a
+  new profile the same way. `sudo gospot setup` asks the same in a terminal
+  ([OPERATION § 4.18](docs/OPERATION.md#418-quick-setup),
+  [screenshot](docs/screenshots/setup-5-dmr.png)).
 - **Configuration** with every section: Gateway Hardware Information, Control
   Software (controller, simplex/duplex), MMDVMHost Configuration (mode
   switches), General Configuration, DMR, D-Star, Yaesu System Fusion, P25,
@@ -245,10 +254,10 @@ hard-codes a path.
 
 - Unit tests: Go (`go test ./...` in `panel/`), the Python helpers
   (`panel/helper/test_*.py`, `radio/test_*.py`) and the UI (`npm test`).
-- 19 Chromium scenarios on an isolated stand with the real Go backend, real
+- 20 Chromium scenarios on an isolated stand with the real Go backend, real
   helpers and test systemd units — `dashboard/qa/real-write/run.sh`
   (`--configure`, `--expert`, `--services`, `--backup`, `--css`, `--factory`,
-  `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`, `--cli`)
+  `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`, `--cli`, `--setup`)
   and `qa/kiosk_screens.py`. Each opens the page, writes, re-reads, compares
   the files on disk byte for byte and checks the rollback.
 - 85 offline checks on the finished image (`image/verify-artifact.sh`):
@@ -303,8 +312,6 @@ full text.
 On the backlog, not shipped (see [docs/BACKLOG.md](docs/BACKLOG.md) and the
 [issues](https://github.com/shaposhnikoff/gospot-radio/issues)):
 
-- WIZ-01 — a Quick Setup wizard for the first start and new profiles
-  ([#34](https://github.com/shaposhnikoff/gospot-radio/issues/34));
 - MMDVM-01 — the MMDVMHost configuration against the current upstream
   generation (MQTT) and a migration plan
   ([#23](https://github.com/shaposhnikoff/gospot-radio/issues/23));
