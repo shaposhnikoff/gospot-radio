@@ -7,7 +7,8 @@ import (
 )
 
 // Non-DMR call records, following the line formats listed in the classic
-// mmdvmhost/functions.php (getHeardList). Values from RF traffic are
+// mmdvmhost/functions.php (getHeardList) and the ones the MMDVMHost GoSpot
+// ships actually logs (header/late entry/voice variants, DG-ID targets). Values from RF traffic are
 // untrusted: only bounded callsign/target tokens are kept.
 
 const logPrefix = `^(?:[A-Z]: [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} +)?`
@@ -15,13 +16,21 @@ const heardToken = `[A-Za-z0-9][A-Za-z0-9/ -]{0,15}?`
 
 var (
 	// D-Star, received RF header from M1ABC   /ABCD to CQCQCQ   [via REF000 A]
-	dstarStart = regexp.MustCompile(logPrefix + `D-Star, received (RF|network) header from ([A-Z0-9 ]{1,8}?) */ *([A-Z0-9 ]{0,4}?) +to (` + heardToken + `) *(?:via .*)?$`)
+	// D-Star, received RF late entry from M1ABC   /ABCD to CQCQCQ
+	dstarStart = regexp.MustCompile(logPrefix + `D-Star, received (RF|network) (?:header|late entry) from ([A-Z0-9 ]{1,8}?) */ *([A-Z0-9 ]{0,4}?) +to (` + heardToken + `) *(?:via .*)?$`)
 	// YSF, received RF data from MW0MWZ     to ALL   [at MB6IBK]
-	ysfStart = regexp.MustCompile(logPrefix + `YSF, received (RF|network) data from (` + heardToken + `) +to (` + heardToken + `) *(?:at .*)?$`)
+	// YSF, received RF header from UT3UDX     to DG-ID 0
+	// YSF, received network data from KC1DCZ     to DG-ID 0 at FCS002-90
+	// The classic page knew only "data"; the MMDVMHost GoSpot ships logs an RF
+	// call as "header" (and a late start as "late entry"), so such calls were
+	// missing from the heard list and the TRX state.
+	ysfStart = regexp.MustCompile(logPrefix + `YSF, received (RF|network) (?:data|header|late entry) from (` + heardToken + `) +to (` + heardToken + `) *(?:at .*)?$`)
 	// P25|NXDN, received RF transmission from M1ABC to TG 10200
-	tgStart = regexp.MustCompile(logPrefix + `(P25|NXDN), received (RF|network) transmission from (` + heardToken + `) to (` + heardToken + `)$`)
-	// M17, received RF [late entry ]voice transmission from M1ABC to INFO
-	m17Start = regexp.MustCompile(logPrefix + `M17, received (RF|network) (?:late entry )?voice transmission from (` + heardToken + `) to (` + heardToken + `)$`)
+	// P25, received RF voice transmission from M1ABC to TG 10200
+	// NXDN, received RF header|late entry from M1ABC to TG 65000
+	tgStart = regexp.MustCompile(logPrefix + `(P25|NXDN), received (RF|network) (?:voice transmission|transmission|header|late entry) from (` + heardToken + `) to (` + heardToken + `)$`)
+	// M17, received RF [late entry ]voice[ + data] transmission from M1ABC to INFO
+	m17Start = regexp.MustCompile(logPrefix + `M17, received (RF|network) (?:late entry )?voice(?: \+ data)? transmission from (` + heardToken + `) to (` + heardToken + `)$`)
 	// <mode>, ... end of transmission / watchdog / lost / timed out
 	otherEnd    = regexp.MustCompile(logPrefix + `(D-Star|YSF|P25|NXDN|M17), (.*)$`)
 	pocsagLine  = regexp.MustCompile(logPrefix + `POCSAG, transmitted [0-9]+ frame\(s\)`)
@@ -29,7 +38,7 @@ var (
 	endLoss     = regexp.MustCompile(`([0-9]{1,3})% packet loss`)
 	endBER      = regexp.MustCompile(`BER: ([0-9]{1,6}\.[0-9])%`)
 	endRSSI     = regexp.MustCompile(`RSSI: -?[0-9]{1,3}/-?[0-9]{1,3}/(-?[0-9]{1,3}) dBm`)
-	endKeywords = []string{"end of transmission", "watchdog has expired", "transmission lost", "user has timed out", "invalid slow data header"}
+	endKeywords = []string{"end of transmission", "end of voice transmission", "watchdog has expired", "transmission lost", "user has timed out", "invalid slow data header"}
 	timeoutKeys = []string{"watchdog has expired", "user has timed out", "invalid slow data header"}
 )
 
