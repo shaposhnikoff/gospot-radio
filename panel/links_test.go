@@ -31,7 +31,7 @@ func linksFixture(t *testing.T, host string) {
 	}
 	gospotHostsDir = dir
 	write("YSFHosts.txt", "16710;GB SOUTH WEST;South West;1.2.3.4;42000;003;\n#comment\n")
-	write("FCSHosts.txt", "FCS00290;Germany 90;x\n")
+	write("FCSHosts.txt", "FCS00290;Germany 90;x\nFCS00400;LA ESPANOLA;x\nFCS00400;YCS224 SPAIN-LINK;x\n")
 	write("P25Hosts.txt", "# TG address port\n10200\tp25.example 41000\n")
 	write("M17Hosts.txt", "M17-M17\t1.2.3.4\t17000\n")
 	write("DMR_Hosts.txt", "BM_2341_United_Kingdom\t0000\t3.3.3.3\tpassw0rd\t62031\n")
@@ -84,6 +84,17 @@ func TestLinkManagersFollowConfig(t *testing.T) {
 	if ms[0].port != 6073 || ms[0].Selected != "YSF16710" || ms[1].Selected != "10200" || ms[1].port != 6074 {
 		t.Fatalf("%+v", ms)
 	}
+	// FCSHosts.txt repeats FCS00400: one option per value, the first label kept.
+	seen := map[string]string{}
+	for _, o := range ms[0].Options {
+		if _, dup := seen[o.Value]; dup {
+			t.Fatalf("option %s twice", o.Value)
+		}
+		seen[o.Value] = o.Label
+	}
+	if seen["FCS00400"] != "FCS00400 - LA ESPANOLA" {
+		t.Fatalf("FCS00400: %q", seen["FCS00400"])
+	}
 	var sent []string
 	send := func(port int, cmd string) string { sent = append(sent, cmd); return "OK" }
 	post := func(body string) *httptest.ResponseRecorder {
@@ -91,15 +102,17 @@ func TestLinkManagersFollowConfig(t *testing.T) {
 		serveLinks(w, maintenanceRequest("POST", "/manage/api/links", body, true), newBMManager(nil), send)
 		return w
 	}
-	if w := post(`{"mode":"YSF","action":"link","target":"YSF16710"}`); w.Code != 200 || !strings.Contains(w.Body.String(), "OK") {
-		t.Fatalf("%d %s", w.Code, w.Body.String())
+	for _, target := range []string{"YSF16710", "FCS00400"} {
+		if w := post(`{"mode":"YSF","action":"link","target":"` + target + `"}`); w.Code != 200 || !strings.Contains(w.Body.String(), "OK") {
+			t.Fatalf("%s: %d %s", target, w.Code, w.Body.String())
+		}
 	}
 	for _, body := range []string{`{"mode":"YSF","action":"link","target":"YSF00009"}`, `{"mode":"NXDN","action":"link","target":"10"}`, `{"mode":"P25","action":"jump","target":"10"}`} {
 		if w := post(body); w.Code != 400 {
 			t.Errorf("%s: %d", body, w.Code)
 		}
 	}
-	if strings.Join(sent, "|") != "LinkYSF 16710" {
+	if strings.Join(sent, "|") != "LinkYSF 16710|LinkFCS 00400" {
 		t.Fatalf("sent: %v", sent)
 	}
 }

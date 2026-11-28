@@ -142,19 +142,6 @@ func modesHasOption(opts []linkOption, v string) bool {
 	return false
 }
 
-// modesDedupe keeps the first option of each value.
-func modesDedupe(opts []linkOption) []linkOption {
-	seen := map[string]bool{}
-	out := opts[:0:0]
-	for _, o := range opts {
-		if !seen[o.Value] {
-			seen[o.Value] = true
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
 // modesHostOptions lists "{col0} - {col1}" options of host files in GOSPOT_HOSTS_DIR.
 func modesHostOptions(opts []linkOption, names ...string) []linkOption {
 	for _, name := range names {
@@ -223,7 +210,7 @@ func modesP25Host(c *cfgContext) (string, []linkOption) {
 		cur = "none"
 	}
 	opts := []linkOption{{Value: "none", Label: "None"}, {Value: "10", Label: "10 - Parrot"}}
-	return cur, modesDedupe(modesHostOptions(opts, "P25Hosts.txt", "P25HostsLocal.txt"))
+	return cur, uniqueOptions(modesHostOptions(opts, "P25Hosts.txt", "P25HostsLocal.txt"))
 }
 
 func modesP25NACShown(c *cfgContext) (string, bool) {
@@ -309,7 +296,7 @@ func modesNXDNHost(c *cfgContext) (string, []linkOption) {
 		cur = "none"
 	}
 	opts := []linkOption{{Value: "none", Label: "None"}, {Value: "10", Label: "10 - Parrot"}}
-	return cur, modesDedupe(modesHostOptions(opts, "NXDNHosts.txt", "NXDNHostsLocal.txt"))
+	return cur, uniqueOptions(modesHostOptions(opts, "NXDNHosts.txt", "NXDNHostsLocal.txt"))
 }
 
 func modesNXDNRANShown(c *cfgContext) (string, bool) {
@@ -450,7 +437,7 @@ func modesM17Startup(c *cfgContext) (host string, hosts []linkOption, room strin
 	for _, f := range hostsFile("M17Hosts.txt", "") {
 		hosts = append(hosts, linkOption{Value: f[0], Label: f[0]})
 	}
-	return host, modesDedupe(hosts), room, modesM17Rooms(room)
+	return host, uniqueOptions(hosts), room, modesM17Rooms(room)
 }
 
 var modesM17Section = cfgSectionImpl{ID: "m17", Order: 100,
@@ -534,7 +521,7 @@ func modesPOCSAGVisible(c *cfgContext) bool {
 
 func modesPOCSAGServer(c *cfgContext) (string, []linkOption) {
 	cur := c.get("dapnetgateway", "DAPNET", "Address")
-	return cur, modesDedupe(append([]linkOption{{Value: cur, Label: cur}}, modesPOCSAGServers...))
+	return cur, uniqueOptions(append([]linkOption{{Value: cur, Label: cur}}, modesPOCSAGServers...))
 }
 
 // modesPOCSAGFreq shows [POCSAG] Frequency (Hz) in MHz:
@@ -722,7 +709,7 @@ func modesGPSPort(c *cfgContext) (string, []linkOption) {
 			}
 		}
 	}
-	return cur, modesDedupe(opts)
+	return cur, uniqueOptions(opts)
 }
 
 // modesGPSSpeed is the last line containing "Speed", text after the first "=".

@@ -81,6 +81,22 @@ func parseHostRows(f io.Reader, sep string) [][]string {
 	return rows
 }
 
+// uniqueOptions keeps the first option of each value. The host lists repeat
+// IDs (FCSHosts.txt has FCS00400 twice), and the UI's keyed option lists
+// cannot render a repeated value: Svelte throws each_key_duplicate and the
+// whole block is not drawn.
+func uniqueOptions(opts []linkOption) []linkOption {
+	seen := map[string]bool{}
+	out := opts[:0:0]
+	for _, o := range opts {
+		if !seen[o.Value] {
+			seen[o.Value] = true
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 func cut30(s string) string {
 	if len(s) >= 30 {
 		return s[:27] + "..."
@@ -172,6 +188,7 @@ func linkManagers(host iniData) []linkManager {
 			return
 		}
 		m := build(cfg)
+		m.Options = uniqueOptions(m.Options)
 		m.port = port
 		out = append(out, m)
 	}

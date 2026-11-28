@@ -234,7 +234,8 @@
             <tr>
               <td>
                 <select bind:value={choice[m.mode].target} aria-label="Reflector">
-                  {#each m.options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+                  <!-- Unkeyed: a value repeated in a host file must not stop the block from drawing (#39). -->
+                  {#each m.options as o}<option value={o.value}>{o.label}</option>{/each}
                 </select>
                 {#if m.mode === 'M17'}
                   <select bind:value={choice[m.mode].room} aria-label="Module">{#each rooms as r}<option>{r}</option>{/each}</select>

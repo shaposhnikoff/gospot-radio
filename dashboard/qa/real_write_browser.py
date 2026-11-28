@@ -2803,6 +2803,34 @@ def exercise_dstar(v, stand, origin, original):
           ["https://database.radioid.net/database/view?callsign=PD1RB", "https://aprs.fi/#!call=PD1RB*"])
     equal("DStarRepeater unlink", request("M1ABC  C", None, "C", "UNLINK"), ["M1ABC  C", "unlink"])
     no_password("DStarRepeater")
+    # 5. YSF Link Manager (ysf_manager.php, #39): FCSHosts.txt repeats FCS00400, as
+    # the published host files do; the block must still draw and link it.
+    stand.exec("rm", "-f", *markers)
+    ysf_ini = conf["CONF_YSFGATEWAY"]
+    ysf_before = stand.read(ysf_ini) if stand.exists(ysf_ini) else None
+    put(ysf_ini, "[Remote Commands]\nEnable=1\nPort=6073\n\n[Network]\nStartup=FCS00400\n")
+    put(f"{hosts}/YSFHosts.txt", "16710;GB SOUTH WEST;South West;192.0.2.71;42000;003;\n")
+    put(f"{hosts}/FCSHosts.txt", "FCS00290;Germany 90;FCS002 - Germany 90;;;\nFCS00400;LA ESPANOLA;FCS004 - LA ESPANOLA;;;\n"
+                                 "FCS00400;YCS224 SPAIN-LINK;FCS004 - YCS224 SPAIN-LINK;;;\n")
+    stand.exec("sh", "-c", 'printf "%s\\n[System Fusion]\\nEnable=1\\n\\n[System Fusion Network]\\nEnable=1\\n" "$2" >"$1" && chmod 644 "$1"',
+               "sh", host_ini, original[0].decode())
+    reload()
+    ysf_form = ("const b = [...document.querySelectorAll('b')].find(e => e.textContent === 'YSF Link Manager');"
+                "const f = b && b.nextElementSibling;")
+    wait("YSF Link Manager", lambda: v.js(ysf_form + "return !!(f && f.querySelector('select option'))"), timeout=10)
+    equal("YSF reflectors", v.js(ysf_form + "return [...f.querySelectorAll('select option')].map(o => o.value)"),
+          ["none", "YSF00001", "YSF00002", "YSF00003", "YSF00004", "YSF16710", "FCS00290", "FCS00400"])
+    equal("YSF selected", v.js(ysf_form + "return f.querySelector('select').value"), "FCS00400")
+    v.js(ysf_form + "f.querySelector('input[type=radio][value=link]').click(); f.querySelector('input[type=submit]').click()")
+    # No YSFGateway listens in the stand: the reply is RemoteCommand's own "Command sent".
+    wait("YSF command output", lambda: v.js(
+        "return [...document.querySelectorAll('td')].some(td => td.innerText.trim() === arguments[0])",
+        'Command sent: "LinkFCS 00400" to port: 6073'), timeout=8)
+    if ysf_before is None:
+        stand.exec("rm", "-f", ysf_ini)
+    else:
+        put(ysf_ini, ysf_before.decode())
+    stand.exec("rm", "-f", f"{hosts}/YSFHosts.txt", f"{hosts}/FCSHosts.txt")
     # restore the fixture: markers off, original MMDVMHost INI bytes and mode
     stand.exec("rm", "-f", *markers)
     stand.exec("sh", "-c", 'printf "%s" "$2" >"$1" && chown mmdvm:mmdvm "$1" && chmod 640 "$1"', "sh", host_ini, original[0].decode())
@@ -2815,7 +2843,8 @@ def exercise_dstar(v, stand, origin, original):
           "fake remotecontrold once each with exactly [module, link, never, reflector] / [module, unlink], a private 0700 HOME "
           "with a 0600 .Remote Control (127.0.0.1, remotePort, remotePassword) that is removed afterwards; CSRF 403, bad input "
           "400, unknown module/reflector 422 and self-link run nothing; the gateway passwords never reach the page, network "
-          "or logs; radio files and services untouched", flush=True)
+          "or logs; the YSF Link Manager draws with FCS00400 repeated in FCSHosts.txt (one option, selected from Startup) and "
+          "links it as LinkFCS 00400; radio files and services untouched", flush=True)
 
 
 LOGS_START = "Starting logging, please wait...\n"

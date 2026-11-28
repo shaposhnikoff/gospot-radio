@@ -154,20 +154,6 @@ func dsyMarker(c *cfgContext, name string) (exists, supported bool) {
 	return ok && m != nil, ok
 }
 
-// dsyOptions removes duplicate values (the classic lists repeat entries,
-// which the keyed option list of the UI cannot render).
-func dsyOptions(opts []linkOption) []linkOption {
-	seen := map[string]bool{}
-	out := opts[:0:0]
-	for _, o := range opts {
-		if !seen[o.Value] {
-			seen[o.Value] = true
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
 func dsyHasOption(opts []linkOption, v string) bool {
 	for _, o := range opts {
 		if o.Value == v {
@@ -395,11 +381,11 @@ func dsyReflectorOptions(c *cfgContext) []linkOption {
 	add("DCS_Hosts.txt", "DCS", "XLX")
 	add("DPlus_Hosts.txt", "REF", "XRF")
 	add("DExtra_Hosts.txt", "XRF")
-	return dsyOptions(opts)
+	return uniqueOptions(opts)
 }
 
 func dsyModuleOptions(cur string) []linkOption {
-	return dsyOptions(append([]linkOption{{cur, cur}}, dsyLetters()...))
+	return uniqueOptions(append([]linkOption{{cur, cur}}, dsyLetters()...))
 }
 
 func buildDStarSection(c *cfgContext) *cfgSection {
@@ -634,7 +620,7 @@ func dsyYSFHosts(c *cfgContext) ([]linkOption, string) {
 			add(h[0]+","+h[0], h[0]+" - "+h[1], h[0])
 		}
 	}
-	return dsyOptions(opts), selected
+	return uniqueOptions(opts), selected
 }
 
 // dsyYSF2DMRIds builds the ESSID list (5157-5186). Reference defect fixed:
@@ -675,7 +661,7 @@ func dsyYSF2DMRIds(c *cfgContext) (shown string, opts []linkOption, selected str
 			selected = base + nn
 		}
 	}
-	return shown, dsyOptions(opts), selected
+	return shown, uniqueOptions(opts), selected
 }
 
 // dsyDMRMasters lists DMR_Hosts.txt (5187-5203) keyed by option value.
@@ -723,7 +709,7 @@ func dsyTGHosts(current string, files ...string) ([]linkOption, string) {
 			}
 		}
 	}
-	return dsyOptions(opts), selected
+	return uniqueOptions(opts), selected
 }
 
 // dsyModemPassword is [BrandMeister] Password of the modem file
