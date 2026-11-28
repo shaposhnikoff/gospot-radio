@@ -276,7 +276,7 @@ candidate) with the same kind of files:
 
 ```sh
 sudo apt update
-sudo apt install ./gospot_0.12.1-1_armhf.deb ./gospot-radio_0.12.1-1_armhf.deb
+sudo apt install ./gospot_0.12.2-1_armhf.deb ./gospot-radio_0.12.2-1_armhf.deb
 ```
 
 Install them in one command: `gospot-radio` provides the layout that `gospot`
