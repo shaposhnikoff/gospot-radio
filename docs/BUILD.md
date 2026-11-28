@@ -23,21 +23,24 @@ Russian version: [BUILD.ru.md](BUILD.ru.md). How the pieces fit together:
 | **Python 3.11+** | the root helpers and their tests, the radio tooling, the QA stand | no third-party packages |
 | **`dpkg-deb`, `dpkg`** | both packages | `dpkg --validate-version` is called on the version |
 | **`qemu-user-static`** | running the armhf binary on an x86 host | `scripts/test-native-runtime.mjs` runs the packaged ARM binary under `qemu-arm-static`; CI installs the package explicitly |
-| **Docker (rootful)** | the radio libraries, the D-Star rebuild, the OS image, the QA stand | the image build needs privileged containers and loop devices |
+| **Docker (rootful)** | the radio programs and D-Star daemons built from source, the OS image, the QA stand | the image build needs privileged containers and loop devices |
 | **`binfmt_misc` with an ARM entry carrying the `F` flag** | the armhf containers and the image build | `qemu-user-static` / `qemu-user-binfmt` |
 | **`openssl`, `sudo`, `visudo`, `socat`, `zip`/`unzip`** | credentials, sudoers validation, the QA relay, config seeding tests | |
 | **Chromium + a matching ChromeDriver** | `qa/real-write/run.sh` | `$CHROME_BIN` and `$CHROMEDRIVER` override discovery |
 | **~25 GB free under `/var/tmp`** | the OS image | `IMAGE_BUILD_PARENT` |
 
-The radio package additionally needs the two Pi-Star binary trees next to
-`dashboard/`, at the paths the settings name
-(`REFERENCE_BINARIES_BIN_DIR`, `REFERENCE_BINARIES_SBIN_DIR` — by default
-`../Pi-Star_v4_Binaries_Bin` and `../Pi-Star_Binaries_sbin`), checked out
-at the commits `REFERENCE_BINARIES_BIN_REV` and `REFERENCE_BINARIES_SBIN_REV`
-(`radio/build-deb` refuses any other). In a git worktree, link them in. They
-are not submodules and are not checked out by a plain clone. The build also
-fetches `HostFilesUpdate.sh` from `HOSTFILES_CLIENT_REPO` at
-`HOSTFILES_CLIENT_REV` into `radio/build/`.
+The radio programs are built from their upstream sources (section 3), which
+the build fetches itself. For what has no other upstream than Pi-Star — the
+reusable `sbin` tools, `platformDetect.sh`, the modem firmware and the default
+configurations `config_clean.zip` — the radio package still needs the two
+Pi-Star trees outside the repository, at the paths the settings name
+(`REFERENCE_BINARIES_BIN_DIR`, `REFERENCE_BINARIES_SBIN_DIR`, relative to
+`dashboard/`), checked out at the commits `REFERENCE_BINARIES_BIN_REV` and
+`REFERENCE_BINARIES_SBIN_REV` (`radio/build-deb` refuses any other). In a git
+worktree, link them in or point the settings at them. They are not
+submodules and are not checked out by a plain clone. The build also fetches
+`HostFilesUpdate.sh` from `HOSTFILES_CLIENT_REPO` at `HOSTFILES_CLIENT_REV`
+into `radio/build/`.
 
 First-time setup:
 
@@ -134,24 +137,61 @@ error (exit `2`). Set `NATIVE_BROWSER=1` for an extra browser pass.
 
 ## 3. The radio package (`gospot-radio`)
 
-Three scripts, each taking the Debian suite as its only argument:
+Three scripts, each taking the Debian suite as its only argument, and a
+package check:
 
 ```sh
 cd radio
-./build-libs.sh  [bookworm|trixie]      # default bookworm
+./build-radio.sh [bookworm|trixie]      # default bookworm
 ./build-dstar.sh [bookworm|trixie]      # default bookworm
 ./build-deb      [bookworm|trixie]      # default bookworm; chains the two above
 DEB_VERSION=0.12.1+local.1 ./build-deb trixie
+./test-deb build/trixie/gospot-radio_0.12.1+local.1_armhf.deb trixie
 ```
 
-`build-libs.sh` builds the three shared libraries Debian does not ship but the
-Pi-Star PS4 binaries link against — `libwiringPi`, `libwiringPiDev`,
-`libArduiPi_OLED` — in a `debian:<suite>-slim` container run with
-`--platform linux/arm/v7`, from pinned revisions (WiringPi tag 3.14,
-`hallard/ArduiPi_OLED`). ArduiPi_OLED gets an explicit
-`CCFLAGS="-O2 -marm -march=armv6zk -mfpu=vfp -mfloat-abi=hard"` because
-upstream omits `-marm` and Debian armhf defaults to Thumb. Output:
-`radio/build/<suite>/lib/`.
+Every radio program is built **from its upstream source**, at the commit
+pinned in `gospot.conf` (`RADIO_SRC_<NAME>_REPO` and `RADIO_SRC_<NAME>_REV`),
+in a `debian:<suite>-slim` container run with `--platform linux/arm/v7`, so
+it links against the libraries of the release it is installed on. The
+commits are the ones the Pi-Star PS4 builds were made from (their `git #`
+banners and dates), so the configuration files and the log lines the
+dashboard reads do not change. They predate g4klx's move to MQTT logging (and
+the `MMDVM-Host.ini` generation without file logs, `[Info]`, the Direct DMR
+network and M17), which the dashboard does not support yet:
+
+| Program(s) | Upstream | Commit |
+| --- | --- | --- |
+| MMDVMHost, RemoteCommand | `g4klx/MMDVMHost` | `218a017` (2024-02-09) |
+| DMRGateway | `g4klx/DMRGateway` | `3a6e47d` (2024-01-25) |
+| YSFGateway, YSFParrot, DGIdGateway | `g4klx/YSFClients` | `f7f94b3` (2023-10-04) |
+| P25Gateway, P25Parrot | `g4klx/P25Clients` | `77bffe8` (2024-01-18) |
+| NXDNGateway, NXDNParrot | `g4klx/NXDNClients` | `c60a861` (2024-01-20) |
+| DAPNETGateway | `g4klx/DAPNETGateway` | `dde4c01` (2025-03-18) |
+| M17Gateway | `g4klx/M17Gateway` | `072b0ad` (2024-01-28) |
+| APRSGateway | `g4klx/APRSGateway` | `e763271` (2022-11-21) |
+| MMDVMCal | `g4klx/MMDVMCal` | `de37cc9` (2024-01-11) |
+| YSF2DMR, YSF2NXDN, YSF2P25, DMR2YSF, DMR2NXDN, NXDN2DMR | `juribeparada/MMDVM_CM` | `ffa4707` (2022-10-13) |
+| MobileGPS | `LasVegasCoder/MobileGPS` (a copy of g4klx's history, which is no longer on GitHub) | `07e9783` (2018-11-07) |
+| `teensy_loader_cli` | `PaulStoffregen/teensy_loader_cli` | `d239f76` (2018-05-20) |
+| `libwiringPi`, `libwiringPiDev` | `WiringPi/WiringPi` | `4639b7a` (tag 3.14) |
+| `libArduiPi_OLED` | `hallard/ArduiPi_OLED` | `4119148` |
+| the nine D-Star daemons | `g4klx/ircDDBGateway`, `g4klx/DStarRepeater` | `5a489bf`, `fea6b5a` |
+
+`build-radio.sh` builds them with the upstream makefiles and flags, without
+patching the sources (the C++ compiler is called as
+`c++ -include cstdint`: several of these revisions use `uint32_t`/`uint64_t`
+without including `<cstdint>`, which GCC 14 on Trixie no longer pulls in). MMDVMHost is built with every display driver, as on
+Pi-Star: the OLED makefile plus the HD44780 and PCF8574 drivers, so it links
+against `libwiringPi`, `libwiringPiDev` and `libArduiPi_OLED`, which Debian
+does not ship and which the same container builds (ArduiPi_OLED gets an
+explicit `CCFLAGS="-O2 -marm -march=armv6zk -mfpu=vfp -mfloat-abi=hard"`
+because upstream omits `-marm` and Debian armhf defaults to Thumb). The
+version banners are the upstream ones (`MMDVMHost version 20240207 git
+#218a017…`, where the PS4 builds said `20240210_PS4`); `__DATE__` and
+`__TIME__` in the `Built …` banners are the date of the pinned commit
+(`SOURCE_DATE_EPOCH`), not of the build day. Every program is
+stripped and checked with `ldd`; the build fails if `bin/` does not hold
+exactly the 22 programs. Output: `radio/build/<suite>/radio/{bin,lib}`.
 
 `build-dstar.sh` rebuilds the nine D-Star daemons for **wxWidgets 3.2** (the
 PS4 builds need 3.0, which Bookworm and Trixie no longer ship), in the same
@@ -164,13 +204,21 @@ prints the built binaries and the `libwx*` libraries `ircddbgatewayd` resolved
 against. Output: `radio/build/<suite>/dstar/{bin,ircddbgateway,dstarrepeater}`
 and `wx-libs`.
 
+Both scripts write a `stamp` next to their output: a hash of the suite, the
+script and the pinned sources it builds. `./build-radio.sh --stamp <suite>`
+(and `build-dstar.sh --stamp`) prints the stamp a build would write;
+`build-deb` rebuilds only when it differs, and CI caches each output under its
+stamp.
+
 `build-deb` assembles the package by hand and calls `dpkg-deb` — it is not a
 `dpkg-buildpackage` source package, and `radio/debian/` holds only `control`
-and `postinst`. It runs the two sub-builds automatically if their outputs are
-missing, resolves `gospot-rename.table` against `gospot.conf`, rebrands the
-Pi-Star tools, generates 27 systemd units and the `paths` and `config-seed`
-data files, and aborts on any of:
+and `postinst`. It runs the two sub-builds automatically if their stamps
+differ, resolves `gospot-rename.table` against `gospot.conf`, rebrands the
+Pi-Star tools and `platformDetect.sh`, generates 27 systemd units and the
+`paths` and `config-seed` data files, and aborts on any of:
 
+* a radio program missing from `build-radio.sh`'s output or carrying a
+  Pi-Star name or `_PS4` tag;
 * a D-Star binary that still contains a Pi-Star path, or a `dstarrepeaterd`
   that does not log to `$GOSPOT_LOG_DIR` (override with
   `GOSPOT_ALLOW_STALE_DSTAR=1`, for inspection only);
@@ -188,9 +236,15 @@ Output and the printed SHA-256:
 radio/build/<suite>/gospot-radio_<version>_armhf.deb
 ```
 
-Note: only `build-libs.sh` and `build-dstar.sh` validate the suite argument;
-`build-deb` uses it only as the `build/<suite>` path component. `trixie` is
-accepted everywhere but is not exercised in CI.
+`test-deb <deb> <suite>` installs the package with `apt-get` in an armv7
+container of that suite and checks every program in `$GOSPOT_BIN_DIR`: its
+libraries resolve, and it starts — the daemons and bridges print
+`<name> version <date>`, the parrots, MMDVMCal, RemoteCommand and
+`teensy_loader_cli` their usage; the D-Star daemons are checked for their
+libraries only. CI runs it on every build.
+
+Note: only `build-radio.sh` and `build-dstar.sh` validate the suite argument;
+`build-deb` uses it only as the `build/<suite>` path component.
 
 ## 4. The OS image
 
@@ -359,8 +413,13 @@ Pi-Star path is refused and not installed, that an existing file is left
 byte- and mode-identical, that a listed-but-absent member is skipped, and that
 a second run changes nothing.
 
-The Python suites cover `gospot-watchdog`, `gospot-remote`, `gospot-rebrand`
-and `gospot-radio-migrate`. The two daemon suites run the real daemon and its
+The Python suites cover `gospot-watchdog`, `gospot-remote`, `gospot-rebrand`,
+`gospot-radio-migrate` and the source build (`test_gospot_build.py`: every
+`RADIO_SRC_*` is a GitHub repository with a 40-digit commit, the build stamps
+follow the suite and the pins, unpinned revisions and unknown suites are
+refused, and `build-deb` installs exactly the programs `build-radio.sh`
+builds, taking nothing but the firmware, `platformDetect.sh` and
+`config_clean.zip` from the Pi-Star binary tree). The two daemon suites run the real daemon and its
 real handler as subprocesses with a fake `systemctl`, so they need no root.
 Two `gospot-rebrand` tests are skipped unless the Pi-Star binary trees are
 checked out next to the repository.
@@ -574,21 +633,23 @@ The `plan` job reads `CI_RADIO_SUITES` from `gospot.conf` (comma separated,
 `bookworm` and/or `trixie`; now `bookworm`) and hands it on as a matrix.
 
 The `radio` job runs once per suite of that list, in parallel with `build`.
-It clones the two Pi-Star binary repositories at the commits pinned in
-`gospot.conf` (`REFERENCE_BINARIES_*_REPO`/`_REV`) to the
-`REFERENCE_BINARIES_*_DIR` paths, runs the radio tests against them (first
-suite only), registers QEMU for armv7 and restores the D-Star daemons and
-shared libraries of that suite from the cache (key `radio-<suite>-` plus the
-hash of `radio/build-libs.sh` and `radio/build-dstar.sh`; the first run per
-suite builds them in an armv7 `debian:<suite>-slim` container, which takes
+It clones the two Pi-Star repositories at the commits pinned in `gospot.conf`
+(`REFERENCE_BINARIES_*_REPO`/`_REV`) to the `REFERENCE_BINARIES_*_DIR` paths
+(only for the `sbin` tools, `platformDetect.sh`, firmware and
+`config_clean.zip`), runs the radio tests against them (first suite only),
+registers QEMU for armv7 and restores the programs built from source and the
+D-Star daemons of that suite from the cache (keys `radio-src-<suite>-` and
+`radio-dstar-<suite>-` plus the build stamps; the first run per suite and
+stamp builds them in an armv7 `debian:<suite>-slim` container, which takes
 long). It then runs `radio/build-deb <suite>`: the first suite of the list
 gets the same `+ci.<run>` version as `gospot`, every other one
 `+ci.<run>+<suite>` (`0.7.0-1+ci.42+trixie`), so both builds fit into one
 release and into one pool of the apt repository. `radio/build-deb` refuses
 reference checkouts that are not at the pinned commits and fetches
 `HostFilesUpdate.sh` from `client/` of `gospot-hostfiles` at
-`HOSTFILES_CLIENT_REV`. The job checks the package fields and that
-`HostFilesUpdate.sh` is in the package, and uploads it as the artifact
+`HOSTFILES_CLIENT_REV`. The job checks the package fields, that
+`HostFilesUpdate.sh` is in the package and, with `radio/test-deb`, that every
+program of the installed package starts, and uploads it as the artifact
 `radio-<suite>`.
 
 **Trixie builds are behind that flag.** Add `trixie` to `CI_RADIO_SUITES`

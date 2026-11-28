@@ -23,20 +23,23 @@ arm64. На выходе — два пакета Debian и один образ �
 | **Python 3.11+** | root-помощники и их тесты, инструменты радиочасти, стенд QA | сторонние пакеты не нужны |
 | **`dpkg-deb`, `dpkg`** | оба пакета | версия проверяется через `dpkg --validate-version` |
 | **`qemu-user-static`** | запуск armhf-бинарника на хосте x86 | `scripts/test-native-runtime.mjs` запускает упакованный ARM-бинарник под `qemu-arm-static`; CI ставит этот пакет явно |
-| **Docker (rootful)** | библиотеки радиочасти, пересборка D-Star, образ ОС, стенд QA | сборке образа нужны привилегированные контейнеры и loop-устройства |
+| **Docker (rootful)** | сборка радиопрограмм и демонов D-Star из исходников, образ ОС, стенд QA | сборке образа нужны привилегированные контейнеры и loop-устройства |
 | **`binfmt_misc` с ARM-записью и флагом `F`** | armhf-контейнеры и сборка образа | `qemu-user-static` / `qemu-user-binfmt` |
 | **`openssl`, `sudo`, `visudo`, `socat`, `zip`/`unzip`** | учётные данные, проверка sudoers, релей стенда, тесты засева конфигураций | |
 | **Chromium и совпадающий по версии ChromeDriver** | `qa/real-write/run.sh` | `$CHROME_BIN` и `$CHROMEDRIVER` переопределяют автоопределение |
 | **~25 ГБ свободного места под `/var/tmp`** | образ ОС | `IMAGE_BUILD_PARENT` |
 
-Пакету радиочасти дополнительно нужны два дерева бинарников Pi-Star рядом с
-`dashboard/`, по путям из настроек (`REFERENCE_BINARIES_BIN_DIR`,
-`REFERENCE_BINARIES_SBIN_DIR` — по умолчанию `../Pi-Star_v4_Binaries_Bin` и
-`../Pi-Star_Binaries_sbin`) на коммитах `REFERENCE_BINARIES_BIN_REV` и
+Радиопрограммы собираются из исходников апстрима (раздел 3), которые сборка
+скачивает сама. Для того, у чего нет другого первоисточника, кроме Pi-Star, —
+переиспользуемых инструментов `sbin`, `platformDetect.sh`, прошивок модемов и
+конфигураций по умолчанию `config_clean.zip` — пакету радиочасти по-прежнему
+нужны два дерева Pi-Star вне репозитория, по путям из настроек
+(`REFERENCE_BINARIES_BIN_DIR`, `REFERENCE_BINARIES_SBIN_DIR`, относительно
+`dashboard/`) на коммитах `REFERENCE_BINARIES_BIN_REV` и
 `REFERENCE_BINARIES_SBIN_REV` (с другими `radio/build-deb` работать
-отказывается). В git-worktree их нужно подключить ссылками. Это не
-submodule-и, и обычный клон их не выкачивает. Сборка также берёт
-`HostFilesUpdate.sh` из `HOSTFILES_CLIENT_REPO` на коммите
+отказывается). В git-worktree их нужно подключить ссылками или указать к ним
+путь в настройках. Это не submodule-и, и обычный клон их не выкачивает.
+Сборка также берёт `HostFilesUpdate.sh` из `HOSTFILES_CLIENT_REPO` на коммите
 `HOSTFILES_CLIENT_REV` и кладёт его в `radio/build/`.
 
 Первоначальная подготовка:
@@ -139,24 +142,61 @@ HTML и ресурсами), что юнит `gospot-panel` не передаё�
 
 ## 3. Пакет радиоплатформы (`gospot-radio`)
 
-Три скрипта, каждый принимает выпуск Debian как единственный аргумент:
+Три скрипта, каждый принимает выпуск Debian как единственный аргумент, и
+проверка пакета:
 
 ```sh
 cd radio
-./build-libs.sh  [bookworm|trixie]      # по умолчанию bookworm
+./build-radio.sh [bookworm|trixie]      # по умолчанию bookworm
 ./build-dstar.sh [bookworm|trixie]      # по умолчанию bookworm
 ./build-deb      [bookworm|trixie]      # по умолчанию bookworm; сам вызывает два предыдущих
 DEB_VERSION=0.12.1+local.1 ./build-deb trixie
+./test-deb build/trixie/gospot-radio_0.12.1+local.1_armhf.deb trixie
 ```
 
-`build-libs.sh` собирает три разделяемые библиотеки, которых нет в Debian, но
-с которыми связаны бинарники Pi-Star PS4, — `libwiringPi`, `libwiringPiDev`,
-`libArduiPi_OLED` — в контейнере `debian:<выпуск>-slim`, запущенном с
-`--platform linux/arm/v7`, из закреплённых ревизий (WiringPi, тег 3.14, и
-`hallard/ArduiPi_OLED`). ArduiPi_OLED получает явный
+Каждая радиопрограмма собирается **из исходников апстрима** на коммите,
+закреплённом в `gospot.conf` (`RADIO_SRC_<ИМЯ>_REPO` и `RADIO_SRC_<ИМЯ>_REV`),
+в контейнере `debian:<выпуск>-slim`, запущенном с `--platform linux/arm/v7`,
+поэтому она связана с библиотеками того выпуска, на который ставится.
+Коммиты — те, из которых собраны сборки Pi-Star PS4 (по их баннерам `git #` и
+датам), поэтому файлы конфигурации и строки журналов, которые читает
+дашборд, не меняются. Они старше перехода g4klx на журналирование через MQTT
+(и поколения `MMDVM-Host.ini` без файловых журналов, `[Info]`, прямой
+DMR-сети Direct и M17), которое дашборд пока не поддерживает:
+
+| Программы | Апстрим | Коммит |
+| --- | --- | --- |
+| MMDVMHost, RemoteCommand | `g4klx/MMDVMHost` | `218a017` (2024-02-09) |
+| DMRGateway | `g4klx/DMRGateway` | `3a6e47d` (2024-01-25) |
+| YSFGateway, YSFParrot, DGIdGateway | `g4klx/YSFClients` | `f7f94b3` (2023-10-04) |
+| P25Gateway, P25Parrot | `g4klx/P25Clients` | `77bffe8` (2024-01-18) |
+| NXDNGateway, NXDNParrot | `g4klx/NXDNClients` | `c60a861` (2024-01-20) |
+| DAPNETGateway | `g4klx/DAPNETGateway` | `dde4c01` (2025-03-18) |
+| M17Gateway | `g4klx/M17Gateway` | `072b0ad` (2024-01-28) |
+| APRSGateway | `g4klx/APRSGateway` | `e763271` (2022-11-21) |
+| MMDVMCal | `g4klx/MMDVMCal` | `de37cc9` (2024-01-11) |
+| YSF2DMR, YSF2NXDN, YSF2P25, DMR2YSF, DMR2NXDN, NXDN2DMR | `juribeparada/MMDVM_CM` | `ffa4707` (2022-10-13) |
+| MobileGPS | `LasVegasCoder/MobileGPS` (копия истории g4klx, которой больше нет на GitHub) | `07e9783` (2018-11-07) |
+| `teensy_loader_cli` | `PaulStoffregen/teensy_loader_cli` | `d239f76` (2018-05-20) |
+| `libwiringPi`, `libwiringPiDev` | `WiringPi/WiringPi` | `4639b7a` (тег 3.14) |
+| `libArduiPi_OLED` | `hallard/ArduiPi_OLED` | `4119148` |
+| девять демонов D-Star | `g4klx/ircDDBGateway`, `g4klx/DStarRepeater` | `5a489bf`, `fea6b5a` |
+
+`build-radio.sh` собирает их makefile-ами и флагами апстрима, без правки
+исходников (компилятор C++ вызывается как `c++ -include cstdint`: часть этих
+ревизий использует `uint32_t`/`uint64_t`, не подключая `<cstdint>`, а GCC 14
+в Trixie больше не подтягивает его сам). MMDVMHost собирается со всеми драйверами дисплеев, как в
+Pi-Star: makefile для OLED плюс драйверы HD44780 и PCF8574, поэтому он связан
+с `libwiringPi`, `libwiringPiDev` и `libArduiPi_OLED`, которых нет в Debian
+и которые собираются в том же контейнере (ArduiPi_OLED получает явный
 `CCFLAGS="-O2 -marm -march=armv6zk -mfpu=vfp -mfloat-abi=hard"`, потому что в
-апстриме нет `-marm`, а armhf в Debian по умолчанию собирает Thumb.
-Результат: `radio/build/<выпуск>/lib/`.
+апстриме нет `-marm`, а armhf в Debian по умолчанию собирает Thumb). Баннеры
+версий — апстримные (`MMDVMHost version 20240207 git #218a017…`, где сборки
+PS4 писали `20240210_PS4`); `__DATE__` и `__TIME__` в баннерах `Built …` —
+дата закреплённого коммита (`SOURCE_DATE_EPOCH`), а не день сборки. Каждая
+программа проходит `strip` и проверку
+`ldd`; сборка падает, если в `bin/` не ровно 22 программы. Результат:
+`radio/build/<выпуск>/radio/{bin,lib}`.
 
 `build-dstar.sh` пересобирает девять демонов D-Star под **wxWidgets 3.2**
 (сборкам PS4 нужен 3.0, которого нет ни в Bookworm, ни в Trixie) в таком же
@@ -169,13 +209,22 @@ DEB_VERSION=0.12.1+local.1 ./build-deb trixie
 которыми связался `ircddbgatewayd`. Результат:
 `radio/build/<выпуск>/dstar/{bin,ircddbgateway,dstarrepeater}` и `wx-libs`.
 
+Оба скрипта кладут рядом с результатом `stamp` — хеш выпуска, самого скрипта и
+закреплённых исходников, которые он собирает. `./build-radio.sh --stamp
+<выпуск>` (и `build-dstar.sh --stamp`) печатает stamp, который записала бы
+сборка; `build-deb` пересобирает, только если он отличается, а CI кеширует
+каждый результат под его stamp.
+
 `build-deb` собирает пакет вручную и вызывает `dpkg-deb` — это не исходный
 пакет для `dpkg-buildpackage`, и в `radio/debian/` есть только `control` и
-`postinst`. Он автоматически запускает две подсборки, если их результатов
-нет, подставляет значения из `gospot.conf` в `gospot-rename.table`,
-переписывает инструменты Pi-Star, генерирует 27 systemd-юнитов и файлы данных
-`paths` и `config-seed`, и прерывается при любом из условий:
+`postinst`. Он автоматически запускает две подсборки, если их stamp
+отличается, подставляет значения из `gospot.conf` в `gospot-rename.table`,
+переписывает инструменты Pi-Star и `platformDetect.sh`, генерирует 27
+systemd-юнитов и файлы данных `paths` и `config-seed`, и прерывается при любом
+из условий:
 
+* радиопрограмма, которой нет в результате `build-radio.sh` или в которой
+  есть имя Pi-Star или метка `_PS4`;
 * демон D-Star, в котором остался путь Pi-Star, или `dstarrepeaterd`, который
   не пишет в `$GOSPOT_LOG_DIR` (обход — `GOSPOT_ALLOW_STALE_DSTAR=1`, только
   для изучения);
@@ -193,9 +242,16 @@ DEB_VERSION=0.12.1+local.1 ./build-deb trixie
 radio/build/<выпуск>/gospot-radio_<версия>_armhf.deb
 ```
 
-Обратите внимание: аргумент выпуска проверяют только `build-libs.sh` и
+`test-deb <deb> <выпуск>` ставит пакет через `apt-get` в armv7-контейнер
+этого выпуска и проверяет каждую программу в `$GOSPOT_BIN_DIR`: её библиотеки
+разрешаются, и она запускается — демоны и мосты печатают
+`<имя> version <дата>`, попугаи, MMDVMCal, RemoteCommand и `teensy_loader_cli`
+— подсказку по запуску; у демонов D-Star проверяются только библиотеки. CI
+выполняет её на каждой сборке.
+
+Обратите внимание: аргумент выпуска проверяют только `build-radio.sh` и
 `build-dstar.sh`; `build-deb` использует его лишь как часть пути
-`build/<выпуск>`. `trixie` принимается везде, но в CI не прогоняется.
+`build/<выпуск>`.
 
 ## 4. Образ ОС
 
@@ -373,8 +429,13 @@ Pi-Star-строками, что неизвестный путь Pi-Star отв�
 неизменным, что перечисленный, но отсутствующий в архиве член пропускается, и
 что повторный запуск ничего не меняет.
 
-Python-наборы покрывают `gospot-watchdog`, `gospot-remote`, `gospot-rebrand`
-и `gospot-radio-migrate`. Два набора для демонов запускают настоящий демон и
+Python-наборы покрывают `gospot-watchdog`, `gospot-remote`, `gospot-rebrand`,
+`gospot-radio-migrate` и сборку из исходников (`test_gospot_build.py`: каждый
+`RADIO_SRC_*` — репозиторий GitHub с 40-значным коммитом, stamp сборки
+следует за выпуском и ревизиями, незакреплённые ревизии и неизвестные
+выпуски отклоняются, а `build-deb` ставит ровно те программы, которые
+собирает `build-radio.sh`, и не берёт из дерева бинарников Pi-Star ничего,
+кроме прошивок, `platformDetect.sh` и `config_clean.zip`). Два набора для демонов запускают настоящий демон и
 его настоящий обработчик как подпроцессы с подменённым `systemctl`, поэтому
 root не нужен. Два теста `gospot-rebrand` пропускаются, если деревья
 бинарников Pi-Star не выложены рядом с репозиторием.
@@ -594,20 +655,23 @@ HTTPS-ответа и результатами systemd по каждому пе�
 матрицу.
 
 Задание `radio` запускается для каждого выпуска из этого списка,
-параллельно с `build`. Оно клонирует два репозитория бинарников Pi-Star на
-коммитах, закреплённых в `gospot.conf` (`REFERENCE_BINARIES_*_REPO`/`_REV`),
-в пути `REFERENCE_BINARIES_*_DIR`, прогоняет на них тесты радиочасти (только
-для первого выпуска), регистрирует QEMU для armv7 и берёт D-Star-демоны и
-общие библиотеки этого выпуска из кеша (ключ `radio-<выпуск>-` плюс хеш
-`radio/build-libs.sh` и `radio/build-dstar.sh`; первый запуск для выпуска
-собирает их в armv7-контейнере `debian:<выпуск>-slim`, это долго). Затем
+параллельно с `build`. Оно клонирует два репозитория Pi-Star на коммитах,
+закреплённых в `gospot.conf` (`REFERENCE_BINARIES_*_REPO`/`_REV`), в пути
+`REFERENCE_BINARIES_*_DIR` (только ради инструментов `sbin`,
+`platformDetect.sh`, прошивок и `config_clean.zip`), прогоняет на них тесты
+радиочасти (только для первого выпуска), регистрирует QEMU для armv7 и берёт
+собранные из исходников программы и демоны D-Star этого выпуска из кеша
+(ключи `radio-src-<выпуск>-` и `radio-dstar-<выпуск>-` плюс stamp сборки;
+первый запуск для выпуска и stamp собирает их в armv7-контейнере
+`debian:<выпуск>-slim`, это долго). Затем
 выполняется `radio/build-deb <выпуск>`: первый выпуск списка получает ту же
 версию `+ci.<запуск>`, что и `gospot`, каждый следующий — `+ci.<запуск>+<выпуск>`
 (`0.7.0-1+ci.42+trixie`), чтобы обе сборки поместились в один релиз и в один
 пул apt-репозитория. `radio/build-deb` отказывается работать с деревьями
 бинарников не на закреплённых коммитах и берёт `HostFilesUpdate.sh` из
 `client/` репозитория `gospot-hostfiles` на коммите `HOSTFILES_CLIENT_REV`.
-Задание проверяет поля пакета и наличие в нём `HostFilesUpdate.sh` и
+Задание проверяет поля пакета, наличие в нём `HostFilesUpdate.sh` и через
+`radio/test-deb` — что каждая программа установленного пакета запускается, и
 выгружает его как артефакт `radio-<выпуск>`.
 
 **Сборки для Trixie включаются этим флагом.** Добавляйте `trixie` в

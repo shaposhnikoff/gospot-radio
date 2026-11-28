@@ -75,6 +75,36 @@ Issue: [#2](https://github.com/shaposhnikoff/gospot-radio/issues/2)
 «Pi-Star compatible», ссылки на эталон и имена плат; все наборы тестов
 зелёные; пакеты и образ собираются из чистого клона.
 
+**Результат по пункту 1 (2026-11-28):** все 22 радиопрограммы пакета
+собираются из исходников апстрима (`radio/build-radio.sh`, для D-Star —
+`radio/build-dstar.sh`) в armv7-контейнере Bookworm или Trixie; репозитории и
+коммиты — ключи `RADIO_SRC_*` в `gospot.conf`, таблица — в
+[BUILD.ru.md](BUILD.ru.md) § 3. Коммиты — те, из которых собраны сборки PS4
+(по баннерам `git #` и датам); они старше перехода g4klx на MQTT, поэтому
+файловые журналы, `[Info]`, DMR Direct и M17 сохраняются. MMDVMHost собран со
+всеми дисплеями (OLED, HD44780, PCF8574), `libwiringPi`/`libArduiPi_OLED`
+собираются там же (`radio/build-libs.sh` удалён). `teensy_loader_cli`
+закреплён на `d239f76` (2018-05-20): по строкам бинарника PS4 собран до
+`ec86a7e`. MobileGPS у g4klx на GitHub больше нет, взята копия его истории
+(`LasVegasCoder/MobileGPS`, 2018-11; у PS4 — `20200517_Pi-Star`, ключи
+`[Log] FileLevel/DisplayLevel` там не читаются). Сверка: строковые литералы
+`.rodata` старых и новых бинарников совпадают, кроме сигнатур в `assert` и
+дат сборки; журналы MMDVMHost, DMRGateway, YSFGateway, P25Gateway,
+NXDNGateway и DGIdGateway на конфигурациях `config_clean.zip` совпадают
+построчно, кроме баннеров версии (`MMDVMHost-20240207` вместо
+`20240210_PS4`). Состав пакета не изменился, отличаются только 22 программы.
+`radio/test-deb` ставит пакет в контейнер выпуска и проверяет запуск каждой
+программы; CI кеширует сборки по stamp. Тесты: `radio/test_gospot_build.py`,
+стенд `qa/real-write` 19/19 (`qa/evidence/real-write-repo-01-*.txt`,
+`qa/evidence/radio-repo-01.txt`).
+
+Из деревьев Pi-Star (`REFERENCE_BINARIES_*`) пока берутся вещи без другого
+первоисточника: инструменты `sbin` (`gospot-*`), `platformDetect.sh`,
+прошивки модемов (`firmware/`) и `config_clean.zip`; поэтому
+`gospot-rebrand` и таблица переименования остаются в сборке для них.
+Следующий шаг — собственные версии этих инструментов и конфигураций по
+умолчанию.
+
 ### CLI-01
 
 Issue: [#3](https://github.com/shaposhnikoff/gospot-radio/issues/3)

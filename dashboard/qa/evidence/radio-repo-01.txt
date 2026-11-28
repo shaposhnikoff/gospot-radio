@@ -1,0 +1,288 @@
+# REPO-01: gospot-radio programs built from pinned upstream sources (2026-11-28)
+
+## Pins (dashboard/gospot.conf)
+RADIO_SRC_MMDVMHOST_REPO=https://github.com/g4klx/MMDVMHost.git
+RADIO_SRC_MMDVMHOST_REV=218a017956b174334a2fe0418e373ba139768f5f
+RADIO_SRC_DMRGATEWAY_REPO=https://github.com/g4klx/DMRGateway.git
+RADIO_SRC_DMRGATEWAY_REV=3a6e47d39ea094bb63d3152e84288b5a8ac47cc3
+RADIO_SRC_YSFCLIENTS_REPO=https://github.com/g4klx/YSFClients.git
+RADIO_SRC_YSFCLIENTS_REV=f7f94b3ca1aa145fd12ff839f738b84db6a34cf0
+RADIO_SRC_P25CLIENTS_REPO=https://github.com/g4klx/P25Clients.git
+RADIO_SRC_P25CLIENTS_REV=77bffe88ad527798d5ab1564e9233a18cc703735
+RADIO_SRC_NXDNCLIENTS_REPO=https://github.com/g4klx/NXDNClients.git
+RADIO_SRC_NXDNCLIENTS_REV=c60a8618dca4d7ac0686d91430a6552656615591
+RADIO_SRC_DAPNETGATEWAY_REPO=https://github.com/g4klx/DAPNETGateway.git
+RADIO_SRC_DAPNETGATEWAY_REV=dde4c01a45113183b3f93b629d058c71bb3836b6
+RADIO_SRC_M17GATEWAY_REPO=https://github.com/g4klx/M17Gateway.git
+RADIO_SRC_M17GATEWAY_REV=072b0ad06f646ba0676baddec9bb4532d3eb737a
+RADIO_SRC_APRSGATEWAY_REPO=https://github.com/g4klx/APRSGateway.git
+RADIO_SRC_APRSGATEWAY_REV=e763271b6464d133e12790abe5f1a3bfc174c04c
+RADIO_SRC_MMDVMCAL_REPO=https://github.com/g4klx/MMDVMCal.git
+RADIO_SRC_MMDVMCAL_REV=de37cc9a524eeb07fc61eb7edcf64b2e2322d0dd
+RADIO_SRC_MMDVMCM_REPO=https://github.com/juribeparada/MMDVM_CM.git
+RADIO_SRC_MMDVMCM_REV=ffa47070ac6d0670a0d54fbb4ce28962a3eb7b96
+RADIO_SRC_MOBILEGPS_REPO=https://github.com/LasVegasCoder/MobileGPS.git
+RADIO_SRC_MOBILEGPS_REV=07e978356b573e39923ad1bf33f6fadb81300bc7
+RADIO_SRC_TEENSYLOADER_REPO=https://github.com/PaulStoffregen/teensy_loader_cli.git
+RADIO_SRC_TEENSYLOADER_REV=d239f76f01f922e115c2661a6a3855dfc660a69c
+RADIO_SRC_WIRINGPI_REPO=https://github.com/WiringPi/WiringPi.git
+RADIO_SRC_WIRINGPI_REV=4639b7ac45ff87a9c2271a3d44f7fccb618c88ff
+RADIO_SRC_ARDUIPIOLED_REPO=https://github.com/hallard/ArduiPi_OLED.git
+RADIO_SRC_ARDUIPIOLED_REV=4119148b051a6975816de2319eb6d11f6769499d
+RADIO_SRC_IRCDDBGATEWAY_REPO=https://github.com/g4klx/ircDDBGateway.git
+RADIO_SRC_IRCDDBGATEWAY_REV=5a489bff1ed5b59b4a9d88f2da36ae95cef42c93
+RADIO_SRC_DSTARREPEATER_REPO=https://github.com/g4klx/DStarRepeater.git
+RADIO_SRC_DSTARREPEATER_REV=fea6b5a87c4e8e94c1a060669fd3c0b57d08956f
+
+## Builds (radio/build-radio.sh, armv7 container under qemu, host busy with an image build)
+bookworm: real	13m22.275s exit=0
+trixie:   real	15m59.975s exit=0
+trixie, first attempts (GCC 14, before 'c++ -include cstdint'):
+Conf.cpp:188:13: error: 'uint32_t' was not declared in this scope
+exit=2
+M17Utils.cpp:44:9: error: 'uint64_t' was not declared in this scope
+exit=2
+
+## Package contents: gospot-radio_0.12.1-1+ci.24 (PS4 binaries) vs 0.12.1+repo01.1 (source), bookworm
+same file list, modes and link targets (234 entries)
+files whose content differs:
+  ./usr/local/bin/APRSGateway
+  ./usr/local/bin/DAPNETGateway
+  ./usr/local/bin/DGIdGateway
+  ./usr/local/bin/DMR2NXDN
+  ./usr/local/bin/DMR2YSF
+  ./usr/local/bin/DMRGateway
+  ./usr/local/bin/M17Gateway
+  ./usr/local/bin/MMDVMCal
+  ./usr/local/bin/MMDVMHost
+  ./usr/local/bin/MobileGPS
+  ./usr/local/bin/NXDN2DMR
+  ./usr/local/bin/NXDNGateway
+  ./usr/local/bin/NXDNParrot
+  ./usr/local/bin/P25Gateway
+  ./usr/local/bin/P25Parrot
+  ./usr/local/bin/RemoteCommand
+  ./usr/local/bin/teensy_loader_cli
+  ./usr/local/bin/YSF2DMR
+  ./usr/local/bin/YSF2NXDN
+  ./usr/local/bin/YSF2P25
+  ./usr/local/bin/YSFGateway
+  ./usr/local/bin/YSFParrot
+
+## radio/test-deb, old package (bookworm)
+APRSGateway: APRSGateway version 20240107_PS4 git #e763271
+DAPNETGateway: DAPNETGateway version 20250408_PS4 git #dde4c01
+DGIdGateway: DGIdGateway version 20240107_PS4 git #f7f94b3
+DMR2NXDN: DMR2NXDN version 20240107_PS4
+DMR2YSF: DMR2YSF version 20240107_PS4
+DMRGateway: DMRGateway version 20240126_PS4 git #3a6e47d
+M17Gateway: M17Gateway version 20240129_PS4 git #072b0ad
+MMDVMCal: Usage: MMDVMCal <speed> <port> 
+MMDVMHost: MMDVMHost version 20240210_PS4 git #218a017
+MobileGPS: MobileGPS version 20200517_Pi-Star
+NXDN2DMR: NXDN2DMR version 20240107_PS4
+NXDNGateway: NXDNGateway version 20240121_PS4
+NXDNParrot: NXDNParrot: invalid port number - -v 
+P25Gateway: P25Gateway version 20240119_PS4
+P25Parrot: P25Parrot: invalid port number - -v 
+RemoteCommand: Usage: RemoteCommand <port> <command> [argument] 
+YSF2DMR: YSF2DMR version 20240107_PS4
+YSF2NXDN: YSF2NXDN version 20240107_PS4
+YSF2P25: YSF2P25 version 20240107_PS4
+YSFGateway: YSFGateway version 20240107_PS4 git #f7f94b3
+YSFParrot: YSFParrot version 20240107_PS4 git #f7f94b3
+aprstransmitd: libraries resolved
+dstarrepeaterd: libraries resolved
+ircddbgatewayd: libraries resolved
+remotecontrold: libraries resolved
+starnetserverd: libraries resolved
+teensy_loader_cli: Filename must be specified  Usage: teensy_loader_cli --mcu=<MCU> [-w] [-h] [-n] [-b] [-v] <file.hex> 
+texttransmitd: libraries resolved
+timercontrold: libraries resolved
+timeserverd: libraries resolved
+voicetransmitd: libraries resolved
+
+## radio/test-deb, new package (bookworm), exit 0
+APRSGateway: APRSGateway version 20221118 git #e763271
+DAPNETGateway: DAPNETGateway version 20250318 git #dde4c01
+DGIdGateway: DGIdGateway version 20230212 git #f7f94b3
+DMR2NXDN: DMR2NXDN version 20200503
+DMR2YSF: DMR2YSF version 20200605
+DMRGateway: DMRGateway version 20230212 git #3a6e47d
+M17Gateway: M17Gateway version 20240128 git #072b0ad
+MMDVMCal: Usage: MMDVMCal <speed> <port> 
+MMDVMHost: MMDVMHost version 20240207 git #218a017
+MobileGPS: MobileGPS version 20181029
+NXDN2DMR: NXDN2DMR version 20200503
+NXDNGateway: NXDNGateway version 20231112
+NXDNParrot: NXDNParrot: invalid port number - -v 
+P25Gateway: P25Gateway version 20201105
+P25Parrot: P25Parrot: invalid port number - -v 
+RemoteCommand: Usage: RemoteCommand <port> <command> [argument] 
+YSF2DMR: YSF2DMR version 20200605
+YSF2NXDN: YSF2NXDN version 20200605
+YSF2P25: YSF2P25 version 20210208
+YSFGateway: YSFGateway version 20230212 git #f7f94b3
+YSFParrot: YSFParrot version 20201101 git #f7f94b3
+aprstransmitd: libraries resolved
+dstarrepeaterd: libraries resolved
+ircddbgatewayd: libraries resolved
+remotecontrold: libraries resolved
+starnetserverd: libraries resolved
+teensy_loader_cli: Filename must be specified  Usage: teensy_loader_cli --mcu=<MCU> [-w] [-h] [-n] [-b] [-v] <file.hex> 
+texttransmitd: libraries resolved
+timercontrold: libraries resolved
+timeserverd: libraries resolved
+voicetransmitd: libraries resolved
+
+## radio/test-deb, new package (trixie), exit 0
+APRSGateway: APRSGateway version 20221118 git #e763271
+DAPNETGateway: DAPNETGateway version 20250318 git #dde4c01
+DGIdGateway: DGIdGateway version 20230212 git #f7f94b3
+DMR2NXDN: DMR2NXDN version 20200503
+DMR2YSF: DMR2YSF version 20200605
+DMRGateway: DMRGateway version 20230212 git #3a6e47d
+M17Gateway: M17Gateway version 20240128 git #072b0ad
+MMDVMCal: Usage: MMDVMCal <speed> <port> 
+MMDVMHost: MMDVMHost version 20240207 git #218a017
+MobileGPS: MobileGPS version 20181029
+NXDN2DMR: NXDN2DMR version 20200503
+NXDNGateway: NXDNGateway version 20231112
+NXDNParrot: NXDNParrot: invalid port number - -v 
+P25Gateway: P25Gateway version 20201105
+P25Parrot: P25Parrot: invalid port number - -v 
+RemoteCommand: Usage: RemoteCommand <port> <command> [argument] 
+YSF2DMR: YSF2DMR version 20200605
+YSF2NXDN: YSF2NXDN version 20200605
+YSF2P25: YSF2P25 version 20210208
+YSFGateway: YSFGateway version 20230212 git #f7f94b3
+YSFParrot: YSFParrot version 20201101 git #f7f94b3
+aprstransmitd: libraries resolved
+dstarrepeaterd: libraries resolved
+ircddbgatewayd: libraries resolved
+remotecontrold: libraries resolved
+starnetserverd: libraries resolved
+teensy_loader_cli: Filename must be specified  Usage: teensy_loader_cli --mcu=<MCU> [-w] [-h] [-n] [-b] [-v] <file.hex> 
+texttransmitd: libraries resolved
+timercontrold: libraries resolved
+timeserverd: libraries resolved
+voicetransmitd: libraries resolved
+
+## .rodata string literals, PS4 vs source (bookworm); assert signatures and build dates filtered
+=== MMDVMHost: 1606 PS4, 1612 source, only PS4 54, only source 60
+=== RemoteCommand: 25 PS4, 28 source, only PS4 1, only source 4
+=== DMRGateway: 307 PS4, 307 source, only PS4 21, only source 21
+=== YSFGateway: 207 PS4, 209 source, only PS4 11, only source 13
+=== YSFParrot: 32 PS4, 32 source, only PS4 2, only source 2
+=== DGIdGateway: 175 PS4, 176 source, only PS4 9, only source 10
+=== P25Gateway: 97 PS4, 97 source, only PS4 8, only source 8
+=== P25Parrot: 28 PS4, 27 source, only PS4 1, only source 0
+=== NXDNGateway: 140 PS4, 142 source, only PS4 11, only source 13
+=== NXDNParrot: 29 PS4, 28 source, only PS4 1, only source 0
+=== DAPNETGateway: 157 PS4, 151 source, only PS4 27, only source 21
+=== M17Gateway: 155 PS4, 156 source, only PS4 11, only source 12
+=== APRSGateway: 83 PS4, 83 source, only PS4 8, only source 8
+=== MMDVMCal: 64 PS4, 68 source, only PS4 5, only source 9
+=== YSF2DMR: 330 PS4, 331 source, only PS4 19, only source 20
+=== YSF2NXDN: 236 PS4, 237 source, only PS4 21, only source 22
+=== YSF2P25: 167 PS4, 170 source, only PS4 11, only source 14
+=== DMR2YSF: 211 PS4, 212 source, only PS4 12, only source 13
+=== DMR2NXDN: 190 PS4, 190 source, only PS4 13, only source 13
+=== NXDN2DMR: 243 PS4, 243 source, only PS4 13, only source 13
+=== MobileGPS: 79 PS4, 79 source, only PS4 6, only source 6
+=== teensy_loader_cli: 28 PS4, 28 source, only PS4 0, only source 0
+remaining differences (layout artifacts: each string is present in both binaries, e.g. 'Modem Parameters', 'YSF Network Buffer'):
+  - (could not decode)
+  - Cannot open the RSSI data file - %s
+  - Modem Parameters
+  - P25 Control
+  - P25 Network
+  - POCSAG Network
+  - YSF Network
+  + ;)&;0Cannot open the RSSI data file - %s
+  + m_fd == -1
+  + m_fd >= 0
+  - Unable to resolve the address of the YSF network
+  - YSF Network Buffer
+  - YSF Network Buffer
+  - Opening P25 network connection
+  - YSF Network Buffer
+  - YSF Network Buffer
+(teensy_loader_cli differed at 0fb05d0: 'Could not find HalfKay' only in PS4; repinned to d239f76, now identical)
+
+## Log lines on the config_clean.zip defaults, no network, 12 s each (bookworm)
+=== DGIdGateway: 11 lines PS4, 11 lines source
+< M: DGIdGateway-20240107_PS4 is starting
+< M: Built 19:02:00 Jan  7 2024 (GitID #f7f94b3)
+> M: DGIdGateway-20230212 is starting
+> M: Built 16:45:18 Oct  4 2023 (GitID #f7f94b3)
+=== DMRGateway: 16 lines PS4, 16 lines source
+< M: DMRGateway-20240126_PS4 is starting
+< M: Built 06:26:10 Jan 26 2024 (GitID #3a6e47d)
+> M: DMRGateway-20230212 is starting
+> M: Built 18:23:34 Jan 25 2024 (GitID #3a6e47d)
+< I: DMRGateway-20240126_PS4 exited on receipt of SIGTERM
+> I: DMRGateway-20230212 exited on receipt of SIGTERM
+=== MMDVMHost: 50 lines PS4, 50 lines source
+< I: MMDVMHost-20240210_PS4 is starting
+< I: Built 06:27:43 Feb 10 2024 (GitID #218a017)
+> I: MMDVMHost-20240207 is starting
+> I: Built 15:56:49 Feb  9 2024 (GitID #218a017)
+< I: MMDVMHost-20240210_PS4 exited on receipt of an unknown signal
+> I: MMDVMHost-20240207 exited on receipt of an unknown signal
+=== NXDNGateway: 0 lines PS4, 0 lines source
+=== P25Gateway: 2 lines PS4, 2 lines source
+< P25Gateway: Voice.cpp:113: CVoice::CVoice(const string&, const string&, unsigned int): Assertion `!directory.empty()' failed.
+> P25Gateway: Voice.cpp:113: CVoice::CVoice(const std::string&, const std::string&, unsigned int): Assertion `!directory.empty()' failed.
+=== YSFGateway: 6 lines PS4, 6 lines source
+
+## Same, trixie
+=== DGIdGateway: 11 lines PS4, 11 lines source
+< M: DGIdGateway-20240107_PS4 is starting
+< M: Built 19:02:00 Jan  7 2024 (GitID #f7f94b3)
+> M: DGIdGateway-20230212 is starting
+> M: Built 16:45:18 Oct  4 2023 (GitID #f7f94b3)
+=== DMRGateway: 16 lines PS4, 16 lines source
+< M: DMRGateway-20240126_PS4 is starting
+< M: Built 06:26:10 Jan 26 2024 (GitID #3a6e47d)
+> M: DMRGateway-20230212 is starting
+> M: Built 18:23:34 Jan 25 2024 (GitID #3a6e47d)
+< I: DMRGateway-20240126_PS4 exited on receipt of SIGTERM
+> I: DMRGateway-20230212 exited on receipt of SIGTERM
+=== MMDVMHost: 50 lines PS4, 50 lines source
+< I: MMDVMHost-20240210_PS4 is starting
+< I: Built 06:27:43 Feb 10 2024 (GitID #218a017)
+> I: MMDVMHost-20240207 is starting
+> I: Built 15:56:49 Feb  9 2024 (GitID #218a017)
+< I: MMDVMHost-20240210_PS4 exited on receipt of an unknown signal
+> I: MMDVMHost-20240207 exited on receipt of an unknown signal
+=== NXDNGateway: 0 lines PS4, 0 lines source
+=== P25Gateway: 2 lines PS4, 2 lines source
+< P25Gateway: Voice.cpp:113: CVoice::CVoice(const string&, const string&, unsigned int): Assertion `!directory.empty()' failed.
+> P25Gateway: Voice.cpp:113: CVoice::CVoice(const std::string&, const std::string&, unsigned int): Assertion `!directory.empty()' failed.
+=== YSFGateway: 6 lines PS4, 6 lines source
+
+## Reproducibility (bookworm)
+Two builds with the same script and pins (13m22s and 13m35s): sha256 of all 22 programs identical (diff exit 0).
+5efa818497c36c08ec6325ba403565d82a4a34e34f598f6af32b1d38cfea7194  APRSGateway
+a0dcbd63bc6dc07bda71bf87d74376186074e02bf1d13b1b6acaffbfe811f6a4  DAPNETGateway
+907a7bd328ce1293ada444a5bda365156a39c4f5f06e73ea899f98f4b6fcb40a  DGIdGateway
+73e3f268b496a1facbc3fffa4cb3299b3ae02add2b6ba8ff3009592489b3c5dc  DMR2NXDN
+291ea17654e65bf88dbdbf82b7dc7021630c60d2e01c84fea9f2cb8f26b2ed35  DMR2YSF
+ff9be6409b32097fb074eecefc072b8ab703aa6c53494f5c38f28f37f91ee96a  DMRGateway
+e1509b9380e3d892a4ddfe515e10b5d0acd3822e638bede73221adf9e74e7b2c  M17Gateway
+fcfb5a3111242932d822112bd90a820a1d5e0d42ba9bfbaf2974a6f2af17ac63  MMDVMCal
+d4836f7cbb0c183dd3d72aebe0c74a8e45175b451e7d6b6c1ccc77bf07e301cb  MMDVMHost
+800971c748239ac7f63fc1677d05e67e70428f89c3f6982164d7eb0710469c10  MobileGPS
+c7267286b641543c503c04ddd0c04e10cd2946cdb9f91778ca8037b765e2dbdb  NXDN2DMR
+ffa660b2cdf8de5eedd04f89821572b19deeace511ff9a5cf339e16eb3cf5bb2  NXDNGateway
+4fed4d5f87dd6ab4991c766d2ec492e3ab5e4ff7cfd83313e309bd3323a4eb85  NXDNParrot
+76cfd63b577f4b02c16b9062597ed72171c5be60acbfdc253d993edde460e766  P25Gateway
+515b882c8c075d6d25bbe27e33f0f5f429b7953457bcc01e44481b8482ec74a9  P25Parrot
+d4ec3a02c4347496c221f141f7294a2731b07ac3b10ff9dda7cd5bc2719d5fe5  RemoteCommand
+e39f6c3beac31575b3630924c86d8f3fa11595ed747477af8d32bc7ab38c74c2  teensy_loader_cli
+88f8850cadd92c76c35cb18a8f19c41e9ba03b1743a6b1c0bbc152073f56cf44  YSF2DMR
+86af407ab8e91aa1fd536eb9b9f73e926cd0b336aaf21c4713bff39ef87f4498  YSF2NXDN
+b2d1898c75cae2c0bec277e88be917bc774bee3980b51f70e54984f766f5ebb2  YSF2P25
+583e20e8294a3cdbb1bee0a2f066de08137a4e095e40225d3904b19584cd3411  YSFGateway
+5e0fdf1bae6609cd8360179e48bc8b6b51211cb20c7384719442145a5aadc573  YSFParrot
