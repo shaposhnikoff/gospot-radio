@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Build gospot-radio: the Pi-Star PS4 radio binaries, the reusable Pi-Star
-# sbin tools and service handlers (renamed and rewritten for the GoSpot layout
-# by gospot-rebrand with gospot-rename.table), the Python 3 ports
-# gospot-watchdog and gospot-remote (radio/sbin), systemd units for them, the
-# shared libraries Debian lacks, and the host-file updater HostFilesUpdate.sh
-# (client/ of gospot-hostfiles at HOSTFILES_CLIENT_REV) with its daily timer.
-# All paths come from dashboard/gospot.conf.
+# Build gospot-radio: the radio programs built from their pinned upstream
+# sources (build-radio.sh, build-dstar.sh) with the display libraries Debian
+# lacks, the reusable Pi-Star sbin tools, platformDetect.sh and default
+# configurations (renamed and rewritten for the GoSpot layout by
+# gospot-rebrand with gospot-rename.table), the modem firmware, the Python 3
+# ports gospot-watchdog and gospot-remote (radio/sbin), systemd units for the
+# daemons, and the host-file updater HostFilesUpdate.sh (client/ of
+# gospot-hostfiles at HOSTFILES_CLIENT_REV) with its daily timer.
+# All paths and source revisions come from dashboard/gospot.conf.
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 022
@@ -28,18 +30,20 @@ if [[ ! -s $client/HostFilesUpdate.sh ]]; then
   git -C "$client.tmp" show "$HOSTFILES_CLIENT_REV:client/HostFilesUpdate.sh" >"$client/HostFilesUpdate.sh.part"
   mv "$client/HostFilesUpdate.sh.part" "$client/HostFilesUpdate.sh"; rm -rf "$client.tmp"
 fi
-libs=$PWD/build/$suite/lib
-[[ -e $libs/libArduiPi_OLED.so.1.0 ]] || ./build-libs.sh "$suite"
+# The programs built from source, rebuilt when the script or a pinned
+# revision changed (their stamp differs).
+radio=$PWD/build/$suite/radio
+[[ $(cat "$radio/stamp" 2>/dev/null) == "$(./build-radio.sh --stamp "$suite")" ]] || ./build-radio.sh "$suite"
 dstar=$PWD/build/$suite/dstar
-[[ -x $dstar/bin/ircddbgatewayd ]] || ./build-dstar.sh "$suite"
+[[ $(cat "$dstar/stamp" 2>/dev/null) == "$(./build-dstar.sh --stamp "$suite")" ]] || ./build-dstar.sh "$suite"
 
-# PS4 daemons and tools that run without wxWidgets (the D-Star ones are
-# rebuilt below); displays (NextionDriver, MMDVMHost_Adafruit) and the
-# apt/dpkg remount wrappers are deliberately not shipped.
+# Programs built by build-radio.sh; the Nextion helper (NextionDriver),
+# MMDVMHost_Adafruit and the apt/dpkg remount wrappers are deliberately not
+# shipped.
 binaries=(MMDVMHost DMRGateway YSFGateway P25Gateway NXDNGateway DAPNETGateway M17Gateway
   DGIdGateway APRSGateway YSF2DMR YSF2NXDN YSF2P25 DMR2YSF DMR2NXDN NXDN2DMR
-  YSFParrot P25Parrot NXDNParrot MMDVMCal RemoteCommand MobileGPS teensy_loader_cli platformDetect.sh)
-# D-Star daemons rebuilt for wxWidgets 3.2 by build-dstar.sh.
+  YSFParrot P25Parrot NXDNParrot MMDVMCal RemoteCommand MobileGPS teensy_loader_cli)
+# D-Star daemons built for wxWidgets 3.2 by build-dstar.sh.
 dstar_binaries=(ircddbgatewayd timeserverd starnetserverd remotecontrold timercontrold aprstransmitd texttransmitd
   voicetransmitd dstarrepeaterd)
 # Service handlers (start|stop|restart) for the shipped daemons.
@@ -70,6 +74,12 @@ install -m755 gospot-rebrand seed-configs "$p$RADIO_SHARE_DIR/"
 # anything the table neither renames nor allows.
 rebrand() { ./gospot-rebrand apply "$table" "$2" <"$1" >"$3"; chmod 755 "$3"; }
 
+# Every program is built from source here: none may carry a Pi-Star path or
+# build tag (the PS4 builds had "_PS4" versions and Pi-Star paths).
+for b in "${binaries[@]}"; do
+  [[ -x $radio/bin/$b ]] || { echo "$radio/bin/$b is missing; rebuild: ./build-radio.sh $suite" >&2; exit 1; }
+  if grep -aqi 'pi-star\|pistar\|_PS4' "$radio/bin/$b"; then echo "$radio/bin/$b carries a Pi-Star name" >&2; exit 1; fi
+done
 # The rebuilt D-Star daemons log to the directory compiled in (LOGDIR).
 for b in "${dstar_binaries[@]}"; do
   if grep -aqi 'pi-star\|pistar' "$dstar/bin/$b"; then
@@ -83,9 +93,9 @@ if ! grep -aq "$GOSPOT_LOG_DIR" "$dstar/bin/dstarrepeaterd"; then
   [[ ${GOSPOT_ALLOW_STALE_DSTAR:-} == 1 ]] || exit 1
 fi
 
-for b in "${binaries[@]}"; do
-  if [[ $b == *.sh ]]; then rebrand "$bin_src/$b" "$b" "$p$GOSPOT_BIN_DIR/$b"; else install -m755 "$bin_src/$b" "$p$GOSPOT_BIN_DIR/$b"; fi
-done
+for b in "${binaries[@]}"; do install -m755 "$radio/bin/$b" "$p$GOSPOT_BIN_DIR/$b"; done
+# The dashboard's board detection (System Info) has no upstream but Pi-Star.
+rebrand "$bin_src/platformDetect.sh" platformDetect.sh "$p$GOSPOT_BIN_DIR/platformDetect.sh"
 for b in "${dstar_binaries[@]}"; do install -m755 "$dstar/bin/$b" "$p$GOSPOT_BIN_DIR/$b"; done
 # AMBE voice data where the daemons look for it; the D-Star host lists are
 # kept up to date by HostFilesUpdate.sh in GOSPOT_HOSTS_DIR.
@@ -112,8 +122,9 @@ python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$p$GOSPOT_
 while read -r src dst; do
   rebrand "$sbin_src/$src" "$src" "$p$GOSPOT_SBIN_DIR/$dst"
 done < <(./gospot-rebrand tools "$table")
-# Shared libraries; the OLED one only satisfies MMDVMHost's link, no display is configured.
-for f in "$libs"/*; do
+# The display libraries MMDVMHost links against (build-radio.sh); a board
+# without a display only needs them to start MMDVMHost.
+for f in "$radio"/lib/*; do
   if [[ -L $f ]]; then ln -s "$(basename "$(readlink "$f")")" "$p/usr/local/lib/$(basename "$f")"
   else install -m644 "$f" "$p/usr/local/lib/"; fi
 done

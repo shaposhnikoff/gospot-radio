@@ -80,16 +80,18 @@ jobs:
       - id: suites
         run: |
           suites=$(sed -n 's/^CI_RADIO_SUITES=//p' dashboard/gospot.conf)
-          # radio/build-libs.sh and build-dstar.sh build for these two only.
+          # radio/build-radio.sh and build-dstar.sh build for these two only.
           [[ $suites =~ ^(bookworm|trixie)(,(bookworm|trixie))*$ ]]
           echo "json=$(jq -cn --arg s "$suites" '$s | split(",")')" >> "$GITHUB_OUTPUT"
           echo "primary=${suites%%,*}" >> "$GITHUB_OUTPUT"
           echo "gospot-radio suites: $suites"
 
-  # gospot-radio, once per suite: the Pi-Star PS4 binaries and sbin tools at
-  # the commits pinned in gospot.conf, the D-Star daemons and libraries
-  # rebuilt in an armv7 container of that suite (cached per suite by the
-  # scripts that build them), and HostFilesUpdate.sh from gospot-hostfiles at
+  # gospot-radio, once per suite: the radio programs, display libraries and
+  # D-Star daemons built from the upstream sources pinned in gospot.conf
+  # (RADIO_SRC_*) in an armv7 container of that suite (cached per suite and
+  # build stamp, which follows the build scripts and the pinned revisions),
+  # the Pi-Star sbin tools, firmware and default configurations at the
+  # commits pinned there, and HostFilesUpdate.sh from gospot-hostfiles at
   # HOSTFILES_CLIENT_REV. The first suite keeps the plain version; the others
   # get +<suite> (0.7.0-1+ci.42+trixie), so the builds can share a release.
   radio:
@@ -105,7 +107,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check out the pinned reference binaries
+      - name: Check out the pinned Pi-Star tools, firmware and default configurations
         working-directory: dashboard
         run: |
           . ./gospot.conf
@@ -118,12 +120,21 @@ jobs:
       - uses: docker/setup-qemu-action@v3
         with:
           platforms: arm
+      - name: Stamps of the source builds
+        id: stamps
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          echo "radio=$(radio/build-radio.sh --stamp "$SUITE")" >> "$GITHUB_OUTPUT"
+          echo "dstar=$(radio/build-dstar.sh --stamp "$SUITE")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
-          path: |
-            radio/build/${{ matrix.suite }}/lib
-            radio/build/${{ matrix.suite }}/dstar
-          key: radio-${{ matrix.suite }}-${{ hashFiles('radio/build-libs.sh', 'radio/build-dstar.sh') }}
+          path: radio/build/${{ matrix.suite }}/radio
+          key: radio-src-${{ matrix.suite }}-${{ steps.stamps.outputs.radio }}
+      - uses: actions/cache@v4
+        with:
+          path: radio/build/${{ matrix.suite }}/dstar
+          key: radio-dstar-${{ matrix.suite }}-${{ steps.stamps.outputs.dstar }}
       - name: Build and check armhf package
         env:
           SUITE: ${{ matrix.suite }}
@@ -138,6 +149,7 @@ jobs:
           test "$(dpkg-deb -f "$deb" Version)" = "$DEB_VERSION"
           test "$(dpkg-deb -f "$deb" Architecture)" = armhf
           dpkg-deb -c "$deb" | grep -q ' ./usr/local/sbin/HostFilesUpdate.sh$'
+          radio/test-deb "$deb" "$SUITE"
           mkdir "$RUNNER_TEMP/release"
           cp "$deb" "$RUNNER_TEMP/release/"
       - uses: actions/upload-artifact@v4

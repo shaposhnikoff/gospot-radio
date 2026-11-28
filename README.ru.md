@@ -67,7 +67,8 @@
   и то же поведение, что у классической панели Pi-Star.
 - **Радиопакет** ([`radio/`](radio)): MMDVMHost, DMRGateway, шлюзы
   YSF/P25/NXDN/M17/DAPNET/DGId/APRS, межрежимные мосты, демоны D-Star,
-  MMDVMCal и обработчики служб — всё в раскладке Pi-Star.
+  MMDVMCal и обработчики служб — всё в раскладке Pi-Star; радиопрограммы
+  собраны из закреплённых исходников апстрима.
 - **Образ Raspberry Pi OS Trixie (Debian 13) armhf** ([`image/`](image)):
   пакеты ставятся внутри образа штатно, через `apt`, а не копированием файлов.
 
@@ -182,7 +183,7 @@ OS. Оба пути, включая переход с существующей �
 | --- | --- |
 | [`panel/`](panel) | Бэкенд на Go: панель, служба администрирования, запись конфигураций, root-помощники в `panel/helper/` |
 | [`dashboard/`](dashboard) | Интерфейс на Svelte (`src/`), файл настроек `gospot.conf`, пакет `gospot` (`debian/`, `scripts/`) и стенды Chromium (`qa/`) |
-| [`radio/`](radio) | Пакет `gospot-radio`: радиобинарники, пересборка D-Star, обработчики служб на Python 3, таблица переименований, перевод платы |
+| [`radio/`](radio) | Пакет `gospot-radio`: радиопрограммы и демоны D-Star, собранные из исходников, обработчики служб на Python 3, таблица переименований, перевод платы |
 | [`image/`](image) | Сборка образа Trixie armhf (Docker + pi-gen; локально и в CI для каждого релиза), юнит первой загрузки, офлайн-проверка, проверка запуском в chroot |
 | `Pi-Star_DV_Dash/` (the classic Pi-Star dashboard, kept outside this repository) | Классическая панель, закреплённая как эталон поведения, только для чтения |
 | [`docs/`](docs) | Документация верхнего уровня на двух языках, в том числе справочник HTTP API с примерами `curl` и `jq`, [docs/API.ru.md](docs/API.ru.md), и командная строка, [docs/CLI.ru.md](docs/CLI.ru.md) |
@@ -233,9 +234,10 @@ OS. Оба пути, включая переход с существующей �
 ## Лицензии и авторство
 
 Радиопрограммы, которые поставляет GoSpot, — работа **Джонатана Нейлора
-G4KLX**: MMDVMHost, DMRGateway, шлюзы YSF/P25/NXDN/M17/DAPNET, ircDDBGateway,
-DStarRepeater, MMDVMCal и межрежимные мосты. Они остаются под своими
-лицензиями.
+G4KLX**: MMDVMHost, DMRGateway, шлюзы YSF/P25/NXDN/M17/DAPNET/APRS,
+ircDDBGateway, DStarRepeater, MMDVMCal и MobileGPS, — и межрежимные мосты
+**Энди Урибе CA6JAU** (MMDVM_CM). Все они собраны из исходников апстрима и
+остаются под своими лицензиями.
 
 **Pi-Star** Энди Тейлора **MW0MWZ** — эталон, за которым GoSpot повторяет
 раскладку системы, формат конфигураций и поведение панели. GoSpot —
@@ -252,8 +254,7 @@ DStarRepeater, MMDVMCal и межрежимные мосты. Они остаю�
 
 В бэклоге, не в поставке (см. [docs/BACKLOG.md](docs/BACKLOG.md) и
 [issues](https://github.com/shaposhnikoff/gospot-radio/issues)): подписки
-BrandMeister, профили как в openSPOT,
-радиобинарники из исходников g4klx, пакеты и образ arm64. Обсуждение —
+BrandMeister, профили как в openSPOT, пакеты и образ arm64. Обсуждение —
 [GitHub Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions),
 руководства — [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki).
 

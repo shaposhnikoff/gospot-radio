@@ -9,7 +9,7 @@ the Raspberry Pi OS archive:
 
 | Package | Built by |
 | --- | --- |
-| `gospot-radio_*_armhf.deb` | `radio/build-deb trixie` (PS4 radio binaries, D-Star daemons rebuilt for wxWidgets 3.2, Pi-Star tools and units) |
+| `gospot-radio_*_armhf.deb` | `radio/build-deb trixie` (radio programs and D-Star daemons built from pinned upstream sources for Trixie, Pi-Star tools and units) |
 | `gospot_*_armhf.deb` | `dashboard/scripts/build-deb` (Go panel, UI, helpers; no PHP) |
 
 CI builds the image of every release `v<version>` from that release's
@@ -30,9 +30,11 @@ has the `F` flag (`qemu-user-static`/`qemu-user-binfmt`; not needed on an
 arm64 CPU with AArch32, which runs armhf programs itself), Git, Go, Node/npm
 (dashboard UI), `dpkg-deb`, about 25 GB free under `/var/tmp` and network
 access to GitHub, Docker Hub and the Raspberry Pi OS archive. The radio build
-also needs the two Pi-Star binary checkouts outside this repository that
-`REFERENCE_BINARIES_BIN_DIR` and `REFERENCE_BINARIES_SBIN_DIR` of the
-settings point at (see the top-level `README.md`).
+compiles the radio programs from the upstream sources pinned in the settings
+(`RADIO_SRC_*`, see `docs/BUILD.md`); for the Pi-Star tools, firmware and
+default configurations it also needs the two Pi-Star checkouts outside this
+repository that `REFERENCE_BINARIES_BIN_DIR` and `REFERENCE_BINARIES_SBIN_DIR`
+of the settings point at.
 
 ```sh
 ./image/build.sh                    # packages + image + offline verification

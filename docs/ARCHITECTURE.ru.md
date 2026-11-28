@@ -963,14 +963,21 @@ QRZ по настройке `[Lookup] Service`.
 файловые журналы в `$GOSPOT_LOG_DIR` (`/var/log/gospot`), конфиги без суффикса
 `.ini` в `/etc` и маркеры контроллера `/etc/dstar-radio.*`.
 
-**Состав.** 21 радиопрограмма PS4, которым не нужен wxWidgets (MMDVMHost,
-DMRGateway, шлюзы YSF/P25/NXDN/M17/DAPNET/DGId/APRS, межрежимные мосты,
-parrot-ы, MMDVMCal, RemoteCommand, MobileGPS, `teensy_loader_cli`,
-`platformDetect.sh`), образы прошивок модема, повторно используемые
-`sbin`-инструменты Pi-Star, переименованные в `gospot-*`, три разделяемые
-библиотеки, которых нет в Debian (`libwiringPi`, `libwiringPiDev`,
-`libArduiPi_OLED`), и архив конфигураций по умолчанию. Дисплеи
-(`NextionDriver`, `MMDVMHost_Adafruit`) и обёртки перемонтирования для
+**Состав.** 22 радиопрограммы, собранные из исходников апстрима скриптом
+`radio/build-radio.sh` (MMDVMHost, DMRGateway, шлюзы YSF/P25/NXDN/M17/DAPNET/
+DGId/APRS, межрежимные мосты из `juribeparada/MMDVM_CM`, parrot-ы, MMDVMCal,
+RemoteCommand, MobileGPS, `teensy_loader_cli`), три библиотеки дисплеев, с
+которыми связан MMDVMHost и которых нет в Debian (`libwiringPi`,
+`libwiringPiDev`, `libArduiPi_OLED`, собираются в том же контейнере), и — из
+деревьев Pi-Star, потому что другого первоисточника у них нет, —
+`platformDetect.sh`, образы прошивок модема, повторно используемые
+`sbin`-инструменты, переименованные в `gospot-*`, и архив конфигураций по
+умолчанию. Каждая программа собирается на коммите, закреплённом в
+`gospot.conf` (`RADIO_SRC_*`), — том, из которого сделана её сборка Pi-Star
+PS4, — в armv7-контейнере целевого выпуска, makefile-ами апстрима и без правки
+исходников, поэтому форматы конфигураций и строки журналов те же, что у сборок
+PS4; только баннеры версий теряют метку `_PS4`. Помощник Nextion
+(`NextionDriver`), `MMDVMHost_Adafruit` и обёртки перемонтирования для
 apt/dpkg намеренно не поставляются, и не ставится ни один скрипт, который
 обращается к PHP, nginx, `.htpasswd` или `/var/www/dashboard`, — их функции
 переписаны на Go или в собственные скрипты без PHP.

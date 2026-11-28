@@ -1,0 +1,119 @@
+Version=255.4-1ubuntu8.18
+sha256:165f3e79b3b3acdd9343cab6a959a00ac3c2590af613ddda93500c0b59b6dec4
+
+> gospot@0.1.0 build
+> vite build --outDir /tmp/opencode/write.WOD4bfOt/dist
+
+vite v6.4.6 building for production...
+
+(!) outDir /tmp/opencode/write.WOD4bfOt/dist is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+✓ 180 modules transformed.
+rendering chunks...
+computing gzip size...
+../../../../../tmp/opencode/write.WOD4bfOt/dist/index.html                             0.47 kB │ gzip:  0.30 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/20red-B-_qfCMi.png              1.21 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/20green-ceMno_fs.png            1.25 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/hoseline-worklet-DOwi2MbX.js    1.55 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/download-tLl-Qzvv.png          12.38 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/restore-D3zqf6F6.png           13.80 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/shutdown-CR2YgvIK.png          22.50 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/reboot-DpJgoipL.png            34.31 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Calibration-DNRPrF-2.css        0.04 kB │ gzip:  0.06 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/LiveLogs-WTGlQNCZ.css           0.31 kB │ gzip:  0.17 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Profiles-BvHkHkyX.css           0.44 kB │ gzip:  0.27 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Wifi-CiyWBFML.css               1.83 kB │ gzip:  0.55 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Configure-BmX2Y4eN.css          1.84 kB │ gzip:  0.63 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/GoSpotFrame-TCfMmwOX.css        2.18 kB │ gzip:  0.74 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/ClassicDashboard-BEgoZynZ.css   3.51 kB │ gzip:  1.01 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/AdminWorkspace-CoEW8zy0.css     8.88 kB │ gzip:  2.39 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Kiosk-evkf8UHf.css              8.97 kB │ gzip:  2.16 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/App-Dua_lmBq.css               14.37 kB │ gzip:  4.31 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/20red-DVEDofAN.js               0.07 kB │ gzip:  0.09 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/download-9rs-mlON.js            0.08 kB │ gzip:  0.10 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/style-C1qrSDoZ.js               0.27 kB │ gzip:  0.22 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/class-Dlrg43vX.js               0.37 kB │ gzip:  0.29 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/attributes-B08B5jt4.js          0.43 kB │ gzip:  0.30 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/this-DHvHdgOZ.js                0.45 kB │ gzip:  0.30 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/select-Dr_zmzVI.js              1.53 kB │ gzip:  0.83 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/hoseline-BNEpBG9c.js            1.68 kB │ gzip:  0.88 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/input-x6fFsbB1.js               1.75 kB │ gzip:  0.89 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Update-DLN5XOJ3.js              2.73 kB │ gzip:  1.53 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Power-DuCL7CEt.js               2.75 kB │ gzip:  1.42 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/runtime-2e9m9K-p.js             2.79 kB │ gzip:  1.51 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/GoSpotFrame-ChaRhVWU.js         3.10 kB │ gzip:  1.54 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/BackupRestore-B1uNSte6.js       3.14 kB │ gzip:  1.66 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/classic-7q4aDqPY.js             3.17 kB │ gzip:  1.54 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/index-D69Fc7Y2.js               5.83 kB │ gzip:  2.31 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/LiveLogs-CpHlIWp1.js            6.60 kB │ gzip:  3.09 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Configure-sYvSQMDq.js           8.60 kB │ gzip:  3.60 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/disclose-version-DijPu1Rq.js    8.61 kB │ gzip:  3.83 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Calibration-DAobcm2G.js        11.19 kB │ gzip:  4.73 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/BrandMeister-DMz7D9zQ.js       11.34 kB │ gzip:  4.55 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Kiosk-BAetB9Qy.js              12.36 kB │ gzip:  4.73 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Profiles-BBFJBTUW.js           12.86 kB │ gzip:  4.87 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Wifi-DVyB6Ob2.js               13.86 kB │ gzip:  5.08 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/Expert-BG4Kkj81.js             18.54 kB │ gzip:  6.98 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/AdminWorkspace-CfoDDvCQ.js     36.12 kB │ gzip: 13.35 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/App-CqLw5inf.js                41.34 kB │ gzip: 16.01 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/render-Ct9g-rWE.js             42.39 kB │ gzip: 16.22 kB
+../../../../../tmp/opencode/write.WOD4bfOt/dist/assets/ClassicDashboard-B5vn4qao.js   52.38 kB │ gzip: 16.77 kB
+✓ built in 1.92s
+Admin UI source: /tmp/opencode/write.WOD4bfOt/dist; verifying container files against source hashes
+index.html: OK
+assets/20green-ceMno_fs.png: OK
+assets/20red-B-_qfCMi.png: OK
+assets/20red-DVEDofAN.js: OK
+assets/AdminWorkspace-CfoDDvCQ.js: OK
+assets/AdminWorkspace-CoEW8zy0.css: OK
+assets/App-CqLw5inf.js: OK
+assets/App-Dua_lmBq.css: OK
+assets/attributes-B08B5jt4.js: OK
+assets/BackupRestore-B1uNSte6.js: OK
+assets/BrandMeister-DMz7D9zQ.js: OK
+assets/Calibration-DAobcm2G.js: OK
+assets/Calibration-DNRPrF-2.css: OK
+assets/class-Dlrg43vX.js: OK
+assets/classic-7q4aDqPY.js: OK
+assets/ClassicDashboard-B5vn4qao.js: OK
+assets/ClassicDashboard-BEgoZynZ.css: OK
+assets/Configure-BmX2Y4eN.css: OK
+assets/Configure-sYvSQMDq.js: OK
+assets/disclose-version-DijPu1Rq.js: OK
+assets/download-9rs-mlON.js: OK
+assets/download-tLl-Qzvv.png: OK
+assets/Expert-BG4Kkj81.js: OK
+assets/GoSpotFrame-ChaRhVWU.js: OK
+assets/GoSpotFrame-TCfMmwOX.css: OK
+assets/hoseline-BNEpBG9c.js: OK
+assets/hoseline-worklet-DOwi2MbX.js: OK
+assets/index-D69Fc7Y2.js: OK
+assets/input-x6fFsbB1.js: OK
+assets/Kiosk-BAetB9Qy.js: OK
+assets/Kiosk-evkf8UHf.css: OK
+assets/LiveLogs-CpHlIWp1.js: OK
+assets/LiveLogs-WTGlQNCZ.css: OK
+assets/Power-DuCL7CEt.js: OK
+assets/Profiles-BBFJBTUW.js: OK
+assets/Profiles-BvHkHkyX.css: OK
+assets/reboot-DpJgoipL.png: OK
+assets/render-Ct9g-rWE.js: OK
+assets/restore-D3zqf6F6.png: OK
+assets/runtime-2e9m9K-p.js: OK
+assets/select-Dr_zmzVI.js: OK
+assets/shutdown-CR2YgvIK.png: OK
+assets/style-C1qrSDoZ.js: OK
+assets/this-DHvHdgOZ.js: OK
+assets/Update-DLN5XOJ3.js: OK
+assets/Wifi-CiyWBFML.css: OK
+assets/Wifi-DVyB6Ob2.js: OK
+/etc/sudoers: parsed OK
+/etc/sudoers.d/README: parsed OK
+/etc/sudoers.d/gospot-wizard: parsed OK
+HTTPS /manage/ without credentials: 401
+2026/11/28 15:45:04.017769 cmd_run.go:1607: WARNING: cannot start document portal: Can't mount path /run/user/1000/doc
+PASS Chromium TGIF: admin page paints the classic table with placeholders, then the fake API's static TG91(1) TG235(2) and dynamic TG9990(2); Set Static add/remove and Set Dynamic remove send exactly one POST/DELETE/POST with the classic JSON and Bearer token, the table reloads; TG 0 refused without a request; without a token the legacy manager sends one GET sessions/update/<id>/1/91 (simplex TS2) without Authorization; token absent from page, network bodies and wizard log; radio files and services untouched
+active
+active

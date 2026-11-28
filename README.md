@@ -65,7 +65,8 @@
   that reproduces the classic Pi-Star layout, colours and behaviour.
 - A **radio package** ([`radio/`](radio)) with MMDVMHost, DMRGateway, the
   YSF/P25/NXDN/M17/DAPNET/DGId/APRS gateways, the cross-mode bridges, the
-  D-Star daemons, MMDVMCal and the service handlers, all on the Pi-Star layout.
+  D-Star daemons, MMDVMCal and the service handlers, all on the Pi-Star layout,
+  the radio programs built from pinned upstream sources.
 - A **Raspberry Pi OS Trixie (Debian 13) armhf image** ([`image/`](image)) that
   installs those packages the normal way, with `apt`, inside the image.
 
@@ -178,7 +179,7 @@ run. Both routes, including moving from an existing Pi-Star board, are in
 | --- | --- |
 | [`panel/`](panel) | Go backend: dashboard, management service, configuration writers, root helpers in `panel/helper/` |
 | [`dashboard/`](dashboard) | Svelte UI (`src/`), the settings file `gospot.conf`, the `gospot` package (`debian/`, `scripts/`) and the Chromium test stands (`qa/`) |
-| [`radio/`](radio) | The `gospot-radio` package: radio binaries, D-Star rebuilds, Python 3 service handlers, rename table, board migration |
+| [`radio/`](radio) | The `gospot-radio` package: radio programs and D-Star daemons built from source, Python 3 service handlers, rename table, board migration |
 | [`image/`](image) | Docker + pi-gen build of the Trixie armhf image (locally, and in CI for every release), first-boot unit, offline verifier, chroot boot test |
 | `Pi-Star_DV_Dash/` (the classic Pi-Star dashboard, kept outside this repository) | The classic dashboard, pinned as a read-only behavioural reference |
 | [`docs/`](docs) | Top-level documentation, English and Russian, including the HTTP API reference with `curl` and `jq` examples, [docs/API.md](docs/API.md), and the command line, [docs/CLI.md](docs/CLI.md) |
@@ -228,8 +229,10 @@ hard-codes a path.
 ## Licence and attribution
 
 The radio software GoSpot ships is **Jonathan Naylor G4KLX's** work — MMDVMHost,
-DMRGateway, the YSF/P25/NXDN/M17/DAPNET gateways, ircDDBGateway, DStarRepeater,
-MMDVMCal and the cross-mode bridges — and remains under its own licences.
+DMRGateway, the YSF/P25/NXDN/M17/DAPNET/APRS gateways, ircDDBGateway,
+DStarRepeater, MMDVMCal and MobileGPS — with the cross-mode bridges of
+**Andy Uribe CA6JAU** (MMDVM_CM), all built from their upstream sources and
+remaining under their own licences.
 
 **Pi-Star**, by **Andy Taylor MW0MWZ**, is the reference whose system layout,
 configuration format and dashboard behaviour GoSpot follows. GoSpot is an
@@ -246,7 +249,7 @@ full text.
 
 On the backlog, not shipped (see [docs/BACKLOG.md](docs/BACKLOG.md) and the
 [issues](https://github.com/shaposhnikoff/gospot-radio/issues)): BrandMeister
-talkgroup subscriptions, openSPOT-style profiles, radio binaries built from g4klx sources, arm64 packages and image.
+talkgroup subscriptions, openSPOT-style profiles, arm64 packages and image.
 Discussion: [GitHub Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions);
 guides: [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki).
 

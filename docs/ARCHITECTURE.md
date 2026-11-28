@@ -922,14 +922,21 @@ reference stylesheet cannot leak into the app, and only in a top-level window.
 logs in `$GOSPOT_LOG_DIR` (`/var/log/gospot`), configuration files without an
 `.ini` suffix in `/etc`, and controller markers `/etc/dstar-radio.*`.
 
-**Contents.** 21 PS4 radio programs that do not need wxWidgets (MMDVMHost,
-DMRGateway, the YSF/P25/NXDN/M17/DAPNET/DGId/APRS gateways, the cross-mode
-bridges, the parrots, MMDVMCal, RemoteCommand, MobileGPS,
-`teensy_loader_cli`, `platformDetect.sh`), modem firmware images, the reusable
-Pi-Star `sbin` tools renamed to `gospot-*`, the three shared libraries Debian
-does not ship (`libwiringPi`, `libwiringPiDev`, `libArduiPi_OLED`), and the
-default configuration archive. Displays (`NextionDriver`,
-`MMDVMHost_Adafruit`) and the apt/dpkg remount wrappers are deliberately not
+**Contents.** 22 radio programs built from their upstream sources by
+`radio/build-radio.sh` (MMDVMHost, DMRGateway, the YSF/P25/NXDN/M17/DAPNET/
+DGId/APRS gateways, the cross-mode bridges of `juribeparada/MMDVM_CM`, the
+parrots, MMDVMCal, RemoteCommand, MobileGPS, `teensy_loader_cli`), the three
+display libraries MMDVMHost links against and Debian does not ship
+(`libwiringPi`, `libwiringPiDev`, `libArduiPi_OLED`, built in the same
+container), and, from the Pi-Star trees because they have no other upstream,
+`platformDetect.sh`, the modem firmware images, the reusable `sbin` tools
+renamed to `gospot-*` and the default configuration archive. Each program is
+built at the commit pinned in `gospot.conf` (`RADIO_SRC_*`) — the commit the
+Pi-Star PS4 build of it was made from — in an armv7 container of the target
+release, with the upstream makefiles and no source patches, so configuration
+formats and log lines are those of the PS4 builds; only the version banners
+lose the `_PS4` tag. The Nextion helper (`NextionDriver`),
+`MMDVMHost_Adafruit` and the apt/dpkg remount wrappers are deliberately not
 shipped, and no script that touches PHP, nginx, `.htpasswd` or
 `/var/www/dashboard` is installed — those functions were rewritten in Go or as
 PHP-free scripts.
