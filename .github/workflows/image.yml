@@ -1,0 +1,258 @@
+name: Build the GoSpot OS image
+# The Raspberry Pi OS image of a release v<version>: image/build.sh (pinned
+# pi-gen, stage-local) installs that release's own gospot and gospot-radio
+# packages, downloaded from the release and checked against its SHA256SUMS,
+# never rebuilt here. image/verify-artifact.sh and image/boot-test.sh check the
+# result; the image, its .sha256, its .manifest and both reports are attached
+# to the release and named in its notes. deb-release.yml starts this right
+# after it creates a release v<version>; run it by hand for any other one.
+#
+# The runner is ubuntu-24.04-arm: its Neoverse-N2 cores run armhf programs
+# themselves (AArch32 at EL0), so pi-gen, the checks and the boot test run
+# without qemu. The product (settings, packages) is the release's commit; the
+# image tooling (image/) is this workflow's commit, so a fixed tool also
+# rebuilds older releases. The manifest says so when the two differ.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release tag v<major>.<minor>.<patch> (empty for the latest release)
+        required: false
+        default: ''
+      test_release:
+        description: Attach to a new pre-release image-test-<run> instead of the release (to test this workflow)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# One image build per release at a time; a second one waits.
+concurrency:
+  group: image-${{ inputs.release || 'latest' }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 330
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Choose the release
+        id: release
+        env:
+          WANTED: ${{ inputs.release }}
+          TEST_RELEASE: ${{ inputs.test_release }}
+        run: |
+          tag=${WANTED:-$(gh release view --repo "$REPO" --json tagName -q .tagName)}
+          [[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+            { echo "::error::$tag is not a release v<major>.<minor>.<patch>"; exit 1; }
+          [[ $(gh release view "$tag" --repo "$REPO" --json isPrerelease -q .isPrerelease) == false ]] ||
+            { echo "::error::$tag is a pre-release"; exit 1; }
+          target=$tag
+          [[ $TEST_RELEASE != true ]] || target=image-test-$GITHUB_RUN_ID
+          { echo "tag=$tag"; echo "version=${tag#v}"; echo "target=$target"; } >> "$GITHUB_OUTPUT"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "DEBS=$RUNNER_TEMP/debs"; } >> "$GITHUB_ENV"
+          echo "Image of $tag, attached to $target"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # The release's sources, with image/ of this workflow's commit.
+      - name: Check out the release
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git checkout -q --detach "refs/tags/$TAG"
+          if git diff --quiet "refs/tags/$TAG" "$GITHUB_SHA" -- image; then
+            echo "image/ of $TAG is the one of $GITHUB_SHA"
+          else
+            git checkout -q "$GITHUB_SHA" -- image
+            echo "::notice::image/ taken from $GITHUB_SHA, not from $TAG"
+          fi
+          git log -1 --format='%H %s' "refs/tags/$TAG"
+
+      - name: The runner
+        run: |
+          uname -srm; nproc; free -h
+          echo "page size $(getconf PAGESIZE)"
+          lscpu | sed -n 's/^\(Model name\|CPU op-mode(s)\): *//p'
+          . dashboard/gospot.conf
+          df -h "$IMAGE_BUILD_PARENT"
+          # pi-gen, the uncompressed image and the copies of the checks: ~25 GB.
+          avail=$(df --output=avail -BG "$IMAGE_BUILD_PARENT" | tail -1 | tr -dc 0-9)
+          if (( avail < 40 )); then
+            sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache
+            df -h "$IMAGE_BUILD_PARENT"
+          fi
+          echo "disk_before=$(df --output=used,avail -h "$IMAGE_BUILD_PARENT" | tail -1 | xargs)" >> "$GITHUB_ENV"
+
+      - name: Download the release's packages
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          . dashboard/gospot.conf
+          gh release download "$TAG" --repo "$REPO" --dir "$DEBS" --pattern SHA256SUMS \
+            --pattern "${DASHBOARD_PACKAGE}_*_${IMAGE_ARCH}.deb" --pattern "${RADIO_PACKAGE}_*_${IMAGE_ARCH}.deb"
+          cd "$DEBS"
+          # gospot-radio of IMAGE_SUITE: the first suite of CI_RADIO_SUITES has
+          # no suffix, every other one +<suite> (deb-release.yml).
+          shopt -s nullglob
+          dashboard=("${DASHBOARD_PACKAGE}_"*"_${IMAGE_ARCH}.deb")
+          IFS=, read -ra suites <<<"$CI_RADIO_SUITES"
+          radio=()
+          for deb in "${RADIO_PACKAGE}_"*"_${IMAGE_ARCH}.deb"; do
+            suite=${suites[0]}
+            for s in "${suites[@]}"; do [[ $deb != *"+${s}_${IMAGE_ARCH}.deb" ]] || suite=$s; done
+            [[ $suite != "$IMAGE_SUITE" ]] || radio+=("$deb")
+          done
+          (( ${#dashboard[@]} == 1 && ${#radio[@]} == 1 )) ||
+            { echo "::error::$TAG has no single $DASHBOARD_PACKAGE and $RADIO_PACKAGE ($IMAGE_SUITE) for $IMAGE_ARCH"; ls -l; exit 1; }
+          for deb in "${dashboard[0]}" "${radio[0]}"; do
+            [[ $(grep -cF "  $deb" SHA256SUMS) == 1 ]] || { echo "::error::$deb is not in SHA256SUMS"; exit 1; }
+            grep -F "  $deb" SHA256SUMS | sha256sum -c -
+            upstream=$(dpkg-deb -f "$deb" Version | sed 's/^[0-9]*://; s/-[^-]*$//')
+            [[ $upstream == "$VERSION" ]] || { echo "::error::$deb is version $upstream, not $VERSION"; exit 1; }
+          done
+          echo "DASHBOARD_DEB=$DEBS/${dashboard[0]}" >> "$GITHUB_ENV"
+          echo "RADIO_DEB=$DEBS/${radio[0]}" >> "$GITHUB_ENV"
+
+      - name: Build the image
+        run: |
+          started=$(date +%s)
+          image/build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
+          deploy=$(sed -n 's/^Image, manifest and logs: //p' "$RUNNER_TEMP/build.log" | tail -1)
+          test -d "$deploy"
+          {
+            echo "DEPLOY=${deploy%/}"
+            echo "build_seconds=$(( $(date +%s) - started ))"
+            echo "disk_after_build=$(df --output=used,avail -h "$deploy" | tail -1 | xargs)"
+          } >> "$GITHUB_ENV"
+
+      - name: Name the image after the release
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          . dashboard/gospot.conf
+          shopt -s nullglob
+          built=("$DEPLOY"/*.img."$IMAGE_COMPRESSION")
+          (( ${#built[@]} == 1 ))
+          (cd "$DEPLOY" && sha256sum -c "$(basename "${built[0]}").sha256")
+          built_sum=$(cut -d' ' -f1 "${built[0]}.sha256")
+          base=$IMAGE_NAME-$VERSION
+          mkdir -p "$OUT"
+          mv "${built[0]}" "$OUT/$base.img.$IMAGE_COMPRESSION"
+          {
+            cat "$DEPLOY/$(basename "${built[0]}" ".img.$IMAGE_COMPRESSION").manifest"
+            echo "release $TAG $(git rev-parse "refs/tags/$TAG")"
+            git diff --quiet "refs/tags/$TAG" "$GITHUB_SHA" -- image || echo "image tools $GITHUB_SHA"
+            echo "built by $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
+          } > "$OUT/$base.manifest"
+          cd "$OUT"
+          sha256sum "$base.img.$IMAGE_COMPRESSION" > "$base.img.$IMAGE_COMPRESSION.sha256"
+          [[ $(cut -d' ' -f1 "$base.img.$IMAGE_COMPRESSION.sha256") == "$built_sum" ]]
+          size=$(stat -c %s "$base.img.$IMAGE_COMPRESSION")
+          # A GitHub release asset must stay under 2 GiB.
+          (( size < 2147483648 ))
+          { echo "IMAGE_FILE=$OUT/$base.img.$IMAGE_COMPRESSION"; echo "IMAGE_BASE=$base"; echo "image_size=$size"; } >> "$GITHUB_ENV"
+          cat "$base.manifest" "$base.img.$IMAGE_COMPRESSION.sha256"
+
+      - name: Verify the image offline
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          report=$OUT/image-verify-$VERSION.txt
+          {
+            echo "\$ image/verify-artifact.sh $(basename "$IMAGE_FILE") $(basename "$RADIO_DEB") $(basename "$DASHBOARD_DEB")   # $(date -u +%FT%TZ), run $GITHUB_RUN_ID"
+            image/verify-artifact.sh "$IMAGE_FILE" "$RADIO_DEB" "$DASHBOARD_DEB" 2>&1
+          } | tee "$report"
+
+      - name: Run the system in a chroot
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          report=$OUT/image-boot-$VERSION.txt
+          {
+            echo "\$ image/boot-test.sh $(basename "$IMAGE_FILE")   # $(date -u +%FT%TZ), run $GITHUB_RUN_ID"
+            image/boot-test.sh "$IMAGE_FILE" 2>&1
+          } | tee "$report"
+
+      - name: Keep the reports and logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ steps.release.outputs.version }}-reports
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/out/*.txt
+            ${{ runner.temp }}/out/*.manifest
+            ${{ runner.temp }}/out/*.sha256
+            ${{ runner.temp }}/build.log
+            ${{ env.DEPLOY }}/build.log
+
+      - name: Attach the image to ${{ steps.release.outputs.target }}
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          TARGET: ${{ steps.release.outputs.target }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          . dashboard/gospot.conf
+          if [[ $TARGET != "$TAG" ]]; then
+            gh release view "$TAG" --repo "$REPO" --json body -q .body > "$RUNNER_TEMP/source-notes.md"
+            gh release create "$TARGET" --repo "$REPO" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Image test $GITHUB_RUN_ID (not a release)" --notes-file "$RUNNER_TEMP/source-notes.md"
+          fi
+          cd "$OUT"
+          xz=$(basename "$IMAGE_FILE")
+          gh release upload "$TARGET" --repo "$REPO" --clobber "$xz" "$xz.sha256" "$IMAGE_BASE.manifest" \
+            "image-verify-$VERSION.txt" "image-boot-$VERSION.txt"
+          # The notes keep what they had; the image block is replaced on a re-run.
+          url=$GITHUB_SERVER_URL/$REPO/releases/download/$TARGET
+          gh release view "$TARGET" --repo "$REPO" --json body -q .body |
+            sed '/^<!-- gospot-image -->$/,/^<!-- \/gospot-image -->$/d' > "$RUNNER_TEMP/notes.md"
+          sed -i -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$RUNNER_TEMP/notes.md"
+          cat >> "$RUNNER_TEMP/notes.md" <<EOF
+
+          <!-- gospot-image -->
+          ## OS image · Образ ОС
+
+          Raspberry Pi OS Lite ${IMAGE_SUITE^} ${IMAGE_ARCH} with both packages of this release installed. Flash it with Raspberry Pi Imager; log in as \`${GOSPOT_LINUX_USER}\` / \`${IMAGE_DEFAULT_PASSWORD}\` and change the password in Configuration > Remote Access Password.
+          Raspberry Pi OS Lite ${IMAGE_SUITE^} ${IMAGE_ARCH} с установленными пакетами этого релиза. Запишите его Raspberry Pi Imager; вход \`${GOSPOT_LINUX_USER}\` / \`${IMAGE_DEFAULT_PASSWORD}\`, пароль меняется в Configuration > Remote Access Password.
+
+          | File · Файл | SHA-256 |
+          |---|---|
+          | [\`$xz\`]($url/$xz) ($(numfmt --to=iec-i --suffix=B "$image_size")) | \`$(cut -d' ' -f1 "$xz.sha256")\` |
+
+          Manifest · манифест: [\`$IMAGE_BASE.manifest\`]($url/$IMAGE_BASE.manifest); checks · проверки: [\`image-verify-$VERSION.txt\`]($url/image-verify-$VERSION.txt), [\`image-boot-$VERSION.txt\`]($url/image-boot-$VERSION.txt); built by · сборка: $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID
+          <!-- /gospot-image -->
+          EOF
+          gh release edit "$TARGET" --repo "$REPO" --notes-file "$RUNNER_TEMP/notes.md"
+          # What a user downloads is what was checked.
+          mkdir "$RUNNER_TEMP/check"
+          gh release download "$TARGET" --repo "$REPO" --dir "$RUNNER_TEMP/check" --pattern "$xz" --pattern "$xz.sha256"
+          (cd "$RUNNER_TEMP/check" && sha256sum -c "$xz.sha256")
+
+      - name: Summary
+        if: ${{ always() }}
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          TARGET: ${{ steps.release.outputs.target }}
+        run: |
+          {
+            echo "### GoSpot image ${IMAGE_BASE:-(not built)}"
+            echo "- release: $TAG → $TARGET"
+            echo "- build.sh: ${build_seconds:-?} s"
+            echo "- disk (used / free) before: ${disk_before:-?}; after the build: ${disk_after_build:-?}"
+            echo "- image: ${image_size:-?} bytes"
+            for f in "$OUT"/image-*.txt; do [[ -f $f ]] && echo "- $(basename "$f"): $(tail -1 "$f")"; done
+          } >> "$GITHUB_STEP_SUMMARY"
