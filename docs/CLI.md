@@ -107,7 +107,10 @@ ask on the terminal (`factory-reset` wants the word `RESET`); in a script pass
 * **Never printed.** Values of password, PSK, key, token and secret fields, the
   value of every password control of the Configuration page and the CSRF token
   are shown as `••••` in tables and in `--json`; text (logs, Full Edit files)
-  goes through the same masking as Live Logs (`Password=<hidden>`).
+  goes through the same masking as Live Logs (`Password=<hidden>`), and so do
+  error messages that carry a server reply or a log line. The CLI's own
+  messages are printed whole (`needs the admin password: run it with sudo`),
+  and an unknown option is echoed without what follows its `=`.
   `keys show` says only whether a key is `(set)`.
 * The admin password travels only in the `Authorization` header to
   `127.0.0.1`; the CLI does not log, and it never puts a secret in a process
@@ -140,11 +143,13 @@ Trx         Listening
 Frequency   TX 438.800000 MHz, RX 438.800000 MHz
 Modem       up: Модем ответил на запрос MMDVMHost.
 DMR         ID 1234567, CC 1, TS2, masters BM 2341 United Ki..
-DMR master  up: Вход на мастер выполнен.
+DMR master  up: DMRGateway подтвердил вход на мастер-сервер.
 ```
 
 `doctor` checks, in one run: the status panel answers; the modem answered
-MMDVMHost; DMR is logged in to its master; every enabled network is up; no
+MMDVMHost; DMR is logged in to its master (DMRGateway's login, or MMDVMHost's
+own with `Type=Direct`; skipped when the DMR network is off); every enabled
+network is up; no
 service has failed; the board has an address and resolves the host-files
 server (DNS); `DMR_Hosts.txt` and `DMRIds.dat` exist and are at most 7 days
 old; the root file system is below 85 % (warning) and 95 % (failure); the

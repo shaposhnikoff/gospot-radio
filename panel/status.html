@@ -36,6 +36,6 @@ footer{text-align:center;padding:8px;font-size:11px}
 </main></div><footer>{{.Node}} · Снимок: {{stamp .UpdatedAt}} UTC · Обновление каждые 15 с</footer></div>
 <script>const u=new URL(location.href);u.protocol="https:";u.port="8788";u.pathname="/";u.search="";u.hash="";const a=document.getElementById("settings");a.href=u.href;a.hidden=false;</script>
 </body></html>
-{{define "signal"}}<td>{{if eq .State "up"}}<span class="badge up">На связи</span>{{else if eq .State "down"}}<span class="badge down">Нет связи</span>{{else}}<span class="badge unknown">Неизвестно</span>{{end}}</td><td>{{stamp .At}}</td>{{end}}
+{{define "signal"}}<td>{{if eq .State "up"}}<span class="badge up">На связи</span>{{else if eq .State "down"}}<span class="badge down">Нет связи</span>{{else if eq .State "off"}}<span class="badge unknown">Выключено</span>{{else}}<span class="badge unknown">Неизвестно</span>{{end}}</td><td>{{stamp .At}}</td>{{end}}
 {{define "calls"}}<div class="scroll"><table><thead><tr><th>Время (UTC)</th><th>Вход</th><th>От кого</th><th>Кому</th><th>Слот</th></tr></thead>
 <tbody>{{range .}}<tr><td>{{stamp .At}}</td><td>{{.Source}}</td><td>{{.From}}</td><td>{{.To}}</td><td>{{.Slot}}</td></tr>{{else}}<tr><td class="empty" colspan="5">В недавних записях вызовов нет</td></tr>{{end}}</tbody></table></div>{{end}}

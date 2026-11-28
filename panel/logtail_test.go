@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -65,7 +66,7 @@ func TestLogFileFeedsHeardAndFirmware(t *testing.T) {
 	recentHeard.mu.Lock()
 	recentHeard.rows, recentHeard.open, recentHeard.ok = nil, nil, false
 	recentHeard.mu.Unlock()
-	primeFirmwareFiles(f, now)
+	primeLogFiles(f, now)
 	f.poll(now, func(unit, line string, at time.Time) {
 		applyRecord(followRecord{Message: line, Unit: unit, Invocation: "file", Stamp: itoa(at.UnixMicro())}, now)
 	})
@@ -77,3 +78,35 @@ func TestLogFileFeedsHeardAndFirmware(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// A DMR master login is written once at start-up: the prime finds the last one
+// in each followed log, older than the tail, and applies it in file order.
+func TestPrimeLogFilesFindsTheLastLogin(t *testing.T) {
+	resetJournal(t)
+	dir := t.TempDir()
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	modem := &logFile{dir: dir, root: "MMDVM", unit: modemUnit}
+	gateway := &logFile{dir: dir, root: "DMRGateway", unit: masterUnit}
+	filler := strings.Repeat("M: 2026-11-28 11:00:00.000 DMR Slot 2, received network voice header from M0ABC to TG 91\n", 8000)
+	os.WriteFile(modem.name(now.Add(-24*time.Hour)), []byte(
+		"E: 2026-11-27 08:00:00.000 DMR, Login to the master has failed, retrying login\n"+
+			"I: 2026-11-27 08:00:01.000 MMDVM protocol version: 1, description: MMDVM_HS_Hat-v1.4.17 20190529 14.7456MHz ADF7021\n"+
+			"M: 2026-11-27 08:00:02.000 DMR, Logged into the master successfully\n"+filler), 0o644)
+	os.WriteFile(modem.name(now), []byte(filler+`M: 2026-11-28 11:59:00.000 DMR Slot 2, Talker Alias "master failed"`+"\n"), 0o644)
+	os.WriteFile(gateway.name(now), []byte(
+		"M: 2026-11-28 06:00:00.000 BrandMeister, Logged into the master successfully\n"+
+			"E: 2026-11-28 07:00:00.000 BrandMeister, Connection to the master has timed out, retrying connection\r\n"), 0o644)
+	primeLogFiles(modem, now)
+	primeLogFiles(gateway, now)
+	fw, _, _ := journal.snapshot()
+	m, login, at := journal.evidence(modemUnit)
+	if fw != "HS_Hat:v1.4.17" || m.state != "up" || login != 1 || !at.Equal(time.Date(2026, 11, 27, 8, 0, 2, 0, time.UTC)) {
+		t.Fatalf("modem log: fw=%q modem=%+v login=%d at=%v", fw, m, login, at)
+	}
+	if _, login, at = journal.evidence(masterUnit); login != -1 || !at.Equal(time.Date(2026, 11, 28, 7, 0, 0, 0, time.UTC)) {
+		t.Fatalf("gateway log: login=%d at=%v", login, at)
+	}
+	if lastLoginLine([]byte("no event\n")) != -1 || lastLoginLine(nil) != -1 {
+		t.Fatal("a log without login events")
+	}
+}

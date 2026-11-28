@@ -3,7 +3,7 @@ import type { HeardRow, Signal, Snapshot } from './data';
 type Obj = Record<string, unknown>;
 const object = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
 const strings = (o: Obj, keys: string[]) => keys.every(k => typeof o[k] === 'string');
-const signal = (x: unknown): x is Signal => object(x) && strings(x, ['Detail','Source','At']) && ['up','down','unknown'].includes(String(x.State));
+const signal = (x: unknown): x is Signal => object(x) && strings(x, ['Detail','Source','At']) && ['up','down','unknown','off'].includes(String(x.State));
 function row(x: unknown): x is HeardRow {
   return object(x) && strings(x, ['At','From','To','Slot']) && (x.Source === 'RF' || x.Source === 'Net')
     && ['Duration','BER','Loss','RSSI'].every(k => x[k] == null || typeof x[k] === 'number');

@@ -729,7 +729,7 @@ func doctorChecks(c *cli) []cliCheck {
 		default:
 			add("modem", "fail", "%s", st.Modem.Detail)
 		}
-		if d.DMR == nil || !d.DMR.Network {
+		if d.DMR == nil || !d.DMR.Network || st.Master.State == "off" {
 			add("DMR master", "skip", "DMR network is off")
 		} else if st.Master.State == "up" {
 			add("DMR master", "ok", "logged in: %s", joinOr(d.DMR.Masters, "-"))

@@ -99,6 +99,27 @@ func (e cliUsage) Error() string { return e.msg }
 // errReported: the command already printed why it failed (doctor).
 var errReported = errors.New("reported")
 
+// cliOwnError is a message the CLI wrote itself from its own text and local
+// facts (paths, ports, names the operator typed, local system errors), never
+// from a server reply or a log line. runCLI prints it as is: the secret masker
+// would take the word after "password:" in "needs the admin password: run it
+// with sudo" for a secret. Server and log text stays masked.
+type cliOwnError struct{ msg string }
+
+func (e *cliOwnError) Error() string { return e.msg }
+
+func ownf(format string, a ...any) error { return &cliOwnError{fmt.Sprintf(format, a...)} }
+
+// cliErrorText is the message runCLI prints for err: masked unless the whole
+// message is the CLI's own (a cliOwnError not wrapped with other text).
+func cliErrorText(err error) string {
+	var own *cliOwnError
+	if errors.As(err, &own) && own.msg == err.Error() {
+		return own.msg
+	}
+	return maskedText([]byte(err.Error()))
+}
+
 func usagef(format string, a ...any) error { return cliUsage{fmt.Sprintf(format, a...)} }
 
 type cliCommand struct {
@@ -163,14 +184,14 @@ func runCLI(args []string, env cliEnv) int {
 		fmt.Fprintln(env.stderr, "gospot: "+u.msg)
 		fmt.Fprintln(env.stderr, "Run 'gospot help' for usage.")
 		if c.json {
-			c.printJSON(map[string]any{"error": u.msg})
+			c.printJSONUnmasked(map[string]any{"error": u.msg}) // the CLI's own text
 		}
 		return 2
 	}
 	if errors.Is(err, context.Canceled) {
 		err = errors.New("interrupted")
 	}
-	msg := maskedText([]byte(err.Error()))
+	msg := cliErrorText(err)
 	fmt.Fprintln(env.stderr, "gospot: "+msg)
 	if c.json {
 		out := map[string]any{"error": msg}
@@ -178,7 +199,7 @@ func runCLI(args []string, env cliEnv) int {
 		if errors.As(err, &h) {
 			out["status"] = h.Status
 		}
-		c.printJSON(out)
+		c.printJSONUnmasked(out) // msg is masked already where it needs to be
 	}
 	return 1
 }
@@ -204,7 +225,8 @@ func (c *cli) globalFlags(args []string) ([]string, error) {
 		case len(rest) == 0 && (a == "-h" || a == "--help"):
 			rest = append(rest, "help")
 		case len(rest) == 0 && strings.HasPrefix(a, "-"):
-			return nil, usagef("unknown option %s", a)
+			name, _, _ := strings.Cut(a, "=") // never echo a value typed after "="
+			return nil, usagef("unknown option %s", name)
 		default:
 			rest = append(rest, a)
 		}
@@ -380,6 +402,13 @@ func (c *cli) printJSON(v any) {
 	fmt.Fprintln(c.env.stdout, string(out))
 }
 
+// printJSONUnmasked prints a document whose strings need no masking (an error
+// message cliErrorText already masked, or the CLI's own usage text).
+func (c *cli) printJSONUnmasked(v any) {
+	out, _ := json.MarshalIndent(v, "", "  ")
+	fmt.Fprintln(c.env.stdout, string(out))
+}
+
 // printJSONLine writes one compact JSON object (follow modes).
 func (c *cli) printJSONLine(v any) {
 	b, err := json.Marshal(v)
@@ -484,17 +513,17 @@ func (c *cli) readSecret(what string, confirm, allowEmpty bool) (string, error) 
 		s, err := c.env.readHidden()
 		fmt.Fprintln(c.env.stderr)
 		if err != nil {
-			return "", fmt.Errorf("cannot read the %s: %v", what, err)
+			return "", ownf("cannot read the %s: %v", what, err)
 		}
 		if confirm {
 			fmt.Fprintf(c.env.stderr, "%s again: ", what)
 			again, err := c.env.readHidden()
 			fmt.Fprintln(c.env.stderr)
 			if err != nil {
-				return "", fmt.Errorf("cannot read the %s: %v", what, err)
+				return "", ownf("cannot read the %s: %v", what, err)
 			}
 			if again != s {
-				return "", fmt.Errorf("the two %s entries do not match", what)
+				return "", ownf("the two %s entries do not match", what)
 			}
 		}
 		v = s
@@ -504,12 +533,12 @@ func (c *cli) readSecret(what string, confirm, allowEmpty bool) (string, error) 
 			if errors.Is(err, io.EOF) && allowEmpty {
 				return "", nil
 			}
-			return "", fmt.Errorf("cannot read the %s from stdin", what)
+			return "", ownf("cannot read the %s from stdin", what)
 		}
 		v = line
 	}
 	if v == "" && !allowEmpty {
-		return "", fmt.Errorf("empty %s", what)
+		return "", ownf("empty %s", what)
 	}
 	return v, nil
 }

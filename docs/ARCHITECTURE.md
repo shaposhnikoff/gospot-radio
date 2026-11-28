@@ -122,11 +122,18 @@ every second. It serves:
   `panel/ui.go`). Built from the same inputs as `/api/dashboard`
   (`panel/status.go`): `Modem` is down when no MMDVMHost process runs,
   otherwise the last modem event the log follower saw (protocol banner, no
-  reply, closing); `Master` is down when DMRGateway does not run, otherwise
-  the last DMR master login (the state that turns the DMR Network cell
-  amber), each with the time of its log record. Until the first such record
-  the state is `unknown`. Earlier versions asked journald directly and were
-  wrong with `RADIO_LOG_SOURCE=files`.
+  reply, closing); `Master` follows the daemon that logs into the DMR
+  master, chosen as for the DMR Network cell (`dmrViaGateway`): DMRGateway
+  when MMDVMHost's DMR network points at the local gateway, otherwise
+  MMDVMHost itself (`Type=Direct`). It is `unknown` when the panel cannot
+  read that configuration, `off` when DMR or its network is disabled, down
+  when that daemon does not run, otherwise its last DMR master login (the
+  state that turns the DMR Network cell amber), each with the time of its log
+  record. Until the first such record the state is `unknown`; at start-up the
+  follower reads the last banner and login of today's and yesterday's log (or
+  of the journal since boot), which a busy MMDVMHost log has long scrolled
+  past the tail. Earlier versions asked journald directly and were wrong with
+  `RADIO_LOG_SOURCE=files`.
 * `GET /metrics` — only with `METRICS_ENABLE=1` and `METRICS_LISTEN=panel`
   (the default listener); see below. Otherwise `404`.
 

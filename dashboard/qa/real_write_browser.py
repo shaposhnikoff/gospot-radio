@@ -120,16 +120,39 @@ def apply_settings(v, fail=False):
 def check_status_panel(stand):
     """METRICS_ENABLE=0 (the shipped default): no /metrics. /api/status is built
     from the shared inputs: the stand runs no MMDVMHost, so the modem is down by
-    its process, not 'unknown' from a journal it does not have."""
+    its process, not 'unknown' from a journal it does not have. The master
+    follows MMDVMHost's [DMR Network]: unreadable to the panel (this stand keeps
+    it 0640 mmdvm) it is unknown; readable (Pi-Star keeps it 0644) the fixture
+    points at the local DMRGateway (GatewayAddress=127.0.0.1), which does not
+    run, so the master is down by the DMRGateway process."""
     code, _ = panel_get(stand, "/metrics")
     equal("/metrics with METRICS_ENABLE=0", code, 404)
-    code, body = panel_get(stand, "/api/status")
-    equal("/api/status", code, 200)
-    status = json.loads(body)
-    equal("/api/status modem", (status["Modem"]["State"], status["Modem"]["Source"]), ("down", "process: MMDVMHost"))
-    equal("/api/status master", (status["Master"]["State"], status["Master"]["Source"]), ("down", "process: DMRGateway"))
-    print("PASS status panel: /metrics 404 with METRICS_ENABLE=0; /api/status modem and master from the process table "
-          "and the shared log follower (down: no MMDVMHost/DMRGateway on the stand)", flush=True)
+
+    def master():
+        code, body = panel_get(stand, "/api/status")
+        equal("/api/status", code, 200)
+        status = json.loads(body)
+        equal("/api/status modem", (status["Modem"]["State"], status["Modem"]["Source"]), ("down", "process: MMDVMHost"))
+        return status["Master"]["State"], status["Master"]["Source"]
+
+    def settle(want):
+        deadline = time.monotonic() + 5  # the snapshot is rebuilt at most once a second
+        while (got := master()) != want and time.monotonic() < deadline:
+            time.sleep(0.3)
+        return got
+
+    host = "/etc/MMDVM-Host.ini"
+    mode = stand.exec("stat", "-c", "%a", host).stdout.decode().strip()
+    equal("stand MMDVMHost INI mode", mode, "640")
+    equal("/api/status master, configuration unreadable", master(), ("unknown", "config: " + host))
+    stand.exec("chmod", "644", host)
+    try:
+        equal("/api/status master, gateway path", settle(("down", "process: DMRGateway")), ("down", "process: DMRGateway"))
+    finally:
+        stand.exec("chmod", mode, host)  # the panel keeps its parsed copy until the file changes
+    print("PASS status panel: /metrics 404 with METRICS_ENABLE=0; /api/status modem and master from the process table, "
+          "the MMDVMHost configuration and the shared log follower (modem down: no MMDVMHost; master unknown while "
+          "the configuration is unreadable, down by the DMRGateway process on the gateway path)", flush=True)
 
 
 def exercise(v, stand, folder, original, changed):
@@ -2507,6 +2530,11 @@ while not os.path.exists('/run/gospot-qa/stop-sampler'):
     assert "dashboard" in json.loads(out), out
     _, err = gospot("config", "show", user="mmdvm", code=1)
     assert "sudo" in err, err
+    # The CLI's own message reaches the operator whole (the secret masker once
+    # printed "needs the admin password: <hidden> it with sudo").
+    _, err = gospot("config", "set", "dmrColorCode=1", user="mmdvm", code=1)
+    equal("CLI message without sudo", err,
+          "gospot: this command uses the management API and needs the admin password: run it with sudo\n")
     history = stand.restarts()
 
     # 1. Configuration: Colour Code 1 -> 7, first on the page, then with the CLI.
@@ -2603,7 +2631,7 @@ while not os.path.exists('/run/gospot-qa/stop-sampler'):
           "[DMR] ColorCode 1 -> 5 written by gospot are byte-identical to the page's result with the same restarts "
           "(DMRGateway then MMDVMHost; MMDVMHost), the page shows the CLI's value, an invalid value is 422 with no write; "
           "the BrandMeister key read from stdin gives the same /etc/bmapi.key bytes, owner and mode as the page; "
-          "without sudo the management commands refuse; power, factory-reset and restore refuse without --yes; "
+          "without sudo the management commands refuse with the unmasked \"run it with sudo\" message; power, factory-reset and restore refuse without --yes; "
           "service restart reports the missing API route; the key and the admin password never appeared in "
           f"{samples} sampled process command lines and environments, the CLI output or the logs", flush=True)
 

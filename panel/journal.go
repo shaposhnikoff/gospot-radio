@@ -38,8 +38,18 @@ var journal = journalState{login: map[string]int{}, loginAt: map[string]time.Tim
 
 var protocolLine = regexp.MustCompile(`MMDVM protocol version: [0-9]+, description: (.+)$`)
 var tcxoPattern = regexp.MustCompile(`([0-9]{2}\.[0-9]{3,4}) ?M[Hh]z`)
-var loginOK = regexp.MustCompile(`(?i)master.*successfully|successfully.*master`)
-var loginFail = regexp.MustCompile(`(?i)master.*(failed|timed out)`)
+
+// DMR master login events as MMDVMHost (DMR network Type=Direct: "DMR, Logged
+// into the master successfully") and DMRGateway ("BrandMeister, Login to the
+// master has failed, retrying login"; "XLX, Connection to the master has timed
+// out, retrying connection") log them: "<network>, <event>" at the start of a
+// record, so a talker alias or other embedded text is not an event.
+var loginOK = regexp.MustCompile(eventPrefix + `[^,]*, (?i:[^,"'()]*master[^,"'()]*successfully)`)
+var loginFail = regexp.MustCompile(eventPrefix + `[^,]*, (?i:[^,"'()]*master[^,"'()]*(failed|timed out))`)
+
+// loginGrep finds the same records with journalctl --grep (lower case, so
+// case-insensitive); observe applies the exact patterns.
+const loginGrep = "master.*(successfully|failed|timed out)"
 
 // observe applies one radio log record written at the time at.
 func (j *journalState) observe(unit, message string, at time.Time) {
@@ -74,11 +84,12 @@ func (j *journalState) observe(unit, message string, at time.Time) {
 	}
 }
 
-// evidence returns the modem record and the master login with its time.
-func (j *journalState) evidence(master string) (modem logEvidence, login int, loginAt time.Time) {
+// evidence returns the modem record and the master login of unit (the one
+// masterPath names) with its time.
+func (j *journalState) evidence(unit string) (modem logEvidence, login int, loginAt time.Time) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.modem, j.login[master], j.loginAt[master]
+	return j.modem, j.login[unit], j.loginAt[unit]
 }
 
 func (j *journalState) snapshot() (firmware, tcxo string, login map[string]int) {
@@ -153,7 +164,7 @@ type followRecord struct {
 // followJournal keeps one journalctl process attached to the radio units and
 // restarts it after the last seen cursor if it exits.
 func followJournal(ctx context.Context) {
-	primeFirmware(ctx)
+	primeJournal(ctx, runDiagnostic)
 	cursor := ""
 	for ctx.Err() == nil {
 		args := []string{"--system", "-q", "--no-pager", "-b", "-f", "-o", "json",
@@ -200,22 +211,27 @@ func applyRecord(r followRecord, now time.Time) {
 	}
 }
 
-// The protocol banner is written once at modem start, usually long before the
-// tail the follower begins with.
-func primeFirmware(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	out, err := runDiagnostic(ctx, "journalctl", "--system", "-q", "--no-pager", "-b", "-u", modemUnit,
-		"--grep=MMDVM protocol version", "-n", "1", "-o", "json", "--output-fields=MESSAGE")
-	var r followRecord
-	if err == nil && json.Unmarshal(bytes.TrimSpace(out), &r) == nil {
-		r.Unit = modemUnit
-		applyBanner(r)
+// primeJournal reads the modem banner and each unit's last DMR master login
+// event since boot: both are written once at start-up or on reconnect,
+// usually long before the tail the follower begins with.
+func primeJournal(ctx context.Context, run diagRun) {
+	for _, q := range []struct{ unit, grep string }{
+		{modemUnit, "MMDVM protocol version"}, {modemUnit, loginGrep}, {masterUnit, loginGrep},
+	} {
+		qctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		out, err := run(qctx, "journalctl", "--system", "-q", "--no-pager", "-b", "-u", q.unit,
+			"--grep="+q.grep, "-n", "1", "-o", "json", "--output-fields=MESSAGE")
+		cancel()
+		var r followRecord
+		if err == nil && json.Unmarshal(bytes.TrimSpace(out), &r) == nil {
+			r.Unit = q.unit
+			applyBanner(r)
+		}
 	}
 }
 
-// applyBanner records a modem banner found when the follower starts; unlike
-// applyRecord it does not feed the heard list.
+// applyBanner records a modem banner or login event found when the follower
+// starts; unlike applyRecord it does not feed the heard list.
 func applyBanner(r followRecord) {
 	at := time.Time{}
 	if us, err := strconv.ParseInt(r.Stamp, 10, 64); err == nil && us > 0 {

@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -379,6 +380,16 @@ func TestCLIManagementNeedsPasswordAndPinnedCertificate(t *testing.T) {
 		if r := f.run("", "css", "show").want(t, 1); !strings.Contains(r.errOut, "sudo") {
 			t.Fatalf("unreadable password: %s", r.errOut)
 		}
+		// The exact message, not masked as if "run" were the password.
+		want := "this command uses the management API and needs the admin password: run it with sudo"
+		if r := f.run("", "config", "set", "DMR/ColorCode=1").want(t, 1); r.errOut != "gospot: "+want+"\n" {
+			t.Fatalf("without sudo\n got %q\nwant %q", r.errOut, "gospot: "+want+"\n")
+		}
+		r := f.run("", "--json", "config", "set", "DMR/ColorCode=1").want(t, 1)
+		var doc struct{ Error string }
+		if json.Unmarshal([]byte(r.out), &doc) != nil || doc.Error != want {
+			t.Fatalf("without sudo --json: %s", r.out)
+		}
 		os.Chmod(pw, 0o600)
 	}
 	// Another certificate: refused, nothing sent.
@@ -576,6 +587,24 @@ func TestCLIDoctor(t *testing.T) {
 	if strings.Contains(r.out, "abc") {
 		t.Fatalf("doctor printed a token: %s", r.out)
 	}
+	// The DMR master check follows /api/status Master: up from MMDVMHost's own
+	// login (Type=Direct) is ok, a disabled network is skipped, not failed.
+	for state, want := range map[string]string{"up": "ok", "off": "skip", "unknown": "warn"} {
+		f.route("PANEL /api/status", func(w http.ResponseWriter, r *http.Request, _ []byte) {
+			writeJSON(w, 200, Status{Node: "gospot", Modem: Signal{State: "up", Detail: "modem answered"},
+				Master: Signal{State: state, Detail: "d", Source: "log: /var/log/gospot/MMDVM-*.log"}})
+		})
+		r = f.runEnv("", env, "--json", "doctor")
+		out.Checks = nil
+		if err := json.Unmarshal([]byte(r.out), &out); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range out.Checks {
+			if c.Name == "DMR master" && c.Status != want {
+				t.Errorf("Master %s: doctor DMR master = %s, want %s", state, c.Status, want)
+			}
+		}
+	}
 }
 
 func TestCLIHoseline(t *testing.T) {
@@ -686,6 +715,47 @@ func TestCLIConfig(t *testing.T) {
 	}
 	f.run("", "config", "set", "--secret", "confHostname").want(t, 1)
 	f.run("", "config", "set", "--secret", "adminPassword").want(t, 1) // empty stdin
+
+	// The CLI's own messages reach the operator whole: the secret masker
+	// must not take the words after "password:" for a secret.
+	own := map[string][]string{
+		"gospot: confPassword is a password: pass it with --secret confPassword (read from stdin), never as an argument\n" +
+			"Run 'gospot help' for usage.\n": {"config", "set", "confPassword=x"},
+		"gospot: --secret confNoSuchPassword: no password control of that name on the Configuration page\n": {"config", "set", "--secret", "confNoSuchPassword"},
+		"gospot: cannot read the adminPassword from stdin\n":                                                {"config", "set", "--secret", "adminPassword"},
+	}
+	for want, args := range own {
+		if r := f.run("", args...); r.errOut != want {
+			t.Errorf("gospot %v\n got %q\nwant %q", args, r.errOut, want)
+		}
+	}
+	r = f.runEnv("", func(e *cliEnv) { e.stdinTTY = true }, "config", "set", "--secret", "adminPassword").want(t, 1)
+	if want := "adminPassword: \ngospot: cannot read the adminPassword: no terminal\n"; r.errOut != want {
+		t.Errorf("hidden prompt failure\n got %q\nwant %q", r.errOut, want)
+	}
+	r = f.run("", "--json", "config", "set", "confPassword=x").want(t, 2)
+	if !strings.Contains(r.out, `"error": "confPassword is a password: pass it with --secret confPassword (read from stdin), never as an argument"`) {
+		t.Errorf("usage --json: %s", r.out)
+	}
+}
+
+// cliErrorText leaves the CLI's own messages alone and masks the rest:
+// server replies, log lines, and own text wrapped with anything else.
+func TestCLIErrorTextMasksOnlyForeignText(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{errNeedRoot, "this command uses the management API and needs the admin password: run it with sudo"},
+		{ownf("cannot read the %s: %v", "DMR Network Password", errors.New("EOF")), "cannot read the DMR Network Password: EOF"},
+		{fmt.Errorf("config: %w", errNeedRoot), "config: this command uses the management API and needs the admin password: <hidden> it with sudo"},
+		{&cliHTTPError{"POST", "/manage/api/configure", 400, "Password: hunter2 rejected"}, "POST /manage/api/configure: HTTP 400: Password: <hidden> rejected"},
+		{errors.New("BrandMeister: token=abc"), "BrandMeister: token=<hidden>"},
+	} {
+		if got := cliErrorText(c.err); got != c.want {
+			t.Errorf("%v\n got %q\nwant %q", c.err, got, c.want)
+		}
+	}
 }
 
 func TestCLIExpert(t *testing.T) {

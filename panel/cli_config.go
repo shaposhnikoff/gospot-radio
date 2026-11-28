@@ -168,7 +168,7 @@ func cliConfigSet(c *cli, args []string) error {
 	}
 	for _, name := range *secrets {
 		if !slices.ContainsFunc(controls, func(x cliControl) bool { return x.Name == name && x.Kind == "password" }) {
-			return fmt.Errorf("--secret %s: no password control of that name on the Configuration page", name)
+			return ownf("--secret %s: no password control of that name on the Configuration page", name)
 		}
 		v, err := c.readSecret(name, c.env.stdinTTY, false)
 		if err != nil {
