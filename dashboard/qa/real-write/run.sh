@@ -37,6 +37,9 @@ if [[ ${1:-} == --monitor ]]; then scenario+=(--monitor); monitor=true; shift; f
 # --modes: CFG-01, the scenario installs the YSFGateway defaults itself.
 if [[ ${1:-} == --modes ]]; then scenario+=(--modes); shift; fi
 if [[ ${1:-} == --profiles ]]; then scenario+=(--profiles); shift; fi
+# --cli: CLI-01, the gospot command line inside the container next to the page.
+cli=false
+if [[ ${1:-} == --cli ]]; then scenario+=(--cli); cli=true; shift; fi
 if (($#)); then
   [[ $# == 2 && $1 == --dist ]] || { echo "Usage: $0 [--dist build/release-.../ui]" >&2; exit 2; }
   dist=$(realpath -e "$2")
@@ -87,6 +90,8 @@ sed 's|@DASHBOARD_LIB_DIR@|/usr/local/libexec|g' debian/sudoers >"$work/sudoers"
 # --wifi: the Wi-Fi page edits a wpa_supplicant.conf fixture (no NetworkManager here).
 stand_conf=()
 if $wifi; then stand_conf=(-e 's|^WIFI_BACKEND=.*|WIFI_BACKEND=wpa_supplicant|'); fi
+# --cli: the CLI reaches the management API on MANAGEMENT_PORT; here that is the stand's listener.
+if $cli; then stand_conf+=(-e 's|^MANAGEMENT_PORT=.*|MANAGEMENT_PORT=8443|'); fi
 # The network status monitor runs only in --monitor, fast and on YSF only (the
 # stand has no radio processes, so every other mode would read red); there
 # /metrics (METRICS_ENABLE=1) is checked against the dashboard and the monitor.

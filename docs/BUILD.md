@@ -85,7 +85,10 @@ What it does, in order:
    fails the build on a leftover placeholder. A `50-gospot.conf` drop-in is
    written per unit; the `gospot-wizard` drop-in also adds the two
    `LoadCredential=` lines and `StateDirectory=`.
-7. Installs the seven root helpers from `../panel/helper/`, the settings file as
+7. Writes `GOSPOT_CLI` (`/usr/bin/gospot`, CLI-01): a small shell
+   wrapper `exec <DASHBOARD_LIB_DIR>/panel cli "$@"`, mode `0755` (the audit
+   allows no symlink, so it is a script, not a link).
+8. Installs the seven root helpers from `../panel/helper/`, the settings file as
    the single conffile `/etc/gospot/gospot.conf`, `gospot.conf.default`,
    `gospot-conf-merge`, `gospot-migrate` and the UI tree; the apt repository
    key `debian/gospot-archive-keyring.gpg` as `APT_REPO_KEYRING` (after
@@ -93,11 +96,11 @@ What it does, in order:
    source helper `gospot-apt-source`, which `postinst` runs after the
    settings merge and `prerm` on removal (see
    [INSTALL.md](INSTALL.md#the-source-the-gospot-package-keeps)).
-8. `node scripts/audit-native.mjs` — rejects symlinks, non-regular files, any
+9. `node scripts/audit-native.mjs` — rejects symlinks, non-regular files, any
    path containing `classic`, `compat` or `docroot`, `.php*`/`.phtml`/`.phar`
    files, `<?php`/`<?=` bytes anywhere, `php` in a dependency field, and
    `php-fpm`/`php-cgi`/`php` commands in the units or maintainer scripts.
-9. Writes a deterministic `DEBIAN/md5sums` (the conffile deliberately
+10. Writes a deterministic `DEBIAN/md5sums` (the conffile deliberately
    excluded) and builds with `dpkg-deb --root-owner-group`.
 
 Output and the printed SHA-256:
@@ -122,10 +125,12 @@ the real ARM binary under `qemu-arm-static`** to check the operator HTML and
 assets byte for byte, `/runtime.json`, `404` for `/not-installed.php`, `405`
 for `POST /`, the `/admin/configure.php` → `https://…:8788/manage/#configuration`
 redirect, and the HTTPS management listener (anonymous `401`, Basic
-`gospot:<password>` `200` with byte-identical HTML and assets), and that the
+`gospot:<password>` `200` with byte-identical HTML and assets), that the
 `gospot-panel` unit passes no `-listen` and the status panel binds
 `127.0.0.1` only with the packaged `PANEL_LISTEN_ADDRESS` (every interface
-with `0.0.0.0`). Set `NATIVE_BROWSER=1` for an extra browser pass.
+with `0.0.0.0`), and the CLI: `/usr/bin/gospot` is the expected wrapper,
+`cli version` reports the package version, `cli completion bash` and a usage
+error (exit `2`). Set `NATIVE_BROWSER=1` for an extra browser pass.
 
 ## 3. The radio package (`gospot-radio`)
 
@@ -480,6 +485,7 @@ qa/real-write/run.sh --bm
 qa/real-write/run.sh --monitor
 qa/real-write/run.sh --modes
 qa/real-write/run.sh --profiles
+qa/real-write/run.sh --cli
 qa/real-write/run.sh --preview             # interactive stand, no assertions
 qa/real-write/run.sh --dist build/release-<id>/ui   # ship a built release instead of rebuilding
 ```
@@ -508,6 +514,7 @@ set of scenario flags and what each one proves:
 | `--monitor` | YSF on with a `YSFGateway` stand-in, `MONITOR_INTERVAL=2`, `MONITOR_FAIL_AFTER=2`, `MONITOR_MODES=YSF`: the monitor shows YSF green; the stand-in is killed and restarted once through `sudo gospot-monitor` (the test `systemctl` records it), the API and the admin page report `YSF Net down since HH:MM, restarted 1×`; the second restart revives it and the line disappears; the wizard log has the down / restarted / up again lines; radio files and the DMR/MMDVMHost units untouched. Other scenarios run with `MONITOR_ENABLE=0`. |
 | `--modes` | CFG-01, with DMR on and the YSFGateway defaults installed: switching YSF on shows its section without a write, reload or restart; one Apply writes `[System Fusion]`/`[System Fusion Network]` `Enable=1` and WiresX passthrough, keeps `[General]`, `[DMR]`, `[DMR Network]`, `[Modem]`, owner and mode; reopened through the menu it shows the saved value; switching YSF off writes `Enable=0` and keeps the YSF settings; on a 390 px phone leaving without Apply writes nothing. |
 | `--profiles` | PROF-01: profile A (DMR, 438.800 MHz simplex, CC1) and profile B (DMR off, YSF on, 433.450 MHz, startup host YSF00001) saved from the Configuration page (0600 JSON owned by `gospot-wizard`, only `PROFILE_CONTROLS`); A, B, A applied on the Profiles page through the difference and Confirm Apply: B changes only the switches, frequencies and startup host in `/etc/MMDVM-Host.ini`, DMRGateway and YSFGateway, callsign/IDs/`[Modem]`/owner and mode unchanged, DMRGateway then MMDVMHost restarted; A → B → A byte-identical; an identical apply writes nothing; injected MMDVMHost failure rolls back with the error shown; stale difference 409; the admin header shows the profile and `(modified)`; export, import (unknown control 422), rename, delete; no secret in responses, the page or the export; 1280 px and 390 px. |
+| `--cli` | CLI-01: the `gospot` command line inside the container (the package's wrapper, `MANAGEMENT_PORT` pointed at the stand listener, the admin password and certificate in `WIZARD_CONFIG_DIR`): Configuration Colour Code `1 → 7` and Quick Edit `[DMR] ColorCode 1 → 5`, each first on the page and then with `gospot` from the same fixture, give byte-identical INIs with the same restarts (DMRGateway then MMDVMHost; MMDVMHost); the page shows the value the CLI wrote; an invalid value is `422` with no write; the BrandMeister API key typed in the page and read by `gospot keys set` from stdin give the same `/etc/bmapi.key` bytes, owner and mode; without sudo the management commands refuse; `power`, `factory-reset` and `restore` refuse without `--yes`; `service restart` reports the missing API route; every process command line and environment of the container is sampled meanwhile and neither the key nor the admin password appears there, in the CLI output or in the service logs |
 | `--preview` | Builds and runs `preview.go` as a loopback HTTP gateway and prints its URL for manual inspection. It is not part of any release and not meant for a real board |
 
 How the isolation works, and therefore what the result means:

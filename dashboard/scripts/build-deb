@@ -57,6 +57,11 @@ install -m755 ../panel/helper/{gospot-config,gospot-power,gospot-native-update,g
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go -C ../panel build -trimpath \
   -ldflags="-s -w -X main.dashboardVersion=$version" \
   -o "$p$lib/panel" .
+# The gospot command line (CLI-01): the same binary in its CLI mode.
+[[ $GOSPOT_CLI =~ ^/usr/(local/)?s?bin/[a-z][a-z0-9-]*$ ]] || { echo "GOSPOT_CLI must be a program in /usr/bin, /usr/sbin, /usr/local/bin or /usr/local/sbin" >&2; exit 1; }
+install -d "$p$(dirname "$GOSPOT_CLI")"
+printf '#!/bin/sh\n# GoSpot command-line interface (docs/CLI.md).\nexec %s/panel cli "$@"\n' "$lib" >"$p$GOSPOT_CLI"
+chmod 755 "$p$GOSPOT_CLI"
 install -d "$p$share"
 cp -a "$root/ui" "$p$ui"
 printf '%s\n' "$release" >"$p$share/RELEASE"

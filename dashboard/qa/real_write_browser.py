@@ -2425,6 +2425,189 @@ def exercise_logs(v, stand, origin, folder):
           f"horizontal overflow; an unknown id falls back to the classic page", flush=True)
 
 
+def exercise_cli(v, stand, origin, original):
+    """CLI-01: the gospot command line inside the stand changes the same parameters as the
+    page through the same management API; the INI results must be byte-identical. Secrets
+    (the admin password, an API key read from stdin) must never reach process arguments,
+    environments, output or logs."""
+    host, gw = original
+    jwt = "eyJhbGciOiJSUzUxMiJ9." + "C" * 640 + "." + "l" * 300
+    password = stand.read("/run/credentials/admin-password").decode().strip()
+    assert password
+    # What the package installs: the wrapper (scripts/build-deb writes the same line with
+    # DASHBOARD_LIB_DIR), the management password and certificate in WIZARD_CONFIG_DIR.
+    # run.sh --cli points MANAGEMENT_PORT at the stand's HTTPS listener.
+    stand.exec("sh", "-euc", """
+      dir=$(sed -n 's/^WIZARD_CONFIG_DIR=//p' /etc/gospot/gospot.conf)
+      install -d -m 755 "$dir"
+      install -m 600 /run/credentials/admin-password "$dir/admin-password"
+      install -m 644 /run/credentials/cert.pem "$dir/tls-cert.pem"
+      printf '#!/bin/sh\\nexec /usr/local/bin/gospot-wizard cli "$@"\\n' > /usr/local/bin/gospot
+      chmod 755 /usr/local/bin/gospot
+      rm -f /etc/bmapi.key /run/gospot-qa/stop-sampler /run/gospot-qa/cmdlines
+      # The MMDVMHost controller, so the Configuration page shows its DMR section (as --configure).
+      printf '[Modem]\\nHardware=zumspotgpio\\n' > /etc/dstar-radio.mmdvmhost""")
+    sampler = """import os, time
+out = open('/run/gospot-qa/cmdlines', 'ab')
+while not os.path.exists('/run/gospot-qa/stop-sampler'):
+    for p in os.listdir('/proc'):
+        if p.isdigit():
+            for name in ('cmdline', 'environ'):
+                try:
+                    out.write(open('/proc/%s/%s' % (p, name), 'rb').read().replace(b'\\0', b' ') + b'\\n')
+                except OSError:
+                    pass
+    time.sleep(0.005)
+"""
+    subprocess.run(["docker", "exec", "-d", "--user", "0", stand.name, "python3", "-c", sampler], check=True, timeout=15)
+    ran = []
+
+    def gospot(*args, stdin=b"", user="0", code=0):
+        r = subprocess.run(["docker", "exec", "-i", "--user", user, stand.name, "gospot", *args], input=stdin,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        ran.append(" ".join(args))
+        if r.returncode != code:
+            raise AssertionError(f"gospot {' '.join(args)}: exit {r.returncode}, want {code}: "
+                                 f"{r.stdout.decode()[-400:]} {r.stderr.decode()[-400:]}")
+        for secret in (jwt, password):
+            if secret.encode() in r.stdout or secret.encode() in r.stderr:
+                raise AssertionError(f"gospot {' '.join(args)} printed a secret")
+        return r.stdout.decode(), r.stderr.decode()
+
+    def put(path, data):
+        # Back to the fixture bytes; cat > keeps the file's owner and mode.
+        subprocess.run(["docker", "exec", "-i", "--user", "0", stand.name, "sh", "-c", 'cat > "$1"', "sh", path],
+                       input=data, check=True, timeout=15)
+
+    def restore():
+        put("/etc/MMDVM-Host.ini", host)
+        put("/etc/DMRGateway.ini", gw)
+        same_pair("fixture restored", stand.pair(), original)
+
+    def configuration():
+        v.command("/url", {"url": origin + "/manage/#expert"})
+        v.command("/url", {"url": origin + "/manage/#configuration"})
+        wait("configuration did not load", lambda: v.js("return document.querySelectorAll('.section h2').length > 3"))
+
+    def config_apply():
+        v.js("window.qaBeforeApply = 1; document.querySelector('.section input[value=\"Apply Changes\"]').click()")
+        wait("page reloaded after Apply", lambda: v.js(
+            "return !window.qaBeforeApply && document.body.innerText.includes('Your configuration has been applied.')"
+            " && !document.body.innerText.includes('Reloading') && document.querySelectorAll('.section h2').length > 3"), timeout=20)
+
+    def expert(fragment, ready):
+        v.command("/url", {"url": origin + "/manage/#expert"})
+        v.command("/url", {"url": origin + "/manage/#" + fragment})
+        wait(fragment + " did not load", lambda: v.js(ready), timeout=20)
+
+    # 0. Reads: no secret needed for the status panel; the management API needs root.
+    out, _ = gospot("--json", "version")
+    assert json.loads(out)["cli"], out
+    out, _ = gospot("--json", "status")
+    assert "dashboard" in json.loads(out), out
+    _, err = gospot("config", "show", user="mmdvm", code=1)
+    assert "sudo" in err, err
+    history = stand.restarts()
+
+    # 1. Configuration: Colour Code 1 -> 7, first on the page, then with the CLI.
+    print("cli step: 1. Configuration Colour Code 1 -> 7: page, then gospot config set", flush=True)
+    configuration()
+    v.js("const s=document.querySelector('select[aria-label=\"dmrColorCode\"]'); s.value='7'; s.dispatchEvent(new Event('change',{bubbles:true}))")
+    config_apply()
+    by_page = stand.pair()
+    host7 = host.replace(b"ColorCode=1\n", b"ColorCode=7\n")
+    assert host7 != host
+    same_pair("page Colour Code 1 -> 7", by_page, (host7, gw))
+    history += RESTARTS
+    equal("page Configuration restarts", stand.restarts(), history)
+    restore()
+    gospot("config", "set", "dmrColorCode=7")
+    same_pair("CLI Colour Code 1 -> 7 equals the page", stand.pair(), by_page)
+    history += RESTARTS
+    equal("CLI Configuration restarts (same order as the page)", stand.restarts(), history)
+    out, _ = gospot("--json", "config", "show", "dmrColorCode")
+    equal("CLI reads the value back", [c["value"] for c in json.loads(out)["controls"]], ["7"])
+    configuration()
+    equal("the page shows the CLI's value", v.js("return document.querySelector('select[aria-label=\"dmrColorCode\"]').value"), "7")
+    _, err = gospot("config", "set", "dmrColorCode=99", code=1)
+    assert "422" in err, err
+    same_pair("invalid CLI value writes nothing", stand.pair(), by_page)
+    equal("invalid CLI value restarts nothing", stand.restarts(), history)
+
+    # 2. Expert Quick Edit: MMDVMHost [DMR] ColorCode 1 -> 5.
+    print("cli step: 2. Quick Edit [DMR] ColorCode 1 -> 5: page, then gospot expert set", flush=True)
+    restore()
+    cc = 'input[aria-label="DMR ColorCode"]'
+    expert("expert-mmdvmhost", f"return document.querySelector('{cc}')?.value === '1'")
+    v.type_into(cc, "5")
+    v.click('form input[type=submit]')
+    wait("Quick Edit save not acknowledged", lambda: v.js("return document.body.innerText.includes('Changes applied.')"))
+    by_page = stand.pair()
+    same_pair("page Quick Edit", by_page, (host.replace(b"ColorCode=1\n", b"ColorCode=5\n"), gw))
+    history += ["mmdvmhost.service ok"]
+    equal("page Quick Edit restarts", stand.restarts(), history)
+    restore()
+    gospot("expert", "set", "mmdvmhost", "DMR", "ColorCode=5")
+    same_pair("CLI Quick Edit equals the page", stand.pair(), by_page)
+    history += ["mmdvmhost.service ok"]
+    equal("CLI Quick Edit restarts", stand.restarts(), history)
+    gospot("expert", "set", "mmdvmhost", "DMR", "ColorCode=5")
+    equal("CLI unchanged Quick Edit restarts nothing", stand.restarts(), history)
+
+    # 3. API Keys: the same BrandMeister key, typed in the page or read by the CLI from stdin.
+    print("cli step: 3. API Keys: page, then gospot keys set with the key on stdin", flush=True)
+    expert("expert-full-apikeys", "return !!document.querySelector('[aria-label=\"BrandMeister API Key apikey\"]')")
+    v.type_into('[aria-label="BrandMeister API Key apikey"]', jwt)
+    v.js("document.querySelector('[aria-label=\"BrandMeister API Key apikey\"]').closest('form').querySelector('input[type=submit]').click()")
+    wait("API key save not acknowledged", lambda: v.js("return document.body.innerText.includes('BrandMeister API Key saved.')"))
+    key_page = stand.read("/etc/bmapi.key")
+    mode_page = stand.exec("stat", "-c", "%U:%G %a", "/etc/bmapi.key").stdout
+    equal("page key file", key_page.decode(), "[key]\napikey=" + jwt + "\n\n")
+    stand.exec("rm", "-f", "/etc/bmapi.key")
+    gospot("keys", "set", "bm", "key", "apikey", stdin=(jwt + "\n").encode())
+    equal("CLI key file equals the page", stand.read("/etc/bmapi.key"), key_page)
+    equal("CLI key owner and mode", stand.exec("stat", "-c", "%U:%G %a", "/etc/bmapi.key").stdout, mode_page)
+    equal("API keys restart nothing", stand.restarts(), history)
+    out, _ = gospot("keys", "show")
+    assert "(set)" in out, out
+    gospot("api", "/manage/api/expert/keys")
+    gospot("--json", "api", "/manage/api/expert/keys")
+
+    # 4. Guards: destructive commands need --yes; no service control route exists.
+    print("cli step: 4. destructive commands without --yes and the service gap", flush=True)
+    current = stand.pair()
+    gospot("power", "reboot", code=2)
+    gospot("factory-reset", code=2)
+    gospot("restore", "/etc/hostname", code=2)
+    _, err = gospot("service", "restart", "mmdvmhost", code=1)
+    assert "no route" in err, err
+    same_pair("guards write nothing", stand.pair(), current)
+    equal("guards restart nothing", stand.restarts(), history)
+
+    # 5. No secret in process arguments, environments or logs.
+    stand.exec("touch", "/run/gospot-qa/stop-sampler")
+    time.sleep(0.3)
+    seen = stand.read("/run/gospot-qa/cmdlines")
+    assert b"gospot-wizard cli keys set bm key apikey" in seen, "the sampler did not see the CLI"
+    assert b"gospot-configure keys-write" in seen, "the sampler did not see the keys helper"
+    for secret, what in ((jwt, "API key"), (password, "admin password")):
+        if secret.encode() in seen:
+            raise AssertionError(f"the {what} appeared in a process command line or environment")
+        logs = stand.exec("sh", "-c", 'cat /tmp/gospot-wizard.log /tmp/gospot-panel.log; grep -rl -F "$1" /var/log /tmp || true',
+                          "sh", secret).stdout
+        if secret.encode() in logs:
+            raise AssertionError(f"the {what} appeared in a log")
+    stand.exec("rm", "-f", "/etc/bmapi.key", "/etc/dstar-radio.mmdvmhost", "/usr/local/bin/gospot")
+    samples = seen.count(b"\n")
+    print(f"PASS CLI: {len(ran)} gospot runs inside the stand; Configuration Colour Code 1 -> 7 and Quick Edit "
+          "[DMR] ColorCode 1 -> 5 written by gospot are byte-identical to the page's result with the same restarts "
+          "(DMRGateway then MMDVMHost; MMDVMHost), the page shows the CLI's value, an invalid value is 422 with no write; "
+          "the BrandMeister key read from stdin gives the same /etc/bmapi.key bytes, owner and mode as the page; "
+          "without sudo the management commands refuse; power, factory-reset and restore refuse without --yes; "
+          "service restart reports the missing API route; the key and the admin password never appeared in "
+          f"{samples} sampled process command lines and environments, the CLI output or the logs", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", type=loopback_origin, required=True)
@@ -2445,6 +2628,7 @@ def main():
     parser.add_argument("--modes", action="store_true")
     parser.add_argument("--profiles", action="store_true")
     parser.add_argument("--logs", action="store_true")
+    parser.add_argument("--cli", action="store_true")
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--container", type=stand_name, required=True)
@@ -2481,7 +2665,7 @@ def main():
             # /manage/ is the classic admin page; the station settings, DMR
             # services and backup pages live under their own sections.
             if not (args.expert or args.backup or args.configure or args.css or args.factory or args.wifi or args.calibration or args.jitter or args.tgif
-                    or args.hoseline or args.bm or args.dstar or args.monitor or args.modes or args.profiles or args.logs):
+                    or args.hoseline or args.bm or args.dstar or args.monitor or args.modes or args.profiles or args.logs or args.cli):
                 command("/url", {"url": args.origin + "/manage/#settings"})
                 wait("workspace menu did not load", lambda: v.js("return !!document.querySelector('nav a[href=\"#services\"]')"))
             try:
@@ -2528,6 +2712,8 @@ def run_scenario(args, v, stand, folder, original, changed):
         exercise_dstar(v, stand, args.origin, original)
     elif args.logs:
         exercise_logs(v, stand, args.origin, Path(folder))
+    elif args.cli:
+        exercise_cli(v, stand, args.origin, original)
     elif args.services:
         exercise_services(v, stand, original)
     else:

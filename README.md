@@ -102,6 +102,13 @@ the image or install on a clean system and restore a classic backup — see
 Every write goes through a restricted helper, is validated, is checked against
 a stale-form revision, and is rolled back if the service fails to restart.
 
+**Command line** — `gospot` on the board ([docs/CLI.md](docs/CLI.md)): `status`,
+`heard -f`, `log -f`, `doctor`, `config show/set`, Expert, link managers,
+BrandMeister and TGIF, calibration, backup/restore, update, power, Wi-Fi,
+profiles and more, each with `--json`. It is a client of the same management
+API as the admin page, so its writes are the page's writes; changes need
+`sudo`, secrets are read from stdin, never from the command line.
+
 ## Hardware and OS support
 
 | | Supported |
@@ -126,7 +133,7 @@ run. Both routes, including moving from an existing Pi-Star board, are in
 | [`radio/`](radio) | The `gospot-radio` package: radio binaries, D-Star rebuilds, Python 3 service handlers, rename table, board migration |
 | [`image/`](image) | Local Docker + pi-gen build of the Trixie armhf image, first-boot unit, offline verifier, QEMU boot test |
 | `Pi-Star_DV_Dash/` (the classic Pi-Star dashboard, kept outside this repository) | The classic dashboard, pinned as a read-only behavioural reference |
-| [`docs/`](docs) | Top-level documentation, English and Russian, including the HTTP API reference with `curl` and `jq` examples, [docs/API.md](docs/API.md) |
+| [`docs/`](docs) | Top-level documentation, English and Russian, including the HTTP API reference with `curl` and `jq` examples, [docs/API.md](docs/API.md), and the command line, [docs/CLI.md](docs/CLI.md) |
 
 Every path, port, unit name and service account lives in **one** file —
 [`dashboard/gospot.conf`](dashboard/gospot.conf), installed as
@@ -137,10 +144,10 @@ hard-codes a path.
 
 - Unit tests: Go (`go test ./...` in `panel/`), the Python helpers
   (`panel/helper/test_*.py`, `radio/test_*.py`) and the UI (`npm test`).
-- 18 Chromium scenarios on an isolated stand with the real Go backend, real
+- 19 Chromium scenarios on an isolated stand with the real Go backend, real
   helpers and test systemd units — `dashboard/qa/real-write/run.sh`
   (`--configure`, `--expert`, `--services`, `--backup`, `--css`, `--factory`,
-  `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`)
+  `--wifi`, `--calibration`, `--jitter`, `--dstar`, `--tgif`, `--hoseline`, `--bm`, `--monitor`, `--modes`, `--profiles`, `--logs`, `--cli`)
   and `qa/kiosk_screens.py`. Each opens the page, writes, re-reads, compares
   the files on disk byte for byte and checks the rollback.
 - 81 offline checks on the finished image (`image/verify-artifact.sh`):
@@ -174,8 +181,7 @@ GoSpot's own code has no licence file yet.
 
 On the backlog, not shipped (see [docs/BACKLOG.md](docs/BACKLOG.md) and the
 [issues](https://github.com/shaposhnikoff/gospot-radio/issues)): BrandMeister
-talkgroup subscriptions, openSPOT-style profiles, a `gospot` command-line
-interface, radio binaries built from g4klx sources, arm64 packages and image.
+talkgroup subscriptions, openSPOT-style profiles, radio binaries built from g4klx sources, arm64 packages and image.
 Discussion: [GitHub Discussions](https://github.com/shaposhnikoff/gospot-radio/discussions);
 guides: [Wiki](https://github.com/shaposhnikoff/gospot-radio/wiki).
 
