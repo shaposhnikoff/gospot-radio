@@ -170,7 +170,9 @@ Both tables use the same four colours, and the colour is the whole message:
 The daemon checked per network is `ircddbgatewayd` for D-Star, `YSFGateway`,
 `P25Gateway`, `NXDNGateway`, `M17Gateway`, `DAPNETGateway` for their own
 modes, and `MMDVMHost` — or `DMRGateway`, when DMR goes through the gateway —
-for DMR. Everything else is owned by `MMDVMHost`.
+for DMR. Everything else is owned by `MMDVMHost`. `POCSAG Net` counts as
+enabled only while the POCSAG mode is on too: MMDVMHost opens its POCSAG
+network only then, so `[POCSAG Network] Enable=1` with the mode off is grey.
 
 #### The network status monitor
 
@@ -189,6 +191,14 @@ row (3, so 30 seconds) is reported down:
   With `MONITOR_ACTION=notify` it only reports;
 * every change is written to the management service's journal:
   `journalctl -u gospot-wizard | grep monitor:`.
+
+A red cell whose daemon its systemd unit declines to start (the start
+condition: a placeholder configuration such as an unset DAPNETGateway, its
+mode off) is not an outage: a restart would be declined again. The cell stays
+red, the monitor restarts nothing and writes the condition's reason once,
+for example `POCSAG Net: DAPNETGateway not started by its unit: the
+configuration is a placeholder; not restarted`. Fix the configuration or
+switch the network off.
 
 It also watches MMDVMHost itself (issue #30): while an MMDVMHost mode is on
 and `mmdvmhost.service` is enabled, an MMDVMHost that does not run is down as

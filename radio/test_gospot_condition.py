@@ -40,6 +40,8 @@ Enable=0
 Enable=0
 [M17 Network]
 Enable=0
+[POCSAG]
+Enable=0
 [POCSAG Network]
 Enable=0
 [D-Star]
@@ -199,6 +201,8 @@ class Conditions(unittest.TestCase):
         self.b.write("CONF_DAPNETGATEWAY", "[DAPNET]\nAuthKey=secret\n")
         self.skips("dapnetgateway", "POCSAG network is off")
         self.b.edit("CONF_MMDVMHOST", "[POCSAG Network]\nEnable=0", "[POCSAG Network]\nEnable=1")
+        self.skips("dapnetgateway", "POCSAG mode is off")
+        self.b.edit("CONF_MMDVMHOST", "[POCSAG]\nEnable=0", "[POCSAG]\nEnable=1")
         self.runs("dapnetgateway")
         self.b.write("CONF_DAPNETGATEWAY", "[DAPNET]\nAuthKey=TOPSECRET\n")
         self.skips("dapnetgateway", "placeholder")

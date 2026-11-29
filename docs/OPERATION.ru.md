@@ -175,7 +175,9 @@ openssl x509 -in host.crt -noout -fingerprint -sha256 -dates -ext subjectAltName
 За какой демон отвечает сеть: D-Star — `ircddbgatewayd`, свои режимы —
 `YSFGateway`, `P25Gateway`, `NXDNGateway`, `M17Gateway`, `DAPNETGateway`,
 DMR — `MMDVMHost` или `DMRGateway`, если DMR идёт через шлюз. Всё остальное
-принадлежит `MMDVMHost`.
+принадлежит `MMDVMHost`. `POCSAG Net` считается включённой, только пока
+включён и режим POCSAG: MMDVMHost открывает сеть POCSAG только тогда, так что
+`[POCSAG Network] Enable=1` при выключенном режиме — серая ячейка.
 
 #### Монитор сетевого статуса
 
@@ -194,6 +196,14 @@ DMR — `MMDVMHost` или `DMRGateway`, если DMR идёт через шлю
   `MONITOR_ACTION=notify` монитор только сообщает;
 * каждое изменение пишется в журнал службы управления:
   `journalctl -u gospot-wizard | grep monitor:`.
+
+Красная ячейка, чей демон его юнит systemd отказывается запускать (условие
+запуска: конфигурация-заглушка вроде ненастроенного DAPNETGateway, режим
+выключен), падением не считается: перезапуск будет отклонён снова. Ячейка
+остаётся красной, монитор ничего не перезапускает и один раз пишет причину
+из условия, например `POCSAG Net: DAPNETGateway not started by its unit: the
+configuration is a placeholder; not restarted`. Исправьте конфигурацию или
+выключите сеть.
 
 Монитор следит и за самим MMDVMHost (issue #30): пока включён режим MMDVMHost
 и включён `mmdvmhost.service`, незапущенный MMDVMHost тоже считается упавшим

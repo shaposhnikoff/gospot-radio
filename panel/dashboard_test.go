@@ -243,3 +243,32 @@ func TestDashboardNoModem(t *testing.T) {
 		t.Fatalf("NoModem without a reason: %s", b)
 	}
 }
+
+// MMDVMHost opens its POCSAG network only while the POCSAG mode is on: with
+// the mode off, [POCSAG Network] Enable=1 shows no network and no POCSAG
+// block (gospot3, 2026-11-29: a red POCSAG Net and monitor restarts of a
+// DAPNETGateway that was never configured).
+func TestDashboardPOCSAGNetworkNeedsTheMode(t *testing.T) {
+	ini := strings.Replace(testHostINI, "[POCSAG Network]\nEnable=0", "[POCSAG Network]\nEnable=1", 1)
+	in := testInputs()
+	in.host = parseINI(strings.NewReader(ini))
+	d := buildDashboard(in)
+	if got := cellState(d.Networks, "POCSAG Net"); got != "fail" {
+		t.Fatalf("mode and network on, no DAPNETGateway: POCSAG Net = %s, want fail", got)
+	}
+	if d.POCSAG == nil {
+		t.Fatal("mode and network on: no POCSAG block")
+	}
+	in.procs["DAPNETGateway"] = true
+	if got := cellState(buildDashboard(in).Networks, "POCSAG Net"); got != "on" {
+		t.Fatalf("DAPNETGateway running: POCSAG Net = %s", got)
+	}
+	in.host = parseINI(strings.NewReader(strings.Replace(ini, "[POCSAG]\nEnable=1", "[POCSAG]\nEnable=0", 1)))
+	d = buildDashboard(in)
+	if got := cellState(d.Networks, "POCSAG Net"); got != "off" {
+		t.Fatalf("mode off, network on: POCSAG Net = %s, want off", got)
+	}
+	if d.POCSAG != nil {
+		t.Fatal("mode off: POCSAG block shown")
+	}
+}

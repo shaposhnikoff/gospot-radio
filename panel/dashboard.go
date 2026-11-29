@@ -184,6 +184,16 @@ func (in dashInputs) running(name string) bool {
 
 func (in dashInputs) enabled(section string) bool { return in.host.on(section, "Enable") }
 
+// netOn is enabled() for a Network Status cell: MMDVMHost opens its POCSAG
+// network only while the POCSAG mode is on, so [POCSAG Network] Enable=1
+// with the mode off is no network (and no DAPNETGateway to watch).
+func (in dashInputs) netOn(section string) bool {
+	if section == "POCSAG Network" && !in.enabled("POCSAG") {
+		return false
+	}
+	return in.enabled(section)
+}
+
 // dmrViaGateway mirrors the classic check: MMDVMHost points its DMR network
 // at the local DMRGateway.
 func (in dashInputs) dmrViaGateway() bool {
@@ -223,7 +233,7 @@ func (in dashInputs) cell(mode string) dashCell {
 	gateways := map[string]string{"D-Star Network": "ircddbgatewayd", "System Fusion Network": "YSFGateway",
 		"P25 Network": "P25Gateway", "NXDN Network": "NXDNGateway", "M17 Network": "M17Gateway", "POCSAG Network": "DAPNETGateway"}
 	switch {
-	case in.enabled(mode):
+	case in.netOn(mode):
 		if gw, ok := gateways[mode]; ok {
 			onIf(in.running(gw))
 		} else if mode == "DMR Network" {
@@ -429,7 +439,7 @@ func buildDashboard(in dashInputs) dashboard {
 	if in.enabled("M17 Network") {
 		d.M17 = &dashLink{Code: orZero(in.host.get("M17", "CAN")), Link: in.link("M17Gateway")}
 	}
-	if in.enabled("POCSAG Network") {
+	if in.netOn("POCSAG Network") {
 		d.POCSAG = &dashPOCSAG{TX: mhz(in.host.get("POCSAG", "Frequency")), Master: shorten(in.dapnet.get("DAPNET", "Address"))}
 	}
 	type callKey struct {

@@ -35,6 +35,8 @@ type monitorSettings struct {
 	action                  string   // "restart" or "notify"
 	modes                   []string // nil: every mode
 	stateFile, helper       string
+	// units: the systemd unit of each watched process (WATCHDOG_*_PROCESSES).
+	units map[string]string
 }
 
 var monitorCfg monitorSettings
@@ -110,6 +112,9 @@ type monitor struct {
 	// the controller's last error line.
 	enabled   func(ctx context.Context, unit string) bool
 	lastError func(ctx context.Context, now time.Time) string
+	// refused: why the unit of a process declined to start (its
+	// ExecCondition, gospot-radio-condition), "" when it did not.
+	refused func(ctx context.Context, process string) string
 
 	mu         sync.Mutex
 	modes      map[string]*monitorMode
@@ -122,7 +127,10 @@ func newMonitor(cfg monitorSettings) *monitor {
 	m := &monitor{cfg: cfg, now: time.Now, inputs: monitorInputs, stamp: radioConfigStamp,
 		restart: runMonitorHelper, logf: log.Printf, modes: map[string]*monitorMode{},
 		enabled:   func(ctx context.Context, unit string) bool { return systemdUnitEnabled(ctx, runDiagnostic, unit) },
-		lastError: func(ctx context.Context, now time.Time) string { return modemLastError(ctx, runDiagnostic, now) }}
+		lastError: func(ctx context.Context, now time.Time) string { return modemLastError(ctx, runDiagnostic, now) },
+		refused: func(ctx context.Context, process string) string {
+			return unitRefusal(ctx, runDiagnostic, cfg.units[process])
+		}}
 	m.quietUntil = m.now().Add(cfg.grace)
 	m.lastStamp = m.stamp()
 	return m
@@ -194,6 +202,19 @@ func (m *monitor) step(ctx context.Context) monitorState {
 			mm.Process = gateway(in, n.label, n.process)
 			if n.cell == "" && now.Sub(mm.errorAt) >= time.Minute {
 				mm.LastError, mm.errorAt = m.lastError(ctx, now), now
+			}
+			// A gateway its unit declines to start (a placeholder
+			// configuration, its mode off) is not down: a restart would be
+			// declined again. Shown and logged once; no restarts.
+			if n.cell != "" && state == "fail" && m.refused != nil {
+				if why := m.refused(ctx, mm.Process); why != "" {
+					mm.bad, mm.Down, mm.Since = 0, false, nil
+					if action := "not started: " + why; mm.LastAction != action {
+						mm.LastAction, mm.LastAt = action, stamp(now.UTC())
+						m.logf("monitor: %s: %s not started by its unit: %s; not restarted", monitorName(n.label), mm.Process, why)
+					}
+					break
+				}
 			}
 			if paused != "" || now.Before(mm.quietUntil) {
 				break
@@ -277,6 +298,36 @@ func (m *monitor) controllerState(ctx context.Context, in dashInputs) string {
 		return "off"
 	}
 	return "fail"
+}
+
+// unitRefusal: the unit's last start was declined by its ExecCondition
+// (Result=exec-condition, inactive); the reason is the condition's own
+// "<unit>: not started: <why>" journal line, else a generic note.
+func unitRefusal(ctx context.Context, run diagRun, unit string) string {
+	if unit == "" {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	out, _ := run(ctx, "systemctl", "show", "-p", "ActiveState", "-p", "Result", unit)
+	props := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			props[k] = v
+		}
+	}
+	if props["Result"] != "exec-condition" || props["ActiveState"] != "inactive" {
+		return ""
+	}
+	why := "its start condition declined it (journalctl -u " + unit + ")"
+	log, _ := run(ctx, "journalctl", "--system", "-q", "--no-pager", "-u", unit, "-n", "20", "-o", "cat")
+	lines := strings.Split(strings.TrimSpace(string(log)), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if _, reason, ok := strings.Cut(lines[i], ": not started: "); ok && reason != "" {
+			return strings.TrimSpace(reason)
+		}
+	}
+	return why
 }
 
 // systemdUnitEnabled: systemctl is-enabled says enabled (it exits nonzero for

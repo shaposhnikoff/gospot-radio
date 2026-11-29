@@ -322,6 +322,15 @@ func TestMonitorSettings(t *testing.T) {
 		monitorCfg.modes != nil || !strings.HasSuffix(monitorCfg.helper, "/gospot-monitor") {
 		t.Fatalf("shipped monitor settings: %+v", monitorCfg)
 	}
+	// Every watched gateway has its unit (to tell a declined start from a crash).
+	for _, n := range monitorNetworks {
+		if n.process != "" && !strings.HasSuffix(monitorCfg.units[n.process], ".service") {
+			t.Errorf("no unit for %s: %v", n.process, monitorCfg.units)
+		}
+	}
+	if monitorCfg.units["DAPNETGateway"] != "dapnetgateway.service" || monitorCfg.units["DMRGateway"] != "dmrgateway.service" {
+		t.Errorf("units: %v", monitorCfg.units)
+	}
 	for key, bad := range map[string]string{"MONITOR_ACTION": "reboot", "MONITOR_MODES": "DMR,FM", "MONITOR_INTERVAL": "1",
 		"MONITOR_ENABLE": "yes", "MONITOR_FAIL_AFTER": "0", "MONITOR_STATE_FILE": "state.json"} {
 		s := settings{}
@@ -340,5 +349,78 @@ func TestMonitorSettings(t *testing.T) {
 	s["MONITOR_MODES"] = "DMR,YSF"
 	if err := applySettings(s); err != nil || !slices.Equal(monitorCfg.modes, []string{"DMR", "YSF"}) {
 		t.Fatalf("MONITOR_MODES=DMR,YSF: %v %v", err, monitorCfg.modes)
+	}
+}
+
+// A gateway whose unit declines to start (gospot-radio-condition: a
+// placeholder configuration) is shown red but never restarted: a restart is
+// declined again. Logged once; once the unit starts it, normal watching.
+func TestMonitorLeavesAGatewayItsUnitDeclines(t *testing.T) {
+	r := newMonitorRig(t, monitorSettings{enable: true, interval: 10 * time.Second, window: time.Hour, failAfter: 1, restartLimit: 3, action: "restart"})
+	r.host += "[POCSAG]\nEnable=1\n[POCSAG Network]\nEnable=1\n"
+	why := "the configuration is a placeholder"
+	asked := []string{}
+	r.m.refused = func(_ context.Context, p string) string { asked = append(asked, p); return why }
+	var st monitorState
+	for i := 0; i < 5; i++ {
+		st = r.tick()
+	}
+	p := r.mode(st, "POCSAG")
+	if len(r.restarts) != 0 || p.State != "fail" || p.Down || p.Since != nil || p.LastAction != "not started: "+why {
+		t.Fatalf("declined unit: restarts %v, %+v", r.restarts, p)
+	}
+	if slices.ContainsFunc(asked, func(s string) bool { return s != "DAPNETGateway" }) {
+		t.Fatalf("asked about %v; only the red POCSAG cell's gateway", asked)
+	}
+	logs := strings.Join(r.logs, "\n")
+	if n := strings.Count(logs, "POCSAG Net: DAPNETGateway not started by its unit: "+why+"; not restarted"); n != 1 {
+		t.Fatalf("logged %d times:\n%s", n, logs)
+	}
+	if strings.Contains(logs, "POCSAG Net down") {
+		t.Fatalf("reported down:\n%s", logs)
+	}
+	// The unit now starts it but it dies: watched and restarted as usual.
+	why = ""
+	st = r.tick()
+	if p := r.mode(st, "POCSAG"); !p.Down || !slices.Equal(r.restarts, []string{"DAPNETGateway"}) {
+		t.Fatalf("after the unit accepts: restarts %v, %+v", r.restarts, p)
+	}
+}
+
+func TestUnitRefusal(t *testing.T) {
+	var calls [][]string
+	show, journal := "", ""
+	run := func(_ context.Context, name string, args ...string) ([]byte, error) {
+		calls = append(calls, append([]string{name}, args...))
+		if name == "systemctl" {
+			return []byte(show), nil
+		}
+		return []byte(journal), errors.New("exit status 1")
+	}
+	ctx := context.Background()
+	if got := unitRefusal(ctx, run, ""); got != "" || len(calls) != 0 {
+		t.Fatalf("no unit: %q %v", got, calls)
+	}
+	for _, s := range []string{"ActiveState=inactive\nResult=success\n", "ActiveState=active\nResult=exec-condition\n", ""} {
+		show = s
+		if got := unitRefusal(ctx, run, "dapnetgateway.service"); got != "" {
+			t.Fatalf("%q: %q", s, got)
+		}
+	}
+	show = "Result=exec-condition\nActiveState=inactive\n"
+	journal = "Starting dapnetgateway.service - GoSpot dapnetgateway...\n" +
+		"dapnetgateway: not started: POCSAG network is off\n" +
+		"dapnetgateway: not started: the configuration is a placeholder\n" +
+		"Condition check resulted in dapnetgateway.service - GoSpot dapnetgateway being skipped.\n"
+	if got := unitRefusal(ctx, run, "dapnetgateway.service"); got != "the configuration is a placeholder" {
+		t.Fatalf("reason: %q", got)
+	}
+	journal = ""
+	if got := unitRefusal(ctx, run, "dapnetgateway.service"); got != "its start condition declined it (journalctl -u dapnetgateway.service)" {
+		t.Fatalf("no journal line: %q", got)
+	}
+	last := calls[len(calls)-1]
+	if !slices.Equal(last, []string{"journalctl", "--system", "-q", "--no-pager", "-u", "dapnetgateway.service", "-n", "20", "-o", "cat"}) {
+		t.Fatalf("journal call %v", last)
 	}
 }

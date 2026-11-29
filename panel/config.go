@@ -211,7 +211,7 @@ func applySettings(s settings) error {
 	mon := monitorSettings{enable: s["MONITOR_ENABLE"] == "1", action: s["MONITOR_ACTION"],
 		interval: seconds("MONITOR_INTERVAL", 2, 3600), grace: seconds("MONITOR_START_GRACE", 0, 3600),
 		window: seconds("MONITOR_RESTART_WINDOW", 60, 86400), stateFile: path("MONITOR_STATE_FILE"),
-		helper: filepath.Join(lib, "gospot-monitor")}
+		helper: filepath.Join(lib, "gospot-monitor"), units: processUnits(s)}
 	if v := s["MONITOR_ENABLE"]; v != "0" && v != "1" {
 		errs = append(errs, "MONITOR_ENABLE must be 0 or 1")
 	}
@@ -334,6 +334,23 @@ func radioUnits(s settings) ([]string, error) {
 		}
 	}
 	return units, nil
+}
+
+// processUnits maps each process of WATCHDOG_*_PROCESSES to its unit (the
+// first pair for a process wins, as in the gospot-monitor helper); malformed
+// pairs are skipped (radioUnits reports them when metrics are on).
+func processUnits(s settings) map[string]string {
+	unitName := regexp.MustCompile(`^[A-Za-z0-9@_.-]+\.service$`)
+	out := map[string]string{}
+	for _, key := range []string{"WATCHDOG_MMDVMHOST_PROCESSES", "WATCHDOG_COMMON_PROCESSES", "WATCHDOG_DSTARREPEATER_PROCESSES"} {
+		for _, pair := range strings.Split(s[key], ",") {
+			comm, unit, ok := strings.Cut(pair, ":")
+			if _, seen := out[comm]; ok && comm != "" && unitName.MatchString(unit) && !seen {
+				out[comm] = unit
+			}
+		}
+	}
+	return out
 }
 
 // talkgroupList parses a comma separated list of BrandMeister talkgroups.

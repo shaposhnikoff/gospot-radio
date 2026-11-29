@@ -238,6 +238,9 @@ def check_nxdn2dmr(b):
 def check_dapnetgateway(b):
     if b.mmdvm().enabled("POCSAG Network") != "1":
         return "POCSAG network is off"
+    # MMDVMHost opens its POCSAG network only while the POCSAG mode is on.
+    if b.mmdvm().enabled("POCSAG") != "1":
+        return "POCSAG mode is off"
     return "the configuration is a placeholder" if b.ini("CONF_DAPNETGATEWAY").placeholder("TOPSECRET", "M1ABC") else None
 
 

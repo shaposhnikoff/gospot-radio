@@ -21,6 +21,18 @@ the same version.
 
 ## Unreleased
 
+### Fixed
+
+- **POCSAG Net and the monitor on a board without DAPNET**: with the POCSAG
+  mode off and `[POCSAG Network] Enable=1` left over, the dashboard showed a
+  red `POCSAG Net` and the network monitor restarted DAPNETGateway three
+  times and then asked for an operator, although MMDVMHost opens the POCSAG
+  network only while the mode is on and the gateway was never configured.
+  `POCSAG Net` now needs the POCSAG mode too (dashboard, monitor, the
+  `dapnetgateway` start condition), and the monitor never restarts a daemon
+  its unit declines to start (a placeholder configuration): it writes the
+  reason once instead.
+
 ### Changed
 
 - **Search in the long host lists of Configuration**: YSF Startup Host, the
