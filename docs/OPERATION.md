@@ -1739,6 +1739,8 @@ page can answer first.
 
 ## 11. Update
 
+![The Update page with a newer GoSpot in the repository: installed and available versions above Start Update](screenshots/update-page.png)
+
 `/manage/#update`. One button, `Start Update`, with no second confirmation —
 the single click is enough, so do not press it while someone is talking
 through the hotspot.
@@ -1780,12 +1782,21 @@ the console does the same. What that means while it runs:
 
 The work runs in a transient systemd unit, so closing the browser does not
 interrupt it. The page polls the log once a second and the heading switches
-from `Update Running` to `Update Finished`. Starting a second update while
+from `Update Running` to `Update Finished`.
+
+![Update Running on gospot3: host files, then apt-get update fetching the GoSpot repository](screenshots/update-running.jpg)
+
+![Update Finished on gospot3: gospot and gospot-radio 0.12.9 unpacked and set up together with Raspberry Pi OS packages](screenshots/update-finished.jpg)
+
+The version at the top right is that of the panel that served the page;
+reload the page after `Update Finished` to see the new one. Starting a second update while
 one is running is refused. Expect a few minutes; on a slow card and a large
 package set, considerably more.
 
 
 ### 11.1 The update notice
+
+![The admin dashboard header with Update available: 0.12.9-1](screenshots/update-notice.png)
 
 When the GoSpot apt repository has a newer `gospot` or `gospot-radio` than
 the board runs, the header of every page — the operator dashboard, the admin
@@ -1797,6 +1808,8 @@ the board is up to date. This page itself lists, above `Start Update`, each
 package with its `Installed` and `Available` version (`(newer)` marks the
 one to update) under `GoSpot update available: <version>` or
 `GoSpot is up to date`. `gospot status` prints an `Update` row as well.
+
+![The same notice on a 390 px phone screen](screenshots/update-notice-mobile.png)
 
 How the status panel finds out:
 
