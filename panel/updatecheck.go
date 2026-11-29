@@ -145,6 +145,13 @@ func (u *updateChecker) refresh() {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.running = false
+	if errors.Is(err, errUpdateNotReady) {
+		// dpkg is mid-upgrade (the gospot postinst restarts this panel
+		// before gospot is "install ok installed"): not an attempt, so
+		// the next page load checks instead of waiting the interval.
+		u.attempted = time.Time{}
+		return
+	}
 	if err != nil {
 		// The administrator removed the GoSpot source: nothing to report.
 		if msg := err.Error(); msg != u.lastErr && !errors.Is(err, errUpdateOptOut) {
@@ -162,6 +169,9 @@ type aptSource struct {
 }
 
 var errUpdateOptOut = errors.New("no GoSpot apt source")
+
+// errUpdateNotReady: the dpkg status does not show gospot installed yet.
+var errUpdateNotReady = errors.New("the installed gospot package has no architecture")
 
 func (u *updateChecker) source() (aptSource, error) {
 	b, err := os.ReadFile(u.cfg.sourceFile)
@@ -231,7 +241,7 @@ func (u *updateChecker) check(ctx context.Context) (map[string]string, error) {
 	}
 	_, arch := u.installed()
 	if !aptToken.MatchString(arch) {
-		return nil, errors.New("the installed gospot package has no architecture")
+		return nil, errUpdateNotReady
 	}
 	base := src.uri + "/dists/" + url.PathEscape(src.suite) + "/"
 	inRelease, err := u.fetch(ctx, base+"InRelease", 1<<20)

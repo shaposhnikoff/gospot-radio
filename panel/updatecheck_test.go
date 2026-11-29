@@ -306,6 +306,24 @@ func TestUpdateCheckOptOutAndFailures(t *testing.T) {
 			t.Fatalf("%+v %q", d, u.lastErr)
 		}
 	})
+	t.Run("gospot mid-upgrade", func(t *testing.T) {
+		// The postinst restarts the panel while dpkg still lists gospot as
+		// half-configured; that read must not hold the check off for the
+		// whole interval.
+		f := newUpdateFixture(t)
+		p := filepath.Join(f.dir, "status")
+		b, _ := os.ReadFile(p)
+		_ = os.WriteFile(p, []byte(strings.Replace(string(b), "Package: gospot\nStatus: install ok installed", "Package: gospot\nStatus: install ok half-configured", 1)), 0o644)
+		u := f.checker()
+		now := time.Now()
+		if d := settle(t, u, now); d != nil || f.hits.Load() != 0 || u.lastErr != "" {
+			t.Fatalf("%+v, %d requests, %q", d, f.hits.Load(), u.lastErr)
+		}
+		f.writeStatus("0.12.8-1+ci.46", "0.12.8-1+ci.46")
+		if d := settle(t, u, now.Add(time.Minute)); d == nil || d.Version != "0.12.9-1+ci.50" {
+			t.Fatalf("after dpkg finished: %+v", d)
+		}
+	})
 	t.Run("server down then back", func(t *testing.T) {
 		f := newUpdateFixture(t)
 		u := f.checker()
