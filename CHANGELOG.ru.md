@@ -19,9 +19,9 @@
   коды задач бэклога (PROF-01, ...) описаны в
   [docs/BACKLOG.md](docs/BACKLOG.md).
 
-## Не выпущено
+## 0.12.9 — 2026-11-29
 
-В `main`, ещё не в релизе.
+Выпущено 2026-11-29: [v0.12.9](https://github.com/shaposhnikoff/gospot-radio/releases/tag/v0.12.9).
 
 ### Безопасность
 

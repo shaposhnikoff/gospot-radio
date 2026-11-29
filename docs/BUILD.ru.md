@@ -55,12 +55,12 @@ npm ci
 ```sh
 cd dashboard
 scripts/build-deb                       # без аргументов и без опций
-DEB_VERSION=0.12.8+local.1 scripts/build-deb
+DEB_VERSION=0.12.9+local.1 scripts/build-deb
 ```
 
 Скрипт **не принимает аргументов**; единственный вход — переменная окружения
 `DEB_VERSION`. Без неё версия берётся из строки `Version:` в
-`debian/control` (сейчас `0.12.8-1`); CI использует
+`debian/control` (сейчас `0.12.9-1`); CI использует
 `${base}+ci.${GITHUB_RUN_NUMBER}`. Версия должна подходить под
 `^[0-9][A-Za-z0-9.+~-]*$` и пройти `dpkg --validate-version`.
 
@@ -156,8 +156,8 @@ cd radio
 ./build-radio.sh [bookworm|trixie]      # по умолчанию bookworm
 ./build-dstar.sh [bookworm|trixie]      # по умолчанию bookworm
 ./build-deb      [bookworm|trixie]      # по умолчанию bookworm; сам вызывает два предыдущих
-DEB_VERSION=0.12.8+local.1 ./build-deb trixie
-./test-deb build/trixie/gospot-radio_0.12.8+local.1_armhf.deb trixie
+DEB_VERSION=0.12.9+local.1 ./build-deb trixie
+./test-deb build/trixie/gospot-radio_0.12.9+local.1_armhf.deb trixie
 ```
 
 Каждая радиопрограмма собирается **из исходников апстрима** на коммите,
@@ -807,7 +807,7 @@ push тега, так что тег `v*` своей сборки не запус
 Задание `release` ждёт их все. Оно берёт всю историю с тегами и сначала
 выполняет `scripts/release-notes version`: `Version` в
 `dashboard/debian/control` и `radio/debian/control` должны совпадать, иначе
-задание падает, ничего не опубликовав; `0.12.8-1` — это версия релиза
+задание падает, ничего не опубликовав; `0.12.9-1` — это версия релиза
 `0.12.1` (эпоха и ревизия Debian отбрасываются; версия не вида
 `<major>.<minor>.<patch>`, например `0.13.0~rc1-1`, релиза версии не
 получает). Затем оно повторно проверяет сумму пакета дашборда, пишет

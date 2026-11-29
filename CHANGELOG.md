@@ -19,9 +19,9 @@ the same version.
   backlog codes (PROF-01, ...) are described in
   [docs/BACKLOG.md](docs/BACKLOG.md).
 
-## Unreleased
+## 0.12.9 — 2026-11-29
 
-In `main`, not yet in a release.
+Released 2026-11-29: [v0.12.9](https://github.com/shaposhnikoff/gospot-radio/releases/tag/v0.12.9).
 
 ### Security
 
