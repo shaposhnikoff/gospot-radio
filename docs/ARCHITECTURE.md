@@ -137,6 +137,22 @@ every second. It serves:
 * `GET /metrics` — only with `METRICS_ENABLE=1` and `METRICS_LISTEN=panel`
   (the default listener); see below. Otherwise `404`.
 
+#### Update notice (`panel/updatecheck.go`)
+
+The status panel also answers "is there a newer GoSpot package?". It needs
+no privilege and changes nothing: it reads the deb822 source
+`APT_SOURCE_FILE` (suite, component, `Signed-By`), downloads that suite's
+`InRelease` from `APT_REPO_URL`, has `gpgv` (`GPGV_BIN`) verify it against
+the source's keyring and write out only the signed text, then downloads
+`Packages` and checks it against the SHA256 in that text — the checks `apt`
+itself makes — and compares the versions with `DPKG_STATUS_FILE` in dpkg
+order (a Go port of `verrevcmp`). A dashboard build starts one background
+check once the previous attempt is `UPDATE_CHECK_INTERVAL` old and never
+waits for it; the result is `Update` in `/api/dashboard` (headers,
+Update page, CLI) and `gospot_update_available`. Without the source file
+(the administrator's opt-out) or with `UPDATE_CHECK_ENABLE=0` or an empty
+`APT_REPO_URL` nothing is requested.
+
 #### Metrics (`panel/metrics.go`)
 
 With `METRICS_ENABLE=0`, the shipped default, no collector exists: no

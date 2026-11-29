@@ -3,7 +3,8 @@
   // power.php, update.php, ...): banner, menu, content, web-config footer.
   import { onMount, type Snippet } from 'svelte';
   import { operatorOrigin } from './runtime';
-  import { applyTheme } from './classic';
+  import { applyTheme, type UpdateInfo } from './classic';
+  import UpdateNotice from './UpdateNotice.svelte';
 
   let { title, links, children, menu, footer = 'config', actions = {}, wide = false }: {
     title: string; links: string[]; children: Snippet; menu?: Snippet; footer?: 'config' | 'dashboard';
@@ -17,12 +18,13 @@
   };
   let operator = $state('/');
   let versions = $state('');
+  let update = $state<UpdateInfo | null>(null);
 
   onMount(() => {
     document.body.classList.add('gospot-classic');
     void operatorOrigin().then(o => { if (o) operator = o + '/'; });
     void fetch('/manage/api/dashboard', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => {
-      if (d) versions = `GoSpot: ${d.Version}`;
+      if (d) { versions = `GoSpot: ${d.Version}`; update = d.Update ?? null; }
       applyTheme(d?.Theme);
     }).catch(() => {});
     return () => document.body.classList.remove('gospot-classic');
@@ -34,6 +36,7 @@
 <div class="container gospot-frame" class:wide id="top">
   <div class="header">
     <div style="font-size: 8px; text-align: right; padding-right: 8px;">{versions}</div>
+    {#if title !== 'Update'}<UpdateNotice {update} href="/manage/#update" />{/if}
     <h1>GoSpot Digital Voice - {title}</h1>
     <p style="padding-right: 5px; text-align: right; color: #ffffff;">
       {#each links as label, i}{#if actions[label]}<a href="#top" style="color: #ffffff;" onclick={e => { e.preventDefault(); actions[label](); }}>{label}</a>{:else}<a href={label === 'Dashboard' ? operator : targets[label]} style="color: #ffffff;">{label}</a>{/if}{' | '}{/each}<a href={operator + 'kiosk'} style="color: #ffffff;">Kiosk</a>

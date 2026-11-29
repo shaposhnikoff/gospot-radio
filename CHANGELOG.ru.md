@@ -52,6 +52,21 @@
   Callsign пуст), а D-Star Link Manager возвращается, когда задан Remote
   Password. См. [docs/BUILD.ru.md](docs/BUILD.ru.md#31-конфигурации-радиочасти-по-умолчанию-radiodefaults).
 
+### Дашборд
+
+- **Уведомление об обновлении**: когда в apt-репозитории GoSpot есть более
+  новые `gospot` или `gospot-radio`, чем на плате, в шапке каждой страницы
+  появляется небольшая ссылка `Update available: <версия>` на страницу
+  Update, которая теперь показывает установленные и доступные версии;
+  `gospot status` печатает строку `Update`, а в `/metrics` есть
+  `gospot_update_available`. Панель состояния сама читает подписанный индекс
+  репозитория (подпись проверяется `gpgv`, `Packages` сверяется с
+  `InRelease`) не чаще раза в 6 часов, пока открыта страница; после удаления
+  источника apt GoSpot проверка выключена. Новые настройки
+  `UPDATE_CHECK_ENABLE`, `UPDATE_CHECK_INTERVAL`, `UPDATE_CHECK_TIMEOUT`,
+  `DPKG_STATUS_FILE`, `GPGV_BIN`. См.
+  [docs/OPERATION.ru.md](docs/OPERATION.ru.md#111-уведомление-об-обновлении).
+
 ### Исправления
 
 - **YSF Link Manager на странице Admin** ([#39](https://github.com/shaposhnikoff/gospot-radio/issues/39)):

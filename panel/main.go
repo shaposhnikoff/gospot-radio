@@ -60,6 +60,9 @@ func main() {
 		}
 		log.Fatal(srv.ListenAndServeTLS(*cert, *key))
 	}
+	if updateCfg.enable {
+		updateCheck = newUpdateChecker(updateCfg)
+	}
 	dash, status := newDashSnapshot(), newStatusSource()
 	// Before the log follower starts, so it counts every call it sees end.
 	metrics := startMetrics(metricsCfg, dash.get)

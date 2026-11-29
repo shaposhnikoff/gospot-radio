@@ -48,7 +48,11 @@ func metricsFixtureDashboard(now time.Time) dashboard {
 			{At: now.Add(-2 * time.Minute), Source: "Net", From: "G4KLX", To: "ALL", Mode: "YSF", Duration: &d2, BER: &ber, Loss: &loss},
 			{At: now.Add(-3 * time.Minute), Source: "Net", From: "DAPNET", To: "DAPNET User", Mode: "POCSAG", Note: "POCSAG Data"},
 		}}
-	return buildDashboard(in)
+	d := buildDashboard(in)
+	d.Update = &dashUpdate{Version: "0.12.9-1", Packages: []dashUpdatePackage{
+		{Name: "gospot", Installed: "0.12.8-1", Available: "0.12.9-1", Newer: true},
+		{Name: "gospot-radio", Installed: "0.12.8-1", Available: "0.12.8-1"}}}
+	return d
 }
 
 type metricsRig struct {
@@ -280,6 +284,8 @@ func TestMetricsFormatAndValuesAgreeWithTheDashboard(t *testing.T) {
 		`gospot_unit_active{unit="mmdvmhost.service"}`:               1, `gospot_unit_active{unit="dmrgateway.service"}`: 0,
 		`gospot_unit_restarts_total{unit="dmrgateway.service"}`: 7, `gospot_unit_restarts_total{unit="mmdvmhost.service"}`: 2,
 		`gospot_calls_total{mode="DMR",source="RF"}`: 0, `gospot_call_duration_seconds_count{mode="M17",source="Net"}`: 0,
+		`gospot_update_available{available="0.12.9-1",installed="0.12.8-1",package="gospot"}`:       1,
+		`gospot_update_available{available="0.12.8-1",installed="0.12.8-1",package="gospot-radio"}`: 0,
 	} {
 		if v, ok := got[key]; !ok || v != want {
 			t.Errorf("%s = %v (present %v), want %v", key, v, ok, want)

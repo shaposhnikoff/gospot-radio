@@ -43,6 +43,9 @@ if [[ ${1:-} == --cli ]]; then scenario+=(--cli); cli=true; shift; fi
 # --setup: WIZ-01 Quick Setup on a fresh state, with the factory admin password.
 setup=false
 if [[ ${1:-} == --setup ]]; then scenario+=(--setup); setup=true; shift; fi
+# --update: the update notice against a signed fixture apt repository (fake_repo.py).
+update=false
+if [[ ${1:-} == --update ]]; then scenario+=(--update); update=true; shift; fi
 if (($#)); then
   [[ $# == 2 && $1 == --dist ]] || { echo "Usage: $0 [--dist build/release-.../ui]" >&2; exit 2; }
   dist=$(realpath -e "$2")
@@ -137,6 +140,26 @@ if $bm; then
   sed -i -e 's/^Address=192\.0\.2\.11$/Address=192.0.2.41/' -e 's/^Id=10001$/Id=234123401/' "$work/DMRGateway.ini"
   grep -qx 'Address=192.0.2.41' "$work/DMRGateway.ini" && grep -qx 'Id=234123401' "$work/DMRGateway.ini"
 fi
+if $update; then
+  # A fixture GoSpot apt repository signed with a throw-away key: gospot is
+  # newer than the fixture dpkg status, gospot-radio is not. The panel reads it
+  # from fake_repo.py on the loopback, as on a board from APT_REPO_URL.
+  sed -i -e 's|^APT_REPO_URL=.*|APT_REPO_URL=http://127.0.0.1:8605/gospot-repo|' \
+         -e 's|^DPKG_STATUS_FILE=.*|DPKG_STATUS_FILE=/run/gospot-qa/dpkg-status|' "$work/gospot.conf"
+  grep -qx 'APT_REPO_URL=http://127.0.0.1:8605/gospot-repo' "$work/gospot.conf"
+  repo=$work/repo/gospot-repo/dists/bookworm
+  mkdir -p "$repo/main/binary-armhf" "$work/gnupg"
+  chmod 700 "$work/gnupg"
+  printf 'Package: gospot\nVersion: 0.12.9-1\nArchitecture: armhf\n\nPackage: gospot-radio\nVersion: 0.12.8-1\nArchitecture: armhf\n' \
+    >"$repo/main/binary-armhf/Packages"
+  { printf 'Origin: GoSpot\nLabel: GoSpot\nCodename: bookworm\nArchitectures: armhf\nComponents: main\nSHA256:\n'
+    printf ' %s %s main/binary-armhf/Packages\n' "$(sha256sum <"$repo/main/binary-armhf/Packages" | cut -d' ' -f1)" \
+      "$(stat -c %s "$repo/main/binary-armhf/Packages")"; } >"$repo/Release"
+  GNUPGHOME=$work/gnupg gpg --batch --quiet --passphrase '' --quick-gen-key 'GoSpot QA repository' ed25519 sign 1d
+  GNUPGHOME=$work/gnupg gpg --batch --quiet --clearsign -o "$repo/InRelease" "$repo/Release"
+  GNUPGHOME=$work/gnupg gpg --batch --quiet --export >"$work/gospot-qa.gpg"
+  rm "$repo/Release"
+fi
 test -s "$work/sudoers"
 docker network create --internal "$name" >/dev/null
 docker run -d --name "$name" --network "$name" \
@@ -210,6 +233,21 @@ if $hoseline; then
     --cert /run/credentials/cert.pem --key /run/credentials/key.pem --log /run/gospot-qa/hoseline-events
   # Trust the stand certificate for the fake page and spotter only in this stand.
   wizard_env=(-e SSL_CERT_FILE=/run/credentials/cert.pem)
+fi
+if $update; then
+  docker cp "$work/repo" "$name:/srv/repo"
+  docker cp "$work/gospot-qa.gpg" "$name:/usr/share/keyrings/gospot-qa.gpg"
+  docker cp "$fixture/fake_repo.py" "$name:/usr/local/libexec/fake_repo.py"
+  docker exec "$name" sh -eu -c '
+    chown -R root:root /srv/repo /usr/share/keyrings/gospot-qa.gpg; chmod -R a+rX /srv/repo; chmod 644 /usr/share/keyrings/gospot-qa.gpg
+    src=$(sed -n "s/^APT_SOURCE_FILE=//p" /etc/gospot/gospot.conf)
+    mkdir -p "$(dirname "$src")"
+    printf "Types: deb\nURIs: http://127.0.0.1:8605/gospot-repo\nSuites: bookworm\nComponents: main\nSigned-By: /usr/share/keyrings/gospot-qa.gpg\n" >"$src"
+    printf "Package: gospot\nStatus: install ok installed\nArchitecture: armhf\nVersion: 0.12.8-1\n\nPackage: gospot-radio\nStatus: install ok installed\nArchitecture: armhf\nVersion: 0.12.8-1\n" \
+      >/run/gospot-qa/dpkg-status
+    chmod 644 "$src" /run/gospot-qa/dpkg-status'
+  docker exec -d "$name" python3 -I /usr/local/libexec/fake_repo.py --settings /etc/gospot/gospot.conf \
+    --root /srv/repo --log /run/gospot-qa/repo-requests
 fi
 # The monitor's runtime directory (RuntimeDirectory= of gospot-wizard on a board).
 if $bm; then

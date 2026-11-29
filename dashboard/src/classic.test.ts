@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callsign, target, rssi, lossStyle, berStyle, loss, ber, duration, liveSeconds, modeLabel, cellStyle, themeStyle, monitorAlerts, type Dashboard, type Row } from './classic';
+import { callsign, target, rssi, lossStyle, berStyle, loss, ber, duration, liveSeconds, modeLabel, cellStyle, themeStyle, monitorAlerts, updateVersion, type Dashboard, type Row } from './classic';
 
 const row = (x: Partial<Row>): Row => ({ time: '2026-11-27T06:00:00Z', clock: '', mode: 'DMR Slot 2', callsign: 'UT3UDX', target: 'TG 91', source: 'Net', duration: 1.2, loss: 0, ber: 0, rssi: null, live: false, ...x });
 
@@ -80,4 +80,11 @@ test('monitor alerts name the modes reported down', () => {
   ["MMDVMHost not running since 12:01, restarted 1×: MMDVMHost: UARTController.cpp:237: Assertion `!device.empty()' failed."]);
   assert.deepEqual(monitorAlerts(d([{ mode: 'MMDVMHost', state: 'fail', down: true, restarts: 0 }]), clock), ['MMDVMHost not running']);
   assert.deepEqual(monitorAlerts(d('nonsense'), clock), []);
+});
+
+test('updateVersion names only a newer, well-formed version', () => {
+  assert.equal(updateVersion(null), '');
+  assert.equal(updateVersion({ Packages: [{ Name: 'gospot', Installed: '0.12.8-1', Available: '0.12.8-1', Newer: false }] }), '');
+  assert.equal(updateVersion({ Version: '0.12.9-1+ci.50', Packages: [] }), '0.12.9-1+ci.50');
+  assert.equal(updateVersion({ Version: '<b>x</b>', Packages: [] }), '');
 });

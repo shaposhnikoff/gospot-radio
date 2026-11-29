@@ -125,7 +125,7 @@ gospot help [COMMAND]
 ### Состояние (без sudo)
 
 ```sh
-gospot status                 # хост, режимы, сети, Trx, модем, мастер DMR, профиль, монитор
+gospot status                 # хост, режимы, сети, Trx, модем, мастер DMR, профиль, монитор, обновление
 gospot heard -n 5             # 5 последних вызовов Gateway Activity
 gospot heard --local          # Local RF Activity
 gospot heard -f               # слежение: новые вызовы и окончание каждого
@@ -146,6 +146,10 @@ Modem       up: Модем ответил на запрос MMDVMHost.
 DMR         ID 1234567, CC 1, TS2, masters BM 2341 United Ki..
 DMR master  up: DMRGateway подтвердил вход на мастер-сервер.
 ```
+
+Когда в apt-репозитории GoSpot есть более новый пакет (см.
+[OPERATION.ru.md, раздел 11.1](OPERATION.ru.md#111-уведомление-об-обновлении)),
+`status` заканчивается строкой вида `Update      0.12.9-1 available (Update page or sudo apt upgrade)`.
 
 `doctor` за один запуск проверяет: отвечает ли панель состояния; ответил ли
 модем MMDVMHost (если MMDVMHost не работает: `FAIL`, когда режимы включены, а

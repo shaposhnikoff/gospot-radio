@@ -13,6 +13,7 @@
   import DStarLinkManager from './DStarLinkManager.svelte';
   import { dstarVisibility } from './dstar';
   import ProfileSwitch from './ProfileSwitch.svelte';
+  import UpdateNotice from './UpdateNotice.svelte';
   import { loadProfiles, type ProfileSummary, type SwitchTarget } from './profiles';
   import { setupReasonText, type SetupStatus } from './setup';
 
@@ -170,6 +171,7 @@
   <div class="header">
     <div style="font-size: 8px; text-align: left; padding-left: 8px; float: left;">Hostname: {d?.Hostname ?? ''}</div>
     <div style="font-size: 8px; text-align: right; padding-right: 8px;">GoSpot: {d?.Version ?? ''}</div>
+    <UpdateNotice update={d?.Update} href={admin ? '/manage/#update' : '/admin/update.php'} />
     <h1>GoSpot Digital Voice Dashboard for {d?.Callsign ?? ''}</h1>
     {#if d?.Theme?.BannerH1}<h1>{d.Theme.BannerH1}</h1>{/if}
     {#if d?.Theme?.BannerExt}<p style="text-align: center; color: #ffffff;">{d.Theme.BannerExt}</p>{/if}

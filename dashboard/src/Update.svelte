@@ -5,6 +5,7 @@
   import { onMount } from 'svelte';
   import GoSpotFrame from './GoSpotFrame.svelte';
   import download from './images/download.png';
+  import { type UpdateInfo, updateVersion } from './classic';
 
   let csrf = '';
   let running = $state(false);
@@ -13,6 +14,8 @@
   let text = $state('Starting update, please wait...\n');
   let tail = $state<HTMLDivElement>();
   let offset = 0;
+  // The last check of the GoSpot apt repository (panel/updatecheck.go).
+  let info = $state<UpdateInfo | null>(null);
 
   async function poll() {
     const r = await fetch(`/manage/api/update?offset=${offset}`, { cache: 'no-store' });
@@ -29,6 +32,8 @@
   }
 
   onMount(() => {
+    void fetch('/manage/api/dashboard', { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
+      .then(d => { info = d?.Update ?? null; }).catch(() => {});
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
     const loop = async () => {
@@ -64,6 +69,18 @@
       </tbody>
     </table>
   {:else}
+    {#if info?.Packages?.length}
+      <table width="100%" data-testid="update-versions">
+        <tbody>
+          <tr><th colspan="3">{updateVersion(info) ? `GoSpot update available: ${updateVersion(info)}` : 'GoSpot is up to date'}</th></tr>
+          <tr><th>Package</th><th>Installed</th><th>Available</th></tr>
+          {#each info.Packages as p (p.Name)}
+            <tr><td>{p.Name}</td><td>{p.Installed}</td><td style={p.Newer ? 'font-weight: bold;' : ''}>{p.Available}{p.Newer ? ' (newer)' : ''}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+      <br />
+    {/if}
     <table width="100%">
       <tbody>
         <tr><th>Update</th></tr>

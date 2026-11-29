@@ -262,6 +262,7 @@ adminpass
 | `Profile` | Только после применения профиля конфигурации (PROF-01): `Name`, `AppliedAt` (UTC) и `Modified` (`true`, как только файл радиоконфигурации изменился после применения); см. [Профили](#профили-get-post-manageapiprofiles-get-manageapiprofilesexport) |
 | `PinnedProfiles` | Только когда есть закреплённые профили: их имена в порядке закрепления (показываются на `/kiosk`) |
 | `NoModem` | Только `true`, пока в маркере активного контроллера нет `[Modem] Hardware` (Radio/Modem Type не выбран; админка показывает баннер, issue #31) |
+| `Update` | Только после успешной проверки обновлений в apt-репозитории GoSpot (`UPDATE_CHECK_ENABLE=1`, см. [OPERATION.ru.md, раздел 11.1](OPERATION.ru.md#111-уведомление-об-обновлении)): `Packages` (`Name`, `Installed`, `Available`, `Newer`) для `gospot` и `gospot-radio` и `Version` — только когда один из них старее репозитория (эту версию шапки страниц показывают как `Update available`) |
 
 Поля строки (`Heard`, `Local`): `time` — начало вызова (UTC), `clock`, `mode`
 (`DMR Slot 2`, `D-Star`, `YSF`, `P25`, `NXDN`, `M17`, `POCSAG`), `callsign`,
@@ -357,6 +358,7 @@ Prometheus в локальной сети или `127.0.0.1:9101`) — на от
 | Семейство | Что |
 | --- | --- |
 | `gospot_info{version,hostname,controller}`, `gospot_heard_ready` | Версия и плата; журналы радио читаются |
+| `gospot_update_available{package,installed,available}` | После успешной проверки обновлений: 1, когда в apt-репозитории GoSpot есть более новая версия пакета |
 | `gospot_cpu_temperature_celsius`, `gospot_load1/5/15`, `gospot_memory_*_bytes`, `gospot_root_disk_*_bytes`, `gospot_uptime_seconds` | Состояние платы |
 | `gospot_mode_enabled{mode}`, `gospot_network_state{mode}` | Modes Enabled; Network Status: 0 выкл, 1 норма, 2 жёлтый, 3 красный |
 | `gospot_monitor_active`, `gospot_monitor_down{mode}`, `gospot_monitor_restarts{mode}` | Монитор сетей |
@@ -461,6 +463,7 @@ watchdog и балансировщиков.
 | `/admin/live_modem_log.php` | `https://<host>:8788/manage/#logs` |
 | `/admin/config_backup.php` | `https://<host>:8788/manage/#backup` |
 | `/admin/sysinfo.php` | `https://<host>:8788/manage/#system` |
+| `/admin/update.php` | `https://<host>:8788/manage/#update` (ссылка `Update available` на странице оператора) |
 | `/admin/download_modem_log.php` | `https://<host>:8788/manage/api/livelog/download` (журнал контроллера, MMDVMHost или DStarRepeater, за сегодня, как на классической странице) |
 
 `<host>` — имя из запроса, порт — `MANAGEMENT_PORT`.
@@ -1309,6 +1312,9 @@ Hoseline, API страницы Station Settings (`/manage/api/config`), спис
 
 * 2026-11-28 — первая версия (API-01), описывает выпуск 0.7.0 со страницей
   BrandMeister (BM-01).
+* 2026-11-29 — уведомление об обновлении: в `/api/dashboard` добавлено
+  `Update`, в `/metrics` — `gospot_update_available`, порт оператора
+  перенаправляет `/admin/update.php` на страницу Update.
 * 2026-11-28 — MET-01: `GET /metrics` на панели состояния или
   `METRICS_LISTEN` при `METRICS_ENABLE=1` (по умолчанию выключен, `404`);
   счётчика `/metrics` на порту оператора больше нет (`404`). `/api/status`,

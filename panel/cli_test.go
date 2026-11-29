@@ -458,6 +458,16 @@ func TestCLIStatusHeardLinksVersion(t *testing.T) {
 			t.Fatalf("status lacks %q:\n%s", w, r.out)
 		}
 	}
+	if strings.Contains(r.out, "Update") {
+		t.Fatalf("no update row without a newer package:\n%s", r.out)
+	}
+	up := fixtureDashboard()
+	up.Update = &dashUpdate{Version: "0.12.9-1", Packages: []dashUpdatePackage{{Name: "gospot", Installed: "0.12.8-1", Available: "0.12.9-1", Newer: true}}}
+	f.panelReplies(up)
+	if r := f.run("", "status").want(t, 0); !strings.Contains(r.out, "0.12.9-1 available") {
+		t.Fatalf("status lacks the update row:\n%s", r.out)
+	}
+	f.panelReplies(fixtureDashboard())
 	r = f.run("", "--json", "status").want(t, 0)
 	var doc struct{ Dashboard dashboard }
 	if json.Unmarshal([]byte(r.out), &doc) != nil || doc.Dashboard.Callsign != "M1ABC" {

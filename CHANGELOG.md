@@ -51,6 +51,20 @@ In `main`, not yet in a release.
   Callsign), and the D-Star Link Manager returns once a Remote Password is set.
   See [docs/BUILD.md](docs/BUILD.md#31-the-default-radio-configurations-radiodefaults).
 
+### Dashboard
+
+- **Update notice**: when the GoSpot apt repository has a newer `gospot` or
+  `gospot-radio` than the board runs, every page header shows a small
+  `Update available: <version>` link to the Update page, which now lists the
+  installed and available versions; `gospot status` prints an `Update` row
+  and `/metrics` has `gospot_update_available`. The status panel reads the
+  repository's signed index itself (signature checked with `gpgv`, `Packages`
+  checked against `InRelease`), at most every 6 hours while a page is open;
+  it is off once the GoSpot apt source is removed. New settings
+  `UPDATE_CHECK_ENABLE`, `UPDATE_CHECK_INTERVAL`, `UPDATE_CHECK_TIMEOUT`,
+  `DPKG_STATUS_FILE`, `GPGV_BIN`. See
+  [docs/OPERATION.md](docs/OPERATION.md#111-the-update-notice).
+
 ### Fixes
 
 - **YSF Link Manager on the Admin page** ([#39](https://github.com/shaposhnikoff/gospot-radio/issues/39)):

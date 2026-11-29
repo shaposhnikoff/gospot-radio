@@ -33,7 +33,20 @@ export type Dashboard = {
   PinnedProfiles?: string[] | null;
   // The controller marker names no Radio/Modem Type yet (issue #31).
   NoModem?: boolean;
+  // The last successful check of the GoSpot apt repository (absent before one,
+  // after a failure or with UPDATE_CHECK_ENABLE=0); Version only when newer.
+  Update?: UpdateInfo | null;
 };
+
+export type UpdateInfo = {
+  Version?: string;
+  Packages: { Name: string; Installed: string; Available: string; Newer: boolean }[] | null;
+};
+
+/** The version the "Update available" notice names, or '' when up to date or unknown. */
+export function updateVersion(u: UpdateInfo | null | undefined): string {
+  return typeof u?.Version === 'string' && /^[0-9A-Za-z.+~:-]{1,128}$/.test(u.Version) ? u.Version : '';
+}
 
 /** "Profile: <name>" of the configuration profile applied last, "(modified)" after a manual change. */
 export function profileLabel(d: Dashboard | null | undefined): string {

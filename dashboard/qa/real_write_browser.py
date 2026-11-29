@@ -2680,6 +2680,87 @@ def exercise_monitor(v, stand, origin, original):
           "cell and gospot_monitor_down/restarts equal /manage/api/monitor at each step: " + "; ".join(agreed), flush=True)
 
 
+def exercise_update(v, stand, origin, original):
+    """Update notice, run by run.sh --update: fake_repo.py serves a GoSpot apt
+    repository signed with a throw-away key (gospot 0.12.9-1, gospot-radio
+    0.12.8-1); the fixture dpkg status has both at 0.12.8-1."""
+    history = stand.restarts()
+    status_file = stand_settings(stand)["DPKG_STATUS_FILE"]
+
+    def notice():
+        return v.js("const a = document.querySelector('[data-testid=\"update-notice\"]');"
+                    "return a ? [a.innerText.trim(), a.getAttribute('href')] : null")
+
+    def requests():
+        if not stand.exists("/run/gospot-qa/repo-requests"):
+            return []
+        return [json.loads(line) for line in stand.read("/run/gospot-qa/repo-requests").decode().splitlines()]
+
+    def panel_update():
+        code, body = panel_get(stand, "/api/dashboard")
+        equal("/api/dashboard status", code, 200)
+        return json.loads(body).get("Update")
+
+    # 1. the admin dashboard: the first page load starts the check, the notice follows
+    v.command("/url", {"url": origin + "/manage/"})
+    try:
+        wait("notice on the admin dashboard", lambda: notice() == ["Update available: 0.12.9-1", "/manage/#update"], timeout=20)
+    except AssertionError:
+        print("DEBUG repository requests:", requests(), flush=True)
+        print("DEBUG panel log:", stand.read("/tmp/gospot-panel.log").decode()[-1500:], flush=True)
+        raise
+    equal("/api/dashboard Update", panel_update(), {"Version": "0.12.9-1", "Packages": [
+        {"Name": "gospot", "Installed": "0.12.8-1", "Available": "0.12.9-1", "Newer": True},
+        {"Name": "gospot-radio", "Installed": "0.12.8-1", "Available": "0.12.8-1", "Newer": False}]})
+    # 2. the other admin pages show it in their header too
+    v.command("/url", {"url": origin + "/manage/#power"})
+    wait("notice on the Power page", lambda: notice() == ["Update available: 0.12.9-1", "/manage/#update"], timeout=15)
+    # 3. the Update page lists installed and available versions, without the header notice
+    v.command("/url", {"url": origin + "/manage/#update"})
+    rows = lambda: v.js("const t = document.querySelector('[data-testid=\"update-versions\"]');"
+                        "return t ? [...t.querySelectorAll('tr')].map(r => [...r.children].map(c => c.innerText.trim())) : null")
+    wait("versions on the Update page", lambda: rows() == [["GoSpot update available: 0.12.9-1"], ["Package", "Installed", "Available"],
+                                                         ["gospot", "0.12.8-1", "0.12.9-1 (newer)"],
+                                                         ["gospot-radio", "0.12.8-1", "0.12.8-1"]], timeout=15)
+    equal("no header notice on the Update page", notice(), None)
+    shots = os.environ.get("UPDATE_SCREENSHOTS")
+    if shots:
+        for fname, url, (width, height, mobile) in (("update-notice", "/manage/", (1280, 900, False)),
+                                                    ("update-notice-mobile", "/manage/", (390, 844, True)),
+                                                    ("update-page", "/manage/#update", (1280, 900, False))):
+            v.cdp("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": mobile})
+            v.command("/url", {"url": origin + url})
+            time.sleep(2)
+            data = v.cdp("Page.captureScreenshot", {"format": "png", "clip": {"x": 0, "y": 0, "width": width, "height": 420, "scale": 1}})["data"]
+            Path(shots, fname + ".png").write_bytes(base64.b64decode(data))
+            print(f"saved {shots}/{fname}.png", flush=True)
+        v.cdp("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+        wide = v.js("return document.documentElement.scrollWidth <= 1280")
+        equal("no horizontal scroll", wide, True)
+    # 4. one check for all those page loads, with the generic User-Agent only
+    got = requests()
+    equal("repository requests", [r["path"] for r in got],
+          ["/gospot-repo/dists/bookworm/InRelease", "/gospot-repo/dists/bookworm/main/binary-armhf/Packages"])
+    equal("User-Agent", {r["agent"] for r in got}, {"GoSpot-update-check"})
+    # 5. after the upgrade (dpkg status) the notice goes without a new download
+    stand.exec("sh", "-c", 'sed -i "s/^Version: 0.12.8-1$/Version: 0.12.9-1/" "$1"', "sh", status_file)
+    v.command("/url", {"url": origin + "/manage/"})
+    wait("notice gone after the upgrade", lambda: v.js("return !!document.querySelector('.container h1')") and notice() is None
+         and (panel_update() or {}).get("Version") is None, timeout=15)
+    equal("no new repository request", len(requests()), 2)
+    log = stand.read("/tmp/gospot-panel.log").decode()
+    if "update check:" in log:
+        raise AssertionError(f"panel logged an update check error:\n{log[-1500:]}")
+    same_pair("update notice leaves radio files", stand.pair(), original)
+    equal("update notice radio restarts", stand.restarts(), history)
+    print("PASS Chromium update notice: the first admin page load made the status panel fetch the fixture repository's "
+          "InRelease (gpgv against the source's Signed-By keyring) and Packages (SHA256 from InRelease) once, with "
+          "User-Agent GoSpot-update-check; /manage/ and the Power page header show \"Update available: 0.12.9-1\" linking "
+          "/manage/#update; the Update page lists gospot 0.12.8-1 -> 0.12.9-1 (newer) and gospot-radio 0.12.8-1 = 0.12.8-1 "
+          "without the header notice; after the dpkg status shows 0.12.9-1 the notice and /api/dashboard Update.Version "
+          "are gone with no new request; no check error logged; radio files and units untouched", flush=True)
+
+
 def exercise_dstar(v, stand, origin, original):
     """D-Star panels (dstarrepeater/*.php) for both controllers and the D-Star Link
     Manager, with classic fixture logs and a fake remotecontrold at GOSPOT_BIN_DIR."""
@@ -3778,6 +3859,7 @@ def main():
     parser.add_argument("--logs", action="store_true")
     parser.add_argument("--cli", action="store_true")
     parser.add_argument("--setup", action="store_true")
+    parser.add_argument("--update", action="store_true")
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--container", type=stand_name, required=True)
@@ -3819,7 +3901,7 @@ def main():
             # services and backup pages live under their own sections.
             if not (args.expert or args.backup or args.configure or args.css or args.factory or args.wifi or args.calibration or args.jitter or args.tgif
                     or args.hoseline or args.bm or args.dstar or args.monitor or args.modes or args.profiles or args.logs or args.cli
-                    or args.setup):
+                    or args.setup or args.update):
                 command("/url", {"url": args.origin + "/manage/#settings"})
                 wait("workspace menu did not load", lambda: v.js("return !!document.querySelector('nav a[href=\"#services\"]')"))
             try:
@@ -3870,6 +3952,8 @@ def run_scenario(args, v, stand, folder, original, changed):
         exercise_cli(v, stand, args.origin, original)
     elif args.setup:
         exercise_setup(v, stand, args.origin, original)
+    elif args.update:
+        exercise_update(v, stand, args.origin, original)
     elif args.services:
         exercise_services(v, stand, original)
     else:

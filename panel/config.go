@@ -237,6 +237,8 @@ func applySettings(s settings) error {
 			mon.modes = append(mon.modes, m)
 		}
 	}
+	upd, updErrs := parseUpdateSettings(s, path, seconds)
+	errs = append(errs, updErrs...)
 	prof, profErrs := parseProfileSettings(s)
 	errs = append(errs, profErrs...)
 	setupCalls, setupErrs := parseSetupSettings(s)
@@ -272,6 +274,7 @@ func applySettings(s settings) error {
 	profileCfg = prof
 	setupFactoryCallsigns = setupCalls
 	metricsCfg = met
+	updateCfg = upd
 	return nil
 }
 

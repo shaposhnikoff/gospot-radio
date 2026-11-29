@@ -61,6 +61,7 @@ func TestOperatorStaticAndRouting(t *testing.T) {
 	}
 	for path, location := range map[string]string{
 		"/admin/configure.php":          "https://station.example:8788/manage/#configuration",
+		"/admin/update.php":             "https://station.example:8788/manage/#update",
 		"/admin/expert/":                "https://station.example:8788/manage/#expert",
 		"/admin/download_modem_log.php": "https://station.example:8788/manage/api/livelog/download",
 		"/mmdvmhost/lh.php":             "/",

@@ -117,6 +117,9 @@ scroll inside their own block.
 
 * Top left, small: `Hostname: <name>` — read from `/etc/hostname`.
 * Top right, small: `GoSpot: <version>` — the dashboard build version.
+  Below it, only when the GoSpot apt repository has a newer package, a
+  yellow `Update available: <version>` link (see
+  [section 11.1](#111-the-update-notice)).
 * Title: `GoSpot Digital Voice Dashboard for <callsign>`. The callsign is
   ircDDBGateway's `gatewayCallsign` if it is set, otherwise MMDVMHost
   `[General] Callsign`.
@@ -1781,6 +1784,49 @@ from `Update Running` to `Update Finished`. Starting a second update while
 one is running is refused. Expect a few minutes; on a slow card and a large
 package set, considerably more.
 
+
+### 11.1 The update notice
+
+When the GoSpot apt repository has a newer `gospot` or `gospot-radio` than
+the board runs, the header of every page — the operator dashboard, the admin
+dashboard and the other admin pages — shows a small yellow
+**`Update available: <version>`** link above the title. On the operator page
+it opens `/admin/update.php`, which leads to this page (admin login as
+usual); on the admin pages it opens `/manage/#update`. Nothing is shown while
+the board is up to date. This page itself lists, above `Start Update`, each
+package with its `Installed` and `Available` version (`(newer)` marks the
+one to update) under `GoSpot update available: <version>` or
+`GoSpot is up to date`. `gospot status` prints an `Update` row as well.
+
+How the status panel finds out:
+
+1. It reads the GoSpot source `/etc/apt/sources.list.d/gospot.sources`
+   (`APT_SOURCE_FILE`) for the suite, component and `Signed-By` keyring, and
+   takes the architecture of the installed `gospot`. The source must point
+   at `APT_REPO_URL`.
+2. It downloads `dists/<suite>/InRelease` and checks its signature with
+   `gpgv` (`GPGV_BIN`) against that keyring, then downloads
+   `main/binary-<arch>/Packages` and checks it against the SHA256 in
+   `InRelease` — the same checks `apt` makes. It runs no `apt-get update`
+   and needs no root.
+3. It compares the newest version listed with the one installed
+   (`DPKG_STATUS_FILE`) in Debian version order: a CI candidate such as
+   `0.12.8-1+ci.46` counts as newer than `0.12.8-1`, so a board running a
+   candidate is not told to "update" to the release it is based on.
+
+An open page starts the check, at most once every `UPDATE_CHECK_INTERVAL`
+seconds (6 hours); pages never wait for it, and other page loads reuse the
+result. The installed versions are re-read whenever the dpkg database
+changes, so the notice disappears right after an upgrade without a new
+download. The requests carry only the generic User-Agent
+`GoSpot-update-check`. A failed check (no network, bad signature, a
+checksum mismatch) shows no notice and is logged once in the `gospot-panel`
+journal as `update check: …`; it is tried again after the interval.
+
+The check is off when `UPDATE_CHECK_ENABLE=0`, when `APT_REPO_URL` is empty,
+or when the source file is missing — that is, once you deleted it to keep
+GoSpot at its version. Restart `gospot-panel` after changing these settings.
+
 ---
 
 ## 12. Backup and Restore
@@ -2149,6 +2195,7 @@ end record arrives, once per call, never by a scrape.
 | --- | --- | --- | --- |
 | `gospot_info` | gauge | `version`, `hostname`, `controller` | Always 1; the labels carry the information |
 | `gospot_heard_ready` | gauge | | 1 when the radio logs (`RADIO_LOG_SOURCE`) are readable |
+| `gospot_update_available` | gauge | `package`, `installed`, `available` | After a successful update check ([section 11.1](#111-the-update-notice)): 1 when the GoSpot apt repository has a newer version of the package |
 | `gospot_cpu_temperature_celsius` | gauge | | CPU temperature (`thermal_zone0`) |
 | `gospot_load1`, `gospot_load5`, `gospot_load15` | gauge | | Load averages |
 | `gospot_memory_total_bytes`, `gospot_memory_available_bytes` | gauge | | Memory (`MemAvailable`) |

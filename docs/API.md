@@ -259,6 +259,7 @@ if encoding fails.
 | `Profile` | Only after a configuration profile was applied (PROF-01): `Name`, `AppliedAt` (UTC) and `Modified` (`true` once a radio configuration file changed after the apply); see [Profiles](#profiles-get-post-manageapiprofiles-get-manageapiprofilesexport) |
 | `PinnedProfiles` | Only when profiles are pinned: their names, pinned order (shown on `/kiosk`) |
 | `NoModem` | Only `true`, while the active controller marker names no `[Modem] Hardware` (no Radio/Modem Type chosen; the admin page shows a banner, issue #31) |
+| `Update` | Only after a successful update check of the GoSpot apt repository (`UPDATE_CHECK_ENABLE=1`, see [OPERATION.md section 11.1](OPERATION.md#111-the-update-notice)): `Packages` (`Name`, `Installed`, `Available`, `Newer`) for `gospot` and `gospot-radio`, and `Version`, only when one of them is older than the repository (the version the page headers show as `Update available`) |
 
 Row fields (`Heard`, `Local`): `time` call start (UTC), `clock`, `mode`
 (`DMR Slot 2`, `D-Star`, `YSF`, `P25`, `NXDN`, `M17`, `POCSAG`), `callsign`,
@@ -353,6 +354,7 @@ set-up are in [OPERATION.md section 15](OPERATION.md#15-metrics-prometheus-and-g
 | Family | What |
 | --- | --- |
 | `gospot_info{version,hostname,controller}`, `gospot_heard_ready` | Identity; the radio logs are readable |
+| `gospot_update_available{package,installed,available}` | After a successful update check: 1 when the GoSpot apt repository has a newer version of the package |
 | `gospot_cpu_temperature_celsius`, `gospot_load1/5/15`, `gospot_memory_*_bytes`, `gospot_root_disk_*_bytes`, `gospot_uptime_seconds` | Host health |
 | `gospot_mode_enabled{mode}`, `gospot_network_state{mode}` | Modes Enabled; Network Status as 0 off, 1 ok, 2 amber, 3 red |
 | `gospot_monitor_active`, `gospot_monitor_down{mode}`, `gospot_monitor_restarts{mode}` | The network status monitor |
@@ -456,6 +458,7 @@ Old Pi-Star bookmarks get `302`:
 | `/admin/live_modem_log.php` | `https://<host>:8788/manage/#logs` |
 | `/admin/config_backup.php` | `https://<host>:8788/manage/#backup` |
 | `/admin/sysinfo.php` | `https://<host>:8788/manage/#system` |
+| `/admin/update.php` | `https://<host>:8788/manage/#update` (the operator page's `Update available` link) |
 | `/admin/download_modem_log.php` | `https://<host>:8788/manage/api/livelog/download` (today's log of the controller, MMDVMHost or DStarRepeater, as the classic page) |
 
 `<host>` is the name the request used, with `MANAGEMENT_PORT`.
@@ -1293,6 +1296,9 @@ the status code.
 
 * 2026-11-28 — first version (API-01), describing release 0.7.0 with the
   BrandMeister page (BM-01).
+* 2026-11-29 — Update notice: `/api/dashboard` gains `Update`, `/metrics`
+  gains `gospot_update_available`, and the operator port redirects
+  `/admin/update.php` to the Update page.
 * 2026-11-28 — MET-01: `GET /metrics` on the status panel or `METRICS_LISTEN`
   with `METRICS_ENABLE=1` (default off, `404`); the operator port's
   `/metrics` counter is gone (`404`). `/api/status`, `/` and

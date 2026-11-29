@@ -89,6 +89,9 @@ func cliStatus(c *cli, args []string) error {
 		}
 		rows = append(rows, [2]string{"Monitor", d.Monitor.Action + ", down: " + joinOr(down, "none")})
 	}
+	if d.Update != nil && d.Update.Version != "" {
+		rows = append(rows, [2]string{"Update", d.Update.Version + " available (Update page or sudo apt upgrade)"})
+	}
 	c.pairs(rows)
 	return nil
 }

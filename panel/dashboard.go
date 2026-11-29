@@ -114,6 +114,9 @@ type dashboard struct {
 	// NoModem: the controller marker names no Radio/Modem Type yet (issue #31);
 	// the admin page then points at Configuration.
 	NoModem bool `json:",omitempty"`
+	// Update: the last successful check of the board's GoSpot apt repository
+	// (updatecheck.go); Version only when a newer package is there.
+	Update *dashUpdate `json:",omitempty"`
 }
 
 type dashMonitor struct {
@@ -525,6 +528,7 @@ func gatherDashboard(now time.Time) dashboard {
 	d.DStarInfo = dstarDashboard(d.Controller, mmdvm, ircddbINI.load())
 	d.Theme = currentTheme()
 	d.NoModem = noModemChosen(d.Controller)
+	d.Update = updateCheck.notice(now)
 	if monitorCfg.enable {
 		d.Monitor = dashboardMonitor(readMonitorState(monitorCfg.stateFile, now))
 	}

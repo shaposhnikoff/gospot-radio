@@ -249,6 +249,12 @@ func rowMode(mode string) string {
 func (c *metricsCollector) render(e *exposition, d dashboard, mon *monitorState) {
 	e.family("gospot_info", "gauge", "GoSpot version, host name and controller (always 1).")
 	e.sample("gospot_info", 1, "version", d.Version, "hostname", d.Hostname, "controller", d.Controller)
+	if d.Update != nil {
+		e.family("gospot_update_available", "gauge", "1 when the GoSpot apt repository has a newer version of the package than the installed one.")
+		for _, p := range d.Update.Packages {
+			e.sample("gospot_update_available", boolValue(p.Newer), "package", p.Name, "installed", p.Installed, "available", p.Available)
+		}
+	}
 	e.family("gospot_heard_ready", "gauge", "1 when the radio logs (RADIO_LOG_SOURCE) are readable.")
 	e.sample("gospot_heard_ready", boolValue(d.HeardReady))
 

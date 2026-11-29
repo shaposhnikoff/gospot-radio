@@ -124,7 +124,7 @@ ask on the terminal (`factory-reset` wants the word `RESET`); in a script pass
 ### State (no sudo)
 
 ```sh
-gospot status                 # host, modes, networks, Trx, modem, DMR master, profile, monitor
+gospot status                 # host, modes, networks, Trx, modem, DMR master, profile, monitor, update
 gospot heard -n 5             # the last 5 calls of Gateway Activity
 gospot heard --local          # Local RF Activity
 gospot heard -f               # follow: new calls and the end of each call
@@ -145,6 +145,10 @@ Modem       up: Модем ответил на запрос MMDVMHost.
 DMR         ID 1234567, CC 1, TS2, masters BM 2341 United Ki..
 DMR master  up: DMRGateway подтвердил вход на мастер-сервер.
 ```
+
+When the GoSpot apt repository has a newer package (see
+[OPERATION.md section 11.1](OPERATION.md#111-the-update-notice)), `status`
+ends with a row like `Update      0.12.9-1 available (Update page or sudo apt upgrade)`.
 
 `doctor` checks, in one run: the status panel answers; the modem answered
 MMDVMHost (when MMDVMHost does not run: `FAIL` while modes are on and no
