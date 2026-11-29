@@ -1,77 +1,77 @@
-$ qa/real-write/run.sh --modes   # 2026-11-29T03:03:06Z gospot-radio regression 0.12.9
+$ qa/real-write/run.sh --modes   # 2026-11-29T20:56:10Z YSF Startup Host search
 Version=255.4-1ubuntu8.18
 sha256:165f3e79b3b3acdd9343cab6a959a00ac3c2590af613ddda93500c0b59b6dec4
 
 > gospot@0.1.0 build
-> vite build --outDir /tmp/opencode/write.IuOAOBaV/dist
+> vite build --outDir /tmp/opencode/write.IaBNTkvP/dist
 
 vite v6.4.6 building for production...
 
-(!) outDir /tmp/opencode/write.IuOAOBaV/dist is not inside project root and will not be emptied.
+(!) outDir /tmp/opencode/write.IaBNTkvP/dist is not inside project root and will not be emptied.
 Use --emptyOutDir to override.
 
 transforming...
-✓ 193 modules transformed.
+✓ 194 modules transformed.
 rendering chunks...
 computing gzip size...
-../../../../tmp/opencode/write.IuOAOBaV/dist/index.html                             0.70 kB │ gzip:  0.35 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/20red-B-_qfCMi.png              1.21 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/20green-ceMno_fs.png            1.25 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/hoseline-worklet-DOwi2MbX.js    1.55 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/download-tLl-Qzvv.png          12.38 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/restore-D3zqf6F6.png           13.80 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/shutdown-CR2YgvIK.png          22.50 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/reboot-DpJgoipL.png            34.31 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Calibration-DNRPrF-2.css        0.04 kB │ gzip:  0.06 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/LiveLogs-WTGlQNCZ.css           0.31 kB │ gzip:  0.17 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/UpdateNotice-CT16Y47D.css       0.55 kB │ gzip:  0.28 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/ApplyStatus-D6FckBO8.css        1.38 kB │ gzip:  0.62 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Wifi-CiyWBFML.css               1.83 kB │ gzip:  0.55 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/GoSpotFrame-B-bj2ACD.css        2.24 kB │ gzip:  0.75 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Configure-Cp0m5YGW.css          2.82 kB │ gzip:  0.84 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/ProfileSwitch-kgwwLQE9.css      4.78 kB │ gzip:  1.59 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/ClassicDashboard-C3ZLC8V1.css   5.67 kB │ gzip:  1.46 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Setup-BxWPC7r9.css              7.00 kB │ gzip:  1.71 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/AdminWorkspace-CoEW8zy0.css     8.88 kB │ gzip:  2.39 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Kiosk-B-mkeE4X.css              9.11 kB │ gzip:  2.19 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Profiles-DZH1ZxLh.css          10.44 kB │ gzip:  2.38 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/App-Dua_lmBq.css               14.37 kB │ gzip:  4.31 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/20red-DVEDofAN.js               0.07 kB │ gzip:  0.09 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/download-9rs-mlON.js            0.08 kB │ gzip:  0.10 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/style-BJ7Iv9RU.js               0.27 kB │ gzip:  0.22 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/this-CPWhcw8v.js                0.46 kB │ gzip:  0.30 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/UpdateNotice-hhivh85T.js        0.77 kB │ gzip:  0.50 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/select-DXlVKzKS.js              1.53 kB │ gzip:  0.83 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/hoseline-BNEpBG9c.js            1.68 kB │ gzip:  0.88 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/input-Bx0I7j2g.js               1.75 kB │ gzip:  0.89 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/apply-BWdSa70Z.js               2.44 kB │ gzip:  1.17 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/ApplyStatus-Cv4E2Knp.js         2.52 kB │ gzip:  1.24 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Power-C9hZiPof.js               2.79 kB │ gzip:  1.44 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/runtime-CFcr3X0U.js             2.79 kB │ gzip:  1.51 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/BackupRestore-BPEzz819.js       3.14 kB │ gzip:  1.66 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/GoSpotFrame-MCHpE6qG.js         3.26 kB │ gzip:  1.61 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/classic-BzDewbrc.js             3.58 kB │ gzip:  1.68 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Update-B-sV4Qb7.js              3.74 kB │ gzip:  1.99 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/profiles-BHdw72hU.js            3.83 kB │ gzip:  1.80 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/ProfileSwitch-SRWD50JG.js       5.86 kB │ gzip:  2.66 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/setup-BImN0vNL.js               6.22 kB │ gzip:  2.86 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/index-CJU8NKVA.js               6.85 kB │ gzip:  2.71 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/LiveLogs-C_tVnpDF.js            7.08 kB │ gzip:  3.29 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/disclose-version-CQPeCknN.js    9.31 kB │ gzip:  4.17 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Calibration-B8GIJgKQ.js        11.23 kB │ gzip:  4.74 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/BrandMeister-W28WkD8u.js       11.38 kB │ gzip:  4.57 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Kiosk-BlZnJqYO.js              12.58 kB │ gzip:  4.78 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Configure-qJGiLwoC.js          12.90 kB │ gzip:  5.26 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Wifi-BhPTtgj2.js               13.87 kB │ gzip:  5.08 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Expert-CCWALX0Z.js             19.85 kB │ gzip:  7.64 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Profiles-C_V8T4gx.js           26.78 kB │ gzip:  8.86 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/Setup-DnBZhBmX.js              32.14 kB │ gzip: 11.28 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/AdminWorkspace-o8wC6q9P.js     36.05 kB │ gzip: 13.31 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/App-CHB-7SwE.js                41.27 kB │ gzip: 15.98 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/render-CpuPqC06.js             42.57 kB │ gzip: 16.31 kB
-../../../../tmp/opencode/write.IuOAOBaV/dist/assets/ClassicDashboard-kLG_9A5V.js   56.40 kB │ gzip: 18.13 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/index.html                             0.70 kB │ gzip:  0.35 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/20red-B-_qfCMi.png              1.21 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/20green-ceMno_fs.png            1.25 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/hoseline-worklet-DOwi2MbX.js    1.55 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/download-tLl-Qzvv.png          12.38 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/restore-D3zqf6F6.png           13.80 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/shutdown-CR2YgvIK.png          22.50 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/reboot-DpJgoipL.png            34.31 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Calibration-DNRPrF-2.css        0.04 kB │ gzip:  0.06 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/LiveLogs-WTGlQNCZ.css           0.31 kB │ gzip:  0.17 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/UpdateNotice-CT16Y47D.css       0.55 kB │ gzip:  0.28 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/ApplyStatus-D6FckBO8.css        1.38 kB │ gzip:  0.62 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Wifi-CiyWBFML.css               1.83 kB │ gzip:  0.55 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/GoSpotFrame-B-bj2ACD.css        2.24 kB │ gzip:  0.75 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Configure-Bb8WrdTP.css          3.04 kB │ gzip:  0.90 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/ProfileSwitch-kgwwLQE9.css      4.78 kB │ gzip:  1.59 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/ClassicDashboard-C3ZLC8V1.css   5.67 kB │ gzip:  1.46 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Setup-BxWPC7r9.css              7.00 kB │ gzip:  1.71 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/AdminWorkspace-CoEW8zy0.css     8.88 kB │ gzip:  2.39 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Kiosk-B-mkeE4X.css              9.11 kB │ gzip:  2.19 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Profiles-DZH1ZxLh.css          10.44 kB │ gzip:  2.38 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/App-Dua_lmBq.css               14.37 kB │ gzip:  4.31 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/20red-DVEDofAN.js               0.07 kB │ gzip:  0.09 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/download-9rs-mlON.js            0.08 kB │ gzip:  0.10 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/style-BJ7Iv9RU.js               0.27 kB │ gzip:  0.22 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/this-CPWhcw8v.js                0.46 kB │ gzip:  0.30 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/UpdateNotice-hhivh85T.js        0.77 kB │ gzip:  0.50 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/select-DXlVKzKS.js              1.53 kB │ gzip:  0.83 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/hoseline-BNEpBG9c.js            1.68 kB │ gzip:  0.88 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/input-Bx0I7j2g.js               1.75 kB │ gzip:  0.89 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/apply-BWdSa70Z.js               2.44 kB │ gzip:  1.17 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/ApplyStatus-Cv4E2Knp.js         2.52 kB │ gzip:  1.24 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Power-C9hZiPof.js               2.79 kB │ gzip:  1.44 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/runtime-CFcr3X0U.js             2.79 kB │ gzip:  1.51 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/BackupRestore-BPEzz819.js       3.14 kB │ gzip:  1.66 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/GoSpotFrame-MCHpE6qG.js         3.26 kB │ gzip:  1.61 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/classic-BzDewbrc.js             3.58 kB │ gzip:  1.68 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Update-B-sV4Qb7.js              3.74 kB │ gzip:  1.99 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/profiles-BHdw72hU.js            3.83 kB │ gzip:  1.80 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/ProfileSwitch-SRWD50JG.js       5.86 kB │ gzip:  2.66 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/setup-BImN0vNL.js               6.22 kB │ gzip:  2.86 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/index-BYMT8d17.js               6.85 kB │ gzip:  2.71 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/LiveLogs-C_tVnpDF.js            7.08 kB │ gzip:  3.29 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/disclose-version-CQPeCknN.js    9.31 kB │ gzip:  4.17 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Calibration-B8GIJgKQ.js        11.23 kB │ gzip:  4.74 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/BrandMeister-W28WkD8u.js       11.38 kB │ gzip:  4.57 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Kiosk-BlZnJqYO.js              12.58 kB │ gzip:  4.78 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Wifi-BhPTtgj2.js               13.87 kB │ gzip:  5.08 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Configure-B4oxPo_f.js          14.29 kB │ gzip:  5.85 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Expert-CCWALX0Z.js             19.85 kB │ gzip:  7.64 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Profiles-C_V8T4gx.js           26.78 kB │ gzip:  8.86 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/Setup-DnBZhBmX.js              32.14 kB │ gzip: 11.28 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/AdminWorkspace-o8wC6q9P.js     36.05 kB │ gzip: 13.31 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/App-CHB-7SwE.js                41.27 kB │ gzip: 15.98 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/render-CpuPqC06.js             42.57 kB │ gzip: 16.31 kB
+../../../../../tmp/opencode/write.IaBNTkvP/dist/assets/ClassicDashboard-kLG_9A5V.js   56.40 kB │ gzip: 18.13 kB
 ✓ built in 2.14s
-Admin UI source: /tmp/opencode/write.IuOAOBaV/dist; verifying container files against source hashes
+Admin UI source: /tmp/opencode/write.IaBNTkvP/dist; verifying container files against source hashes
 index.html: OK
 assets/20green-ceMno_fs.png: OK
 assets/20red-B-_qfCMi.png: OK
@@ -90,8 +90,8 @@ assets/Calibration-DNRPrF-2.css: OK
 assets/classic-BzDewbrc.js: OK
 assets/ClassicDashboard-C3ZLC8V1.css: OK
 assets/ClassicDashboard-kLG_9A5V.js: OK
-assets/Configure-Cp0m5YGW.css: OK
-assets/Configure-qJGiLwoC.js: OK
+assets/Configure-B4oxPo_f.js: OK
+assets/Configure-Bb8WrdTP.css: OK
 assets/disclose-version-CQPeCknN.js: OK
 assets/download-9rs-mlON.js: OK
 assets/download-tLl-Qzvv.png: OK
@@ -100,7 +100,7 @@ assets/GoSpotFrame-B-bj2ACD.css: OK
 assets/GoSpotFrame-MCHpE6qG.js: OK
 assets/hoseline-BNEpBG9c.js: OK
 assets/hoseline-worklet-DOwi2MbX.js: OK
-assets/index-CJU8NKVA.js: OK
+assets/index-BYMT8d17.js: OK
 assets/input-Bx0I7j2g.js: OK
 assets/Kiosk-BlZnJqYO.js: OK
 assets/Kiosk-B-mkeE4X.css: OK
@@ -132,12 +132,12 @@ assets/Wifi-CiyWBFML.css: OK
 /etc/sudoers.d/README: parsed OK
 /etc/sudoers.d/gospot-wizard: parsed OK
 HTTPS /manage/ without credentials: 401
-2026/11/29 05:03:17.488186 cmd_run.go:1607: WARNING: cannot start document portal: Message recipient disconnected from message bus without replying
+2026/11/29 22:56:20.374726 cmd_run.go:1607: WARNING: cannot start document portal: Message recipient disconnected from message bus without replying
 PASS Chromium modes (CFG-01): with DMR on, switching YSF on shows the YSF section at once with no write, reload or restart; one Apply sets [System Fusion] and [System Fusion Network] Enable=1 and WiresX passthrough in ysfgateway, completes ysfgateway ([Remote Commands], [GPSD], [APRS] Enable/Suffix, [aprs.fi] emptied, [Log] kept), [General]/[DMR]/[DMR Network]/[Modem], owner and mode unchanged, MMDVMHost restarted; reopened through the menu it shows the saved value; switching YSF off hides the section, writes Enable=0 and keeps the YSF settings; on a 390 px phone the switch reveals the section and leaving without Apply writes and restarts nothing
-pstar-write-qa-8a7693f004-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-8a7693f004-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-8a7693f004-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
-pstar-write-qa-8a7693f004-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-712457df47-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-712457df47-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-712457df47-dmrgateway.service Result=success ExecMainStatus=0 ActiveState=active
+pstar-write-qa-712457df47-mmdvmhost.service Result=success ExecMainStatus=0 ActiveState=active
 active
 active
 exit code: 0

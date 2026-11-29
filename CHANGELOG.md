@@ -19,6 +19,17 @@ the same version.
   backlog codes (PROF-01, ...) are described in
   [docs/BACKLOG.md](docs/BACKLOG.md).
 
+## Unreleased
+
+### Changed
+
+- **Search in the long host lists of Configuration**: YSF Startup Host, the
+  modem list and the other lists with 20 or more named entries have a search
+  box in front of the list. Every word typed must occur in the entry (number,
+  name or country, in any order); the list shows only the matches, the
+  selected host stays first, and Enter picks the first match. Number lists
+  such as DMR ESSID have no search box.
+
 ## 0.12.9 — 2026-11-29
 
 Released 2026-11-29: [v0.12.9](https://github.com/shaposhnikoff/gospot-radio/releases/tag/v0.12.9).

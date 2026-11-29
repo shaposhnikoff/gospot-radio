@@ -1160,13 +1160,31 @@ def exercise_profiles(v, stand, origin, original, folder):
     equal("saving writes no radio file", triple(), a0)
     equal("saving restarts nothing", stand.restarts(), history)
     # 2. State B through Configuration: DMR off, YSF on, 433.450 MHz, startup host YSF00001.
+    # A long YSFHosts.txt gives YSF Startup Host its search box; the host is
+    # picked by typing in it and pressing Enter, as an operator does.
+    ysf_hosts = conf["GOSPOT_HOSTS_DIR"] + "/YSFHosts.txt"
+    stand.exec("sh", "-c", 'for i in $(seq 10 39); do printf "300%s;QA-Host-%s;QA Land %s;192.0.2.%s;42000;001;\\n" $i $i $i $i; done >"$1"',
+               "sh", ysf_hosts)
     configuration()
+    equal("DMR ESSID (numbers) has no search box", v.js(
+        "return [!!document.querySelector('select[aria-label=\"dmrExtendedId\"]'), !document.querySelector('input[aria-label=\"Search dmrExtendedId\"]')]"),
+        [True, True])
     v.js("document.getElementById('toggle-MMDVMModeDMR').click()")
     v.js("document.getElementById('toggle-MMDVMModeFUSION').click()")
     wait("YSF section revealed", lambda: YSF in sections())
     v.type_into("input#confFREQ", "433.450000")
-    choose("ysfStartupHost", "00001,ZZ Parrot")
+    search = 'input[aria-label="Search ysfStartupHost"]'
+    equal("YSF Startup Host has a search box", v.js("return !!document.querySelector(arguments[0])", search), True)
+    v.type_into(search, "host-2")
+    wait("search narrows the hosts", lambda: v.js(
+        "return [...document.querySelector('select[aria-label=\"ysfStartupHost\"]').options].map(o => o.value).join(',')")
+        == "none," + ",".join(f"300{i},QA-Host-{i}" for i in range(20, 30)), timeout=5)
+    equal("search count", v.js("return document.querySelector('.opt-found').textContent"), "10 found")
+    v.type_into(search, "parrot\ue007")
+    wait("Enter picks the first match", lambda: v.js(
+        "return document.querySelector('select[aria-label=\"ysfStartupHost\"]').value") == "00001,ZZ Parrot", timeout=5)
     config_apply()
+    stand.exec("rm", "-f", ysf_hosts)
     b0 = triple()
     save_profile("YSF 433.450", "YSF parrot")
     b = stored()["YSF 433.450"]
@@ -1470,7 +1488,7 @@ def exercise_profiles(v, stand, origin, original, folder):
     stand.exec("rm", "-f", marker)
     sha = lambda t: ", ".join(f"{Path(f).name} {sha256(x).hexdigest()[:16]}" for f, x in zip(files, t))
     print("PASS Chromium profiles (PROF-01): profile A (DMR, 438.800 MHz, CC1) and B (YSF on, DMR off, 433.450 MHz, "
-          "startup YSF00001) saved from the Configuration page as gospot-wizard 0600 JSON with only PROFILE_CONTROLS; "
+          "startup YSF00001 picked with the YSF Startup Host search box and Enter; DMR ESSID without one) saved from the Configuration page as gospot-wizard 0600 JSON with only PROFILE_CONTROLS; "
           f"apply A, B, A through the card's Switch -> confirm dialog: B changed only {sorted(got)}, equal to the state "
           "Configuration made; callsign, IDs, [Modem], DMRGateway network and owners/modes unchanged; each apply "
           "restarted DMRGateway then MMDVMHost, the dialog showing the progress line and then its summary card (files, "

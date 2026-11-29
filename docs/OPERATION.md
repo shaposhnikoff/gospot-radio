@@ -670,6 +670,10 @@ password input, and the Apply summary lists its keys with the value `•••�
 * `YSF Startup Host:` — `None`, `YSF00001 - Parrot`,
   `YSF00002 - Link YSF2DMR`, `YSF00003 - Link YSF2NXDN`,
   `YSF00004 - Link YSF2P25`, then `YSFHosts.txt` and `FCSHosts.txt`.
+  The search box in front of the list narrows it: type a number, a name or
+  a country (every word must match, in any order) and press Enter to pick
+  the first match. Every list on this page with 20 or more named entries
+  (the modem list, the host lists) has the same box.
 * `UPPERCASE Hostfiles:` — for Yaesu FT-70D radios, which only display
   upper case. Also marked `Note: Update Required if changed`.
 * `WiresX Passthrough:`

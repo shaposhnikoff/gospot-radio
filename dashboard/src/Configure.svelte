@@ -11,6 +11,7 @@
     type ApplyReply, type ApplyResult,
   } from './apply';
   import { setupReasonText, type SetupStatus } from './setup';
+  import { filterOptions, searchable } from './selectsearch';
 
   type Option = { value: string; label: string };
   type Control = { kind: string; name?: string; value?: string; text?: string; options?: Option[]; attrs?: Record<string, string> };
@@ -165,8 +166,22 @@
   const attentionRow = (row: { cells: Cell[] }) => row.cells.some(c => (c.controls ?? []).some(attention));
 
   function selected(ctl: Control, e: Event) {
-    form[ctl.name!] = (e.currentTarget as HTMLSelectElement).value;
+    choose(ctl, (e.currentTarget as HTMLSelectElement).value);
+  }
+  function choose(ctl: Control, value: string) {
+    form[ctl.name!] = value;
     if (ctl.attrs?.reveal === '1') void preview();
+  }
+
+  // A long host list (YSF Startup Host...) gets a search box that narrows
+  // the options; Enter picks the first match.
+  let queries = $state<Record<string, string>>({});
+  const filtered = (ctl: Control) => filterOptions(ctl.options ?? [], queries[ctl.name!] ?? '', form[ctl.name!] ?? '');
+  function searchKey(ctl: Control, e: KeyboardEvent) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const first = filtered(ctl).matches[0];
+    if (first) choose(ctl, first.value);
   }
 
   function showModemRow(e: Event) {
@@ -198,10 +213,18 @@
       aria-describedby={attention(ctl) ? 'hint-' + ctl.name : undefined} />
     {#if attention(ctl)}<span class="modem-hint field-hint" id={'hint-' + ctl.name}><span aria-hidden="true">&#9888;</span> {ctl.attrs?.hint}</span>{/if}
   {:else if ctl.kind === 'select'}
+    {@const search = !!ctl.name && searchable(ctl.options ?? [])}
+    {@const f = search ? filtered(ctl) : null}
+    {#if search}
+      <input type="search" class="opt-search" bind:value={queries[ctl.name!]} onkeydown={e => searchKey(ctl, e)}
+        placeholder="Search…" aria-label={'Search ' + (ctl.attrs?.label ?? ctl.name)} autocomplete="off"
+        title="Type a number, a name or a country; Enter picks the first match" />
+    {/if}
     <select bind:value={form[ctl.name!]} onchange={e => selected(ctl, e)} style={ctl.attrs?.style} aria-label={ctl.attrs?.label ?? ctl.name}
       aria-describedby={ctl.name === 'confHardware' && noModem ? 'modem-hint' : undefined}>
-      {#each ctl.options ?? [] as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+      {#each f ? f.options : ctl.options ?? [] as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
     </select>
+    {#if f && (queries[ctl.name!] ?? '').trim()}<span class="opt-found" role="status">{f.matches.length ? f.matches.length + ' found' : 'No match'}</span>{/if}
     {#if ctl.name === 'confHardware' && noModem}<span class="modem-hint" id="modem-hint"><span aria-hidden="true">&#9888;</span> Choose your modem first</span>{/if}
   {:else if ctl.kind === 'radio'}
     {#each ctl.options ?? [] as o (o.value)}
@@ -280,6 +303,10 @@
 <style>
   .section :global(h2) { color: var(--ps-text, #000000); font: 1em verdana, arial, sans-serif; text-align: center; font-weight: bold; padding: 0; margin: 8px 0 0 0; }
   .static { white-space: pre-line; }
+  .opt-search { width: 11em; margin-right: 4px; }
+  .opt-found { margin-left: 6px; white-space: nowrap; }
+  /* A phone: the search box on its own line above the list. */
+  @media (max-width: 600px) { .opt-search { display: block; width: 100%; box-sizing: border-box; margin: 0 0 4px 0; } }
   input.applying { font-weight: bold; cursor: progress; }
   /* Issue #31: no Radio/Modem Type yet. Yellow with text and an icon, not colour alone. */
   .no-modem td { background: #ffd800; color: #000000; border: 2px solid #b38f00; text-align: left; white-space: normal; }
