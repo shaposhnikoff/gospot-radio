@@ -50,7 +50,7 @@
   attached to every release.
 - **Scriptable.** The `gospot` command line does what the pages do, with
   `--json`, on top of a documented [HTTP API](docs/API.md).
-- **Tested.** Unit tests, 20 browser scenarios against the real backend, 85
+- **Tested.** Unit tests, 20 browser scenarios against the real backend, 87
   offline checks of the image and 24 checks of the booted system.
 
 ## Contents
