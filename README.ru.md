@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">EN</a> | <b>RU</b>
+  <a href="README.md">EN</a> | <b>RU</b> | <a href="README.ua.md">UA</a>
   &nbsp;·&nbsp; <a href="docs/INSTALL.ru.md">Установка</a>
   &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/wiki">Wiki</a>
   &nbsp;·&nbsp; <a href="https://github.com/shaposhnikoff/gospot-radio/discussions">Обсуждения</a>
